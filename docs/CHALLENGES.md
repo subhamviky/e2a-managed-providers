@@ -3,7 +3,7 @@
 ## Not proven, by design
 
 * **One profile has run live: `gemini_api`.** On 25 November 2026 the GenAI assistant used it in a
-  Google Cloud trial project (`gemini-3.5-flash-lite`, free tier): the calls worked, and showed
+  Google Cloud project (`gemini-3.5-flash-lite`): the calls worked, and showed
   what offline replay cannot: the model sometimes answers 503 "high demand" and then a call can
   wait its whole SDK timeout (set `LLM_SDK_TIMEOUT` and `LLM_SDK_MAX_RETRIES` low so an agent
   falls back quickly); and Gemini wraps JSON in a markdown code fence even when asked for plain

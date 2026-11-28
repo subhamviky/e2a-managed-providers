@@ -39,9 +39,9 @@ The **`gemini_api`** profile (hub design note GCP-01) targets the Developer API.
 | `embedding_model` | `GeminiAPIEmbeddingModel` |
 | `observability_engine`, `infra_provisioner`, `release_pipeline` | the Google Cloud classes |
 
-No paid Google Cloud AI service is bound (no Vector Search, Ranking API, Model Armor, Agent Engine): retrieval and guardrails stay with the service, which keeps a deployment inside Google Cloud's Always Free allowances. The free tier is rate-limited, and on it Google may use prompts to improve its products: synthetic data only.
+No managed Google Cloud AI service beyond the model is bound (no Vector Search, Ranking API, Model Armor, Agent Engine): retrieval and guardrails stay with the service. The Developer API is rate-limited, and depending on the plan Google may use prompts to improve its products: synthetic data only.
 
-**Free-tier limits in the process.** The profile sets E2A's `max_rpm` and `max_tpm` low (8 and 200,000 by default; set them to the project's limits shown in AI Studio). `gemini_max_requests_per_day` (200 by default) is a per-process daily budget: a call over it never leaves the process and fails as HTTP 429, which E2A classifies as throttled.
+**Rate limits in the process.** The profile sets E2A's `max_rpm` and `max_tpm` low (8 and 200,000 by default; set them to the project's limits shown in AI Studio). `gemini_max_requests_per_day` (200 by default) is a per-process daily budget: a call over it never leaves the process and fails as HTTP 429, which E2A classifies as throttled.
 
 ## 3. Dispositions that differ from the core
 
@@ -92,7 +92,7 @@ None beyond the core's Section 5 while E2A uses `generateContent`. With remote M
 | Item | Status |
 |---|---|
 | `generateContent` wire, structured output, thinking levels (lowered per model), refusal finish reasons | Implemented on Agent Platform (offline replay, `check_llm_service`); the same SDK reaches this API |
-| The `gemini_api` profile: Developer API endpoint and key header, no Vertex-only fields, structured output, the daily budget (HTTP 429, reset at 00:00 UTC), binding and free-tier defaults; E2A's model contract (10 checks) | Implemented (`tests/test_gemini_api.py`, `tests/test_llm_contract.py`) |
+| The `gemini_api` profile: Developer API endpoint and key header, no Vertex-only fields, structured output, the daily budget (HTTP 429, reset at 00:00 UTC), binding and rate-limit defaults; E2A's model contract (10 checks) | Implemented (`tests/test_gemini_api.py`, `tests/test_llm_contract.py`) |
 | Interactions API transport, safety-code mapping, daily-quota classification | Documented: follow-ups |
 | Managed agents, remote MCP, File Search | Documented (managed agents in preview) |
 | Live behaviour, quotas, latency | The `gemini_api` profile ran live on 25 November 2026 (see below); the Interactions API, managed agents, remote MCP and File Search did not |
@@ -102,10 +102,9 @@ None beyond the core's Section 5 while E2A uses `generateContent`. With remote M
 | Observation | Consequence for a service using the profile |
 |---|---|
 | One call answered `503 UNAVAILABLE`, "high demand", and the client waited its default 60-second timeout | set `LLM_SDK_TIMEOUT` (12 s was used) and `LLM_SDK_MAX_RETRIES` (1), so the agent's fallback answers within seconds |
-| A busy model answered an investigation in 79 s and a proposal in 24 s in the one scenario run; calls with no model took about a second | the free tier's latency is not a landscape property; plan for degraded answers |
+| A busy model answered an investigation in 79 s and a proposal in 24 s in the one scenario run; calls with no model took about a second | the model's latency is not a landscape property; plan for degraded answers |
 | The model returned its JSON inside a markdown code fence | an agent that parses the reply must accept a fenced or surrounded JSON object, or every such reply falls back |
 | A reply that fails an agent's evaluation runs `_fallback` and ends the workflow (E2A observation O-18) | repair what can be repaired in `_evaluate_output` (the request read by rules) instead of ending the request |
-| Billing stayed at 0.00 | a key created in a project with no billing account stayed on the free tier |
 
 ## 8. Sources (checked 16 November 2026)
 
