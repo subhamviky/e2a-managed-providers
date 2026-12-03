@@ -53,7 +53,7 @@ Paths such as `llm.py:209` mean `e2a-framework/reference/e2a/llm.py`, line 209, 
   `kwargs > config dict > environment > default`. A conformance checker
   (`e2a.conformance`) enforces the inheritance rules.
 * **A2C / G2C / P0** generate projects and infrastructure from request files.
-* **Three projects** are built on these: order-to-cash-agentic-ai (GCP), aws-reconciliation-engine
+* **Three projects** are built on these: order-to-cash-agentic-ai (GCP), payment-reconciliation-engine
   (AWS) and financial-settlement-platform (Azure, plus a Java service). All run on
   `SimulatedLLMService`, with cloud as Terraform tested against mock providers.
 
