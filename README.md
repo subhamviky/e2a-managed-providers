@@ -130,6 +130,8 @@ docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALL
 
 Everything below runs with no account (in CI on every push):
 
+(One profile, `gemini_api`, has also run live: see [`docs/CHALLENGES.md`](docs/CHALLENGES.md). The checks below are the account-free ones; no live call is part of them, and the other profiles have made no live call.)
+
 | Check | Result |
 |---|---|
 | This package's tests: profiles, every LLM adapter through its **real SDK** (unary, streaming, tool round trip, structured output, per-call override, refusal and fallback, E2A DLP still applied), AWS services against AWS's own API models (botocore Stubber), Azure/GCP/Llama Stack REST shapes, **E2A's model contract (`check_llm_service`, 10 scenarios) on every profile**, the claim and checkpoint stores (e2a-adapters) against **E2A's own contract kit** (`e2a.port_contract`) on moto and, races included, on DynamoDB Local and the Firestore and Cosmos DB emulators, delegated runtimes, IaC manifests, release gate, E2A conformance | 98 passed (without the emulators: 95, and 3 skipped) |
