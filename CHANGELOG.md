@@ -3,6 +3,8 @@
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
 ## [Unreleased] • 0.2.2 candidate
+### Fixed
+- Expose complete Gemini usage to E2A alongside existing metadata. Scope generated tool call IDs to the response so repeated reads remain distinct. Preserve provider-issued IDs.
 ### Changed
 - Align both E2A Git dependencies with v1.12.0. Test the optional Gemini and orchestration extras together in isolation. No transport or Java changes.
 

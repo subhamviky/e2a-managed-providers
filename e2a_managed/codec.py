@@ -16,6 +16,7 @@ Canonical result (what _dispatch_upstream_call returns to the E2A base class)
      "output_tokens", "stop_reason", "provider_request_id", "model"}}
 """
 import json
+import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 Msg = Dict[str, Any]
@@ -247,7 +248,10 @@ def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[st
             text.append(part["text"])
         fc = part.get("function_call")
         if fc:
-            calls.append({"id": fc.get("id") or f"call_{i}_{fc['name']}", "name": fc["name"],
+            # Part indexes restart on each response. Preserve native IDs and scope
+            # synthesized IDs to the response so two reads of one tool can coexist.
+            call_id = fc.get("id") or f"call_{i}_{r.get('response_id') or request_id or uuid.uuid4().hex}"
+            calls.append({"id": call_id, "name": fc["name"],
                           "arguments": _args(fc.get("args"))})
     usage = r.get("usage_metadata") or {}
     finish = cand.get("finish_reason")
@@ -255,6 +259,12 @@ def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[st
                                      "PROHIBITED_CONTENT": "refusal", "BLOCKLIST": "refusal"}.get(finish, finish)
     if (r.get("prompt_feedback") or {}).get("block_reason"):
         stop = "refusal"
-    return result("".join(text), calls, input_tokens=usage.get("prompt_token_count") or 0,
-                  output_tokens=(usage.get("candidates_token_count") or 0) + (usage.get("thoughts_token_count") or 0),
-                  stop_reason=stop, request_id=request_id or r.get("response_id"), model=r.get("model_version"))
+    inputs = usage.get("prompt_token_count")
+    outputs = usage.get("candidates_token_count")
+    total_output = (outputs or 0) + (usage.get("thoughts_token_count") or 0)
+    out = result("".join(text), calls, input_tokens=inputs or 0, output_tokens=total_output,
+                 stop_reason=stop, request_id=request_id or r.get("response_id"), model=r.get("model_version"))
+    # Preserve legacy metadata. Missing usage must remain distinguishable from zero.
+    if inputs is not None and outputs is not None:
+        out["usage"] = {"input_tokens": inputs, "output_tokens": total_output}
+    return out

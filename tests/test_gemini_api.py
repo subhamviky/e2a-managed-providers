@@ -70,3 +70,21 @@ def test_the_profile_extends_the_gcp_cloud_profile_and_binds_no_paid_ai_service(
     paid = ("vector_index", "reranker", "guardrail_stage", "delegated_runtime", "mcp_gateway_tool")
     assert not any(k in profile.bindings for k in paid)
     assert int(profile.config["max_rpm"]) <= 15 and int(profile.config["gemini_max_requests_per_day"]) > 0
+
+
+def test_gemini_canonical_usage_and_tool_call_identity():
+    from e2a_managed.codec import gemini_to_result
+
+    call = {"name": "lookup", "args": {"query": "item"}}
+    response = {"candidates": [{"content": {"parts": [{"function_call": call}]}}],
+                "usage_metadata": {"prompt_token_count": 20, "candidates_token_count": 4, "thoughts_token_count": 3}}
+    first = gemini_to_result(response, request_id="first")
+    second = gemini_to_result(response, request_id="second")
+    assert first["usage"] == {"input_tokens": 20, "output_tokens": 7}
+    assert first["metadata"]["tokens_used"] == 27
+    assert first["tool_calls"][0]["id"] != second["tool_calls"][0]["id"]
+    assert gemini_to_result(response)["tool_calls"] != gemini_to_result(response)["tool_calls"]
+    call["id"] = "provided"
+    assert gemini_to_result(response)["tool_calls"][0]["id"] == "provided"
+    del response["usage_metadata"]["prompt_token_count"]
+    assert "usage" not in gemini_to_result(response)
