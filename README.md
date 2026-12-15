@@ -142,12 +142,11 @@ Everything below runs with no account (in CI on every push):
 
 ### Supported E2A versions
 
-The 0.2.2 candidate pins both Python core and adapters to the E2A **v1.12.0** Git tag.
-The adapter distribution at that source still reports version 1.11.0. Match the Git
-source in consumer manifests, including the adapters subdirectory. Applications still
-using E2A v1.11.0 should retain their existing managed-provider tag.
+Managed providers v0.2.3 pins the Python core and adapters to the E2A v1.13.0 Git tag.
+Use the same Git source in consumer manifests, including the adapters subdirectory.
+Consumers on an earlier E2A release should keep their compatible provider tag.
 
-The optional orchestration package v0.1.0 uses the same core source. CI checks that its
+Optional orchestration v0.1.1 uses the same core source. CI checks that its
 adaptive extra and this package's Gemini extra can be installed together. Neither is
 required for other provider profiles. Java pins remain unchanged.
 
