@@ -142,8 +142,16 @@ Everything below runs with no account (in CI on every push):
 
 ### Supported E2A versions
 
-This package needs **E2A v1.7.0 or later** (it pins the `v1.8.0` tag). **The cloud infrastructure is
-e2a-adapters' (1.7.0):** every provider profile `extends` the cloud profile of its cloud (`aws`, `gcp`,
+The 0.2.2 candidate pins both Python core and adapters to the E2A **v1.12.0** Git tag.
+The adapter distribution at that source still reports version 1.11.0. Match the Git
+source in consumer manifests, including the adapters subdirectory. Applications still
+using E2A v1.11.0 should retain their existing managed-provider tag.
+
+The optional orchestration package v0.1.0 uses the same core source. CI checks that its
+adaptive extra and this package's Gemini extra can be installed together. Neither is
+required for other provider profiles. Java pins remain unchanged.
+
+Cloud infrastructure comes from e2a-adapters. Every provider profile `extends` the cloud profile of its cloud (`aws`, `gcp`,
 `azure`), which binds the stores, the message broker, the secret store and the identity claims; a
 provider profile adds only the AI services and overrides what it must. Its profiles, bindings
 and capabilities are E2A's own (`e2a.bindings`, `e2a.capabilities`), its refusals are E2A's

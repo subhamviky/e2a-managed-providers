@@ -2,9 +2,13 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
-## [Unreleased]
+## [Unreleased] • 0.2.2 candidate
+### Changed
+- Align both E2A Git dependencies with v1.12.0. Test the optional Gemini and orchestration extras together in isolation. No transport or Java changes.
+
+## v0.2.1
 ### Fixed
-- A Gemma model rejects a thinking level, so the adapter no longer sends one to it (found by the live probe in the GenAI assistant's repository). On `main`; **no tag contains it yet**: the assistant installs from `main` until `v0.2.1` is tagged.
+- A Gemma model rejects a thinking level, so the adapter no longer sends one to it (found by the live probe in the GenAI assistant's repository). The v0.2.1 Git tag contains this fix and reports package version 0.2.0.
 
 ## v0.2.0
 ### Added
