@@ -17,7 +17,8 @@ class Lookup:
 
 
 @pytest.mark.parametrize("reads", [0, 1, 2])
-def test_adaptive_round_trip(reads):
+@pytest.mark.parametrize("reuse", [False, True])
+def test_adaptive_round_trip(reads, reuse):
     from e2a_orchestration.adaptive.agents import AdaptiveEvidenceAgent
     from e2a_orchestration.adaptive.middleware import Prices
     from e2a_orchestration.tools.governed_tools import Read
@@ -39,9 +40,9 @@ def test_adaptive_round_trip(reads):
         reads={"lookup": Read("lookup", lambda result: result["body"])},
         authorize=lambda who, name, args: who.subject == "user" and name == "lookup",
         redact=str, evaluate=lambda text, facts: text == "answer" and len(facts) == reads,
-        prices=Prices(0))
+        prices=Prices(0), reuse_prepared_answer=reuse)
     result = agent.investigate("investigate")
     assert result["evaluation"] == "ACCEPTED"
     assert result["adaptive_usage"]["tokens"] > 0
-    assert len(replay.requests) == reads + 2
+    assert len(replay.requests) == reads + (1 if reuse else 2)
     assert tool.calls == [("tenant", str(i + 1)) for i in range(reads)]
