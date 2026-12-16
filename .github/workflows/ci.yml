@@ -22,8 +22,8 @@ jobs:
       - name: Resolve optional Gemini and adaptive extras against released E2A sources
         run: |
           python -m pip install pytest pytest-asyncio '.[gemini-api]' \
-            'e2a-orchestration[adaptive] @ git+https://github.com/subhamviky/e2a-orchestration.git@v0.1.1' \
-            'e2a-adapters[gcp] @ git+https://github.com/subhamviky/e2a-framework.git@v1.13.0#subdirectory=adapters'
+            'e2a-orchestration[adaptive] @ git+https://github.com/subhamviky/e2a-orchestration.git@v0.2.0' \
+            'e2a-adapters[gcp] @ git+https://github.com/subhamviky/e2a-framework.git@v1.14.0#subdirectory=adapters'
           python -m pip check
           python -I -c 'import e2a_managed, e2a_adapters, e2a_orchestration.adaptive.agents'
           python -I -m pytest -q integration/test_adaptive_gemini.py
