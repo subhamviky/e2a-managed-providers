@@ -28,6 +28,8 @@ Each document exists as Markdown (read here) and as a PDF beside it (for reading
 | [Google Gemini](gemini/README.md) | Two documents: Gemini Developer API; Gemini on Google Cloud (Implemented, `google_vertex`), including use from AWS and Azure | in the folder |
 | [Meta Llama](meta/README.md) | Two documents: Llama on cloud AI platforms (Bedrock, Agent Platform, Foundry); OGX (formerly Llama Stack) and self-hosted Llama (Implemented, `ogx_aws`) | in the folder |
 
+For a worked example, see the [managed-service finance case study](https://github.com/subhamviky/e2a-framework/blob/main/docs/architecture-journey/05-managed-service-composition-case-study.md). It uses the provider design material to compare implementation options and identify which controls the finance service owns.
+
 ## Evidence labels
 
 | Label | Meaning |
