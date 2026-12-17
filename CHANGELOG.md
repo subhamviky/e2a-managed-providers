@@ -2,6 +2,11 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.2.6
+
+- Align Python core and adapter pins with E2A v1.16.0.
+- Verify the optional Gemini and orchestration v0.3.1 extras with offline replay.
+
 ## [Unreleased] • 0.2.2 candidate
 ### Fixed
 - Expose complete Gemini usage to E2A alongside existing metadata. Scope generated tool call IDs to the response so repeated reads remain distinct. Preserve provider-issued IDs.
