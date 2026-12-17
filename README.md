@@ -8,7 +8,7 @@
 Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the
 vendor-neutral E2A contracts, chosen by configuration.
 
-For a read-only walkthrough of configuration-based provider selection behind the E2A model contract, see the [Framework-family tour](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/developer-studio). It does not call providers.
+For a read-only walkthrough of configuration-based provider selection behind the E2A model contract, see the [E2A & A2C Developer Studio](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/developer-studio). It does not call providers.
 
 > **Disclaimer.** Independent reference material for studying software architecture. There is
 > no affiliation with, sponsorship by or endorsement by Anthropic, OpenAI, Google, Meta,
