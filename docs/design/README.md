@@ -50,3 +50,19 @@ dot -Tpng -Gdpi=220 diagrams/<name>.dot -o images/<name>.png
 ```bash
 java -jar plantuml.jar -tpng -o ../images diagrams/<name>.puml
 ```
+
+## Release compatibility and evidence
+
+Managed providers v0.2.6 pins E2A v1.16.0 core and adapter sources. The
+published adapter package at that source tag is v1.13.0. Its offline Gemini
+compatibility job uses orchestration v0.3.1. The separate E2A v1.17.0 and
+orchestration v0.4.0 runtime pair has its own checks. A combined provider
+matrix for that pair has yet to be verified.
+
+Native provider bindings implement model and service ports. Infrastructure
+adapters are owned by the E2A adapters distribution. Assess managed
+replacement by the customer's actual requirements and provider evidence.
+Domain authorization, approval binding, the write effect and confirmation
+remain with the authoritative application. See the
+[provider validation limits](../CHALLENGES.md) and
+[released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.2.6/pyproject.toml).
