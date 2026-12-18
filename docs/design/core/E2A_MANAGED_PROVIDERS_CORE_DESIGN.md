@@ -15,6 +15,10 @@
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, any company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: check the provider's current documentation. Provided "as is", without warranty; not legal, compliance, security or procurement advice. The full text is in [DISCLAIMER.md](../DISCLAIMER.md) and in Appendix A.
 
+## Current implementation and release context
+
+The provider package implements optional native model and capability bindings behind E2A ports. Application hosts supply trusted identity, permission and provider configuration. Domain approval, stable operation keys and authoritative outcome confirmation belong to the owning workflow. The provider package release and the application pin can differ. Consult the [compatible consumer combinations](../README.md) and the provider-specific design and verification records before selecting a binding. Evidence for an individual binding describes the exercised mode and release only. A platform's documented capability is a design input for a proposed integration.
+
 ## 1. Introduction
 
 ### 1.1 Purpose
