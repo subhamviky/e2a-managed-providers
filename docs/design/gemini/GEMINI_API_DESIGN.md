@@ -9,11 +9,17 @@
 | Framework | E2A, with `e2a-adapters` and `e2a-managed-providers` |
 | Document type | Provider design document (HLD + LLD), Google Gemini series |
 | Author | Subham Gupta, Principal Platform Architect |
-| Source baseline | `e2a-framework` `v1.9.1`; `e2a-managed-providers` `main`: the `gemini_api` profile, `GeminiAPILLMService` and `GeminiAPIEmbeddingModel` (subclasses of the Vertex adapters, `google-genai` with an API key) |
+| Original design baseline | `e2a-framework` `v1.9.1`; `e2a-managed-providers` `main`: the `gemini_api` profile, `GeminiAPILLMService` and `GeminiAPIEmbeddingModel` (subclasses of the Vertex adapters, `google-genai` with an API key) |
 | Date | 24 November 2026 (the `gemini_api` profile; product facts checked on 16 November 2026) |
 | Status | Implemented: the `gemini_api` profile (`generateContent`, offline replay and `check_llm_service`). Interactions API, managed agents, remote MCP and File Search: Documented. |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, Google, Amazon / AWS, Microsoft or any other company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: they were checked on the date shown, against the sources listed in the last section; check them again before use. Provided "as is", without warranty; not legal, compliance, security or procurement advice. Full text: [DISCLAIMER.md](../DISCLAIMER.md).
+
+## Current implementation and release context
+
+The gemini_api profile binds the native generateContent path and Gemini embeddings. The adaptive integration uses that inference binding with the separately pinned orchestration package. Interactions, hosted agents, remote MCP and File Search remain outside this binding.
+
+Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

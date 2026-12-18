@@ -9,11 +9,17 @@
 | Framework | E2A family: AI-DLC (P0, G2C, A2C) and E2A, with `e2a-adapters` and `e2a-managed-providers` |
 | Document type | Design Document, map of the provider design series (agentic platforms) |
 | Author | Subham Gupta, Principal Platform Architect |
-| Source baseline | `subhamviky/e2a-framework` `v1.9.1`; `subhamviky/a2c-framework` `v1.6.0`; `subhamviky/e2a-managed-providers` `main` (profiles under `e2a_managed/providers/*/profiles`, cloud classes under `e2a_managed/clouds/*`); vendor sources checked on 20 November 2026 |
+| Original design baseline | `subhamviky/e2a-framework` `v1.9.1`; `subhamviky/a2c-framework` `v1.6.0`; `subhamviky/e2a-managed-providers` `main` (profiles under `e2a_managed/providers/*/profiles`, cloud classes under `e2a_managed/clouds/*`); vendor sources checked on 20 November 2026 |
 | Date | 21 November 2026 (online evaluation, Sections 5.1, 5.3 and 12; first issue 20 November 2026) |
 | Status | Reference. Provider facts dated 20 November 2026; see Section 13 |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, any company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Comparisons between products, and between products and the E2A family, are the author's architectural reading of public documentation: not a statement by any provider, not a compatibility claim, and not an evaluation or ranking. "None found" means not found in the sources checked by the date stated. Facts come from public sources, some secondary (marked *To validate*); preview features may change or be withdrawn; the selection of providers is not exhaustive. Product facts change quickly in this field: check the provider's current documentation. The views are the author's own and do not represent any employer. Prepared with AI assistance and reviewed by the author. Provided "as is", without warranty; not legal, compliance, security or procurement advice. The full text is in [DISCLAIMER.md](../DISCLAIMER.md).
+
+## Current implementation and release context
+
+P0, G2C and A2C operate at build time. E2A core provides runtime contracts and governance. The optional adaptive layer gathers authorized evidence, and deterministic commands and governed workflows retain execution authority. Provider platform observations below retain their stated baseline dates.
+
+Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Introduction
 

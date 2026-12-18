@@ -9,11 +9,17 @@
 | Framework | E2A, with `e2a-adapters` and `e2a-managed-providers` |
 | Document type | Provider design document (HLD + LLD), OpenAI series |
 | Author | Subham Gupta, Principal Platform Architect |
-| Source baseline | `e2a-framework` `v1.7.4`; `e2a-managed-providers` `main`: `OpenAIResponsesLLMService`, `ResponsesAgentRuntime` (both used today through the `openai_azure` profile) |
+| Original design baseline | `e2a-framework` `v1.7.4`; `e2a-managed-providers` `main`: `OpenAIResponsesLLMService`, `ResponsesAgentRuntime` (both used today through the `openai_azure` profile) |
 | Date | 16 November 2026 (product facts checked on this date) |
 | Status | Documented. The Responses wire is Implemented (shared with the Foundry profile); no profile here points at the OpenAI API itself. |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, OpenAI, Microsoft, Amazon / AWS, Google or any other company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: they were checked on the date shown, against the sources listed in the last section; check them again before use. Provided "as is", without warranty; not legal, compliance, security or procurement advice. Full text: [DISCLAIMER.md](../DISCLAIMER.md).
+
+## Current implementation and release context
+
+The repository exercises the Responses wire through openai_azure. This release contains no direct OpenAI API profile. Keep provider research and target-account validation separate from evidence for the Azure profile.
+
+Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

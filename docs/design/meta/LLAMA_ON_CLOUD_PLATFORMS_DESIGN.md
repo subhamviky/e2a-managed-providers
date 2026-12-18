@@ -9,11 +9,17 @@
 | Framework | E2A, with `e2a-adapters` and `e2a-managed-providers` |
 | Document type | Provider design document (HLD + LLD), Meta series |
 | Author | Subham Gupta, Principal Platform Architect |
-| Source baseline | `e2a-framework` `v1.7.4`; `e2a-managed-providers` `main`: the cloud service classes; profile `ogx_aws` (Llama on Bedrock through OGX, see the OGX document; alias `meta_llama_aws`) |
+| Original design baseline | `e2a-framework` `v1.7.4`; `e2a-managed-providers` `main`: the cloud service classes; profile `ogx_aws` (Llama on Bedrock through OGX, see the OGX document; alias `meta_llama_aws`) |
 | Date | 16 November 2026 (product facts checked on this date) |
 | Status | Documented. Bedrock Llama is used today through the OGX profile. |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, Meta, Amazon / AWS, Google, Microsoft, the OGX project or any other company or project named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: they were checked on the date shown, against the sources listed in the last section; check them again before use. Provided "as is", without warranty; not legal, compliance, security or procurement advice. Full text: [DISCLAIMER.md](../DISCLAIMER.md).
+
+## Current implementation and release context
+
+Use ogx_aws for the implemented Bedrock Llama path. The packaged meta_llama_aws name is a compatibility alias for the same OGX bindings. Direct Google Cloud and Azure Llama scenarios remain documented. Model-lifecycle statements below retain their cited observation dates.
+
+Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

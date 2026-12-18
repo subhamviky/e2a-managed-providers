@@ -66,3 +66,9 @@ Domain authorization, approval binding, the write effect and confirmation
 remain with the authoritative application. See the
 [provider validation limits](../CHALLENGES.md) and
 [released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.2.6/pyproject.toml).
+
+The provider-specific designs, model/cloud matrix and agentic platform map
+include **Current implementation and release context** sections. The
+original design baselines and provider observation dates apply to the
+historical sections. The Markdown and the PDFs carry the same release
+notes. The matrix includes the implemented Gemini Developer API profile.
