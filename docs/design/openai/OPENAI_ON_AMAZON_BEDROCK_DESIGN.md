@@ -9,11 +9,17 @@
 | Framework | E2A, with `e2a-adapters` and `e2a-managed-providers` |
 | Document type | Provider design document (HLD + LLD), OpenAI series |
 | Author | Subham Gupta, Principal Platform Architect |
-| Source baseline | `e2a-framework` `v1.7.4` (`aws` cloud profile); `e2a-managed-providers` `main`: `OpenAIResponsesLLMService`, `ResponsesAgentRuntime`, the AWS service classes in `e2a_managed.clouds.aws` |
+| Original design baseline | `e2a-framework` `v1.7.4` (`aws` cloud profile); `e2a-managed-providers` `main`: `OpenAIResponsesLLMService`, `ResponsesAgentRuntime`, the AWS service classes in `e2a_managed.clouds.aws` |
 | Date | 16 November 2026 (product facts checked on this date) |
 | Status | Documented. No OpenAI-on-Bedrock profile here; the AWS service classes are Implemented for the Anthropic Bedrock profile. |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, OpenAI, Amazon / AWS, Microsoft, Google or any other company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: they were checked on the date shown, against the sources listed in the last section; check them again before use. Provided "as is", without warranty; not legal, compliance, security or procurement advice. Full text: [DISCLAIMER.md](../DISCLAIMER.md).
+
+## Current implementation and release context
+
+The shipped AWS provider profiles target Claude and OGX. The OpenAI-on-Bedrock architecture below is documented. Confirm model support and the actual Bedrock request contract before binding an implementation.
+
+Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

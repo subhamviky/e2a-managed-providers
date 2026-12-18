@@ -9,11 +9,17 @@
 | Framework | E2A, with `e2a-adapters` and `e2a-managed-providers` |
 | Document type | Provider design document (HLD + LLD), Meta series |
 | Author | Subham Gupta, Principal Platform Architect |
-| Source baseline | `e2a-framework` `v1.7.4`; `e2a-managed-providers`: `OGXLLMService`, `OGXEmbeddingModel`, `OGXVectorIndex`, `OGXPromptRegistry`, `OGXResponsesRuntime`; profile `ogx_aws` (alias `meta_llama_aws`); `providers/ogx/distribution/config.yaml` |
+| Original design baseline | `e2a-framework` `v1.7.4`; `e2a-managed-providers`: `OGXLLMService`, `OGXEmbeddingModel`, `OGXVectorIndex`, `OGXPromptRegistry`, `OGXResponsesRuntime`; profile `ogx_aws` (alias `meta_llama_aws`); `providers/ogx/distribution/config.yaml` |
 | Date | 16 November 2026 (product facts checked on this date; OGX docs current release v1.5.0) |
 | Status | Implemented on OGX 1.x's stable endpoints (offline replay and recorded shapes; the three projects' suites pass on `ogx_aws`). Live OGX server: To validate. |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, Meta, Amazon / AWS, Google, Microsoft, the OGX project or any other company or project named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: they were checked on the date shown, against the sources listed in the last section; check them again before use. Provided "as is", without warranty; not legal, compliance, security or procurement advice. Full text: [DISCLAIMER.md](../DISCLAIMER.md).
+
+## Current implementation and release context
+
+The ogx_aws profile is the supported profile name for the OGX adapter. The legacy meta_llama_aws name is an alias. Offline coverage supports the stable wire contracts. A customer-hosted server, local weights, throughput and model quality require deployment-specific validation.
+
+Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

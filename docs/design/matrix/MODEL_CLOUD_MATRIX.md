@@ -9,11 +9,17 @@
 | Framework | E2A — Enterprise-to-Agentic Architecture Framework, with `e2a-adapters` (cloud infrastructure) and `e2a-managed-providers` (managed AI services) |
 | Document type | Design Document, map of the provider design series |
 | Author | Subham Gupta, Principal Platform Architect |
-| Source baseline | `subhamviky/e2a-framework` `v1.8.0`; `subhamviky/e2a-managed-providers` `main` (profiles under `e2a_managed/providers/*/profiles`, cloud service classes under `e2a_managed/clouds/*`); the provider documents in this folder's siblings, checked on 16 November 2026 |
+| Original design baseline | `subhamviky/e2a-framework` `v1.8.0`; `subhamviky/e2a-managed-providers` `main` (profiles under `e2a_managed/providers/*/profiles`, cloud service classes under `e2a_managed/clouds/*`); the provider documents in this folder's siblings, checked on 16 November 2026 |
 | Date | 19 November 2026 |
 | Status | Every cell links to the provider document that states its facts and sources |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, any company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: check the provider's current documentation. Provided "as is", without warranty; not legal, compliance, security or procurement advice. The full text is in [DISCLAIMER.md](../DISCLAIMER.md).
+
+## Current implementation and release context
+
+The current release has six distinct profile paths, including the direct Gemini API profile. The meta_llama_aws name aliases ogx_aws. The matrix is a dated technology comparison. Confirm live service availability independently and use the design index for compatible application pins.
+
+Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Introduction
 
@@ -72,15 +78,15 @@ Meta Llama is a **model family**, not a cloud. It is reached through the same th
 |---|---|---|---|---|---|
 | **Claude** (Anthropic) | <ul><li>**Amazon Bedrock** (P3): Implemented, `anthropic_bedrock`; [Claude on Amazon Bedrock](../anthropic/CLAUDE_ON_AMAZON_BEDROCK_DESIGN.md)</li><li>**Claude Platform on AWS** (P2): Implemented, `anthropic_claude_platform_aws`; [Claude operated by Anthropic](../anthropic/ANTHROPIC_OPERATED_CLAUDE_DESIGN.md)</li></ul> | <ul><li>**Agent Platform, Google-managed** (P3): Documented; [Claude on Google Cloud](../anthropic/CLAUDE_ON_GOOGLE_CLOUD_DESIGN.md)</li><li>**Anthropic-managed on Google Cloud** (P2): Documented; [Claude operated by Anthropic](../anthropic/ANTHROPIC_OPERATED_CLAUDE_DESIGN.md)</li></ul> | **Microsoft Foundry** (P2), hosted on Azure or on Anthropic: Documented; [Claude in Microsoft Foundry](../anthropic/CLAUDE_IN_MICROSOFT_FOUNDRY_DESIGN.md) | **Claude API** (P1): Documented; [Claude operated by Anthropic](../anthropic/ANTHROPIC_OPERATED_CLAUDE_DESIGN.md) | Not offered (closed weights) |
 | **OpenAI GPT** | **Bedrock Runtime and Mantle** (P3): Documented; [OpenAI on Amazon Bedrock](../openai/OPENAI_ON_AMAZON_BEDROCK_DESIGN.md) | <ul><li>**Frontier models** (P3): private preview, To validate</li><li>**gpt-oss-120b managed API** (P3): Documented</li><li>[OpenAI on Google Cloud](../openai/OPENAI_ON_GOOGLE_CLOUD_DESIGN.md)</li></ul> | **Microsoft Foundry** (P3): Implemented, `openai_azure`; [OpenAI in Microsoft Foundry](../openai/OPENAI_IN_MICROSOFT_FOUNDRY_DESIGN.md) | **OpenAI API** (P1): Documented; [OpenAI API](../openai/OPENAI_API_DESIGN.md) | gpt-oss open weights behind OGX (P5): To validate |
-| **Gemini** (Google) | Not offered in AWS. **Remote from AWS** (P4) through workload identity federation: Documented; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | **Agent Platform** (P3): Implemented, `google_vertex`; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | Not offered in Azure. **Remote from Azure** (P4): Documented; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | **Gemini Developer API** (P1): Documented; [Gemini Developer API](../gemini/GEMINI_API_DESIGN.md) | Not offered (closed weights) |
+| **Gemini** (Google) | Not offered in AWS. **Remote from AWS** (P4) through workload identity federation: Documented; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | **Agent Platform** (P3): Implemented, `google_vertex`; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | Not offered in Azure. **Remote from Azure** (P4): Documented; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | **Gemini Developer API** (P1): Implemented, `gemini_api`; [Gemini Developer API](../gemini/GEMINI_API_DESIGN.md) | Not offered (closed weights) |
 | **Llama** (Meta) | **Amazon Bedrock** (P3), used through OGX: Implemented, `ogx_aws`. Legacy: end of life 30 March 2027. [Llama on cloud AI platforms](../meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md) | **Agent Platform managed API** (P3): Documented; [Llama on cloud AI platforms](../meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md) | **Microsoft Foundry** (P3): Documented; retirements published (Maverick 19 November 2026, Scout and Llama 3.3 70B 31 January 2027); [Llama on cloud AI platforms](../meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md) | Not covered: no Meta-operated API is documented in this series | **OGX in front of vLLM or Ollama** (P5): the `ogx_aws` server profile is Implemented; self-hosted weights To validate; [OGX and self-hosted Llama](../meta/OGX_SELF_HOSTED_LLAMA_DESIGN.md) |
 
 ### 3.2 Reading the matrix
 
-- **Five combinations are implemented**: Claude on Bedrock and through Claude Platform on AWS, OpenAI in Foundry, Gemini on Agent Platform, and Llama on Bedrock through OGX. Each has a profile and is exercised by the provider repository's CI, including the three projects' test suites run on every profile.
+- **Six distinct profiles are implemented**: Claude on Bedrock and through Claude Platform on AWS, OpenAI in Foundry, Gemini on Agent Platform, Gemini API, and Llama on Bedrock through OGX. Consult profile-specific CI and evidence for the scope of verification.
 - **Every implemented cloud has its service classes**, so a documented combination on the same cloud reuses them. Claude on Google Cloud, for example, uses the Google classes built for `google_vertex`; only a profile and a model service are missing.
 - **Gemini never runs inside AWS or Azure.** From those clouds it is pattern P4: prompts cross clouds, and data residency is decided by the Agent Platform location, not by the caller's region.
-- **Llama on the clouds is being wound down.** Microsoft Foundry has published retirement dates, the first of them today. Bedrock lists Llama models as Legacy. The provider documents add a lifecycle check to the release pipeline; self-hosting through OGX is the long-term route for open weights.
+- **Llama on the clouds is being wound down.** Microsoft Foundry published retirement dates in the cited provider guidance. Bedrock lists Llama models as Legacy. The provider documents add a lifecycle check to the release pipeline; self-hosting through OGX is the long-term route for open weights.
 - **Third-party hosts** of open models (for example Together AI or Groq) are outside this series. OGX can route to them as inference providers.
 
 ## 4. A model in another cloud
