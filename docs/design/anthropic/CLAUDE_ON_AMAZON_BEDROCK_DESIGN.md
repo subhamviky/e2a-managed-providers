@@ -19,7 +19,7 @@
 
 The anthropic_bedrock profile binds Claude through the Bedrock transport. Its profile and offline coverage establish the implementation boundary. Target-account model access, quotas and live quality require separate evidence.
 
-Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.2.7 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

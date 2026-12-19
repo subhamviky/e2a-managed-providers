@@ -19,7 +19,7 @@
 
 The google_vertex profile supplies the Vertex Gemini inference, embedding and Google Cloud profile bindings. AWS or Azure hosts calling Vertex are documented cross-cloud designs. Use the native google_vertex path as the release reference.
 
-Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.2.7 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
