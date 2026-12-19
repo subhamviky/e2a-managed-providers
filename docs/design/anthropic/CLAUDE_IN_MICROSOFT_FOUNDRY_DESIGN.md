@@ -19,7 +19,7 @@
 
 The shared Azure service components are used by the openai_azure profile. This release has no Claude-in-Foundry profile. Treat the architecture and model availability details below as dated provider research pending validation in the target subscription and region.
 
-Managed providers v0.2.6 pins E2A core and adapter source v1.16.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.2.7 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
