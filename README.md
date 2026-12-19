@@ -144,13 +144,14 @@ Everything below runs with no account (in CI on every push):
 
 ### Supported E2A versions
 
-Managed providers v0.2.6 pins the Python core and adapters to the E2A v1.16.0 Git tag.
+Managed providers v0.2.7 pins the Python core and adapters to the E2A v1.18.0 Git tag.
 Use the same Git source in consumer manifests, including the adapters subdirectory.
 Consumers on an earlier E2A release should keep their compatible provider tag.
 
-Optional orchestration v0.3.1 uses the same core source. CI checks that its
+Optional orchestration v0.4.1 uses the same core source. CI checks that its
 adaptive extra and this package's Gemini extra can be installed together. Neither is
-required for other provider profiles. Java pins remain unchanged.
+required for other provider profiles. Java pins remain unchanged. v0.2.6 with
+orchestration v0.3.1 remains the pair for E2A v1.16.0.
 
 Cloud infrastructure comes from e2a-adapters. Every provider profile `extends` the cloud profile of its cloud (`aws`, `gcp`,
 `azure`), which binds the stores, the message broker, the secret store and the identity claims; a
