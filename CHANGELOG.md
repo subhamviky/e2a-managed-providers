@@ -2,6 +2,11 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## Unreleased
+
+### Changed
+- Vertex and Gemini Developer API request construction share one private builder. `labels` and `cached_content` are emitted only for Vertex, instead of being built and then removed. Public classes, hook signatures, auth, quota and dependency pins are unchanged. See [ADR 0007](docs/engineering/adr/0007-one-gemini-request-builder-for-both-variants.md).
+
 ## v0.2.6
 
 - Align Python core and adapter pins with E2A v1.16.0.
