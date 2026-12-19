@@ -25,7 +25,8 @@ from typing import Any, Dict, FrozenSet, List
 from e2a import resolve_config
 
 from ...capabilities import Capability as C
-from ..google_vertex.llm_service import VertexGeminiEmbeddingModel, VertexGeminiLLMService
+from ..google_vertex.llm_service import (
+    VertexGeminiEmbeddingModel, VertexGeminiLLMService, _build_gemini_request)
 
 
 class DailyQuotaExhausted(RuntimeError):
@@ -76,11 +77,9 @@ class GeminiAPILLMService(VertexGeminiLLMService):
 
     def _build_request(self, messages, model_id, temperature, max_tokens, tools, stop_sequences,
                        cache_handle, config, kwargs) -> Dict[str, Any]:
-        request = super()._build_request(messages, model_id, temperature, max_tokens, tools, stop_sequences,
-                                         cache_handle, config, kwargs)
-        request["config"].pop("labels", None)             # Vertex AI only
-        request["config"].pop("cached_content", None)     # a Vertex context-cache name; implicit caching still applies
-        return request
+        effort = self._effort(self._param("reasoning_effort", config, kwargs))
+        return _build_gemini_request(messages, model_id, temperature, max_tokens, tools, stop_sequences,
+                                     cache_handle, config, kwargs, effort=effort, variant="api")
 
     async def _send(self, client, request):
         self._budget.take(int(resolve_config("gemini_max_requests_per_day", self._config, {}) or 0))

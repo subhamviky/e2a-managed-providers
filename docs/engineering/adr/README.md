@@ -12,3 +12,4 @@ Template: [`0000-template.md`](0000-template.md).
 | [0004](0004-profile-bound-stores-are-tested-emulators.md) | Profile-bound stores are tested on the emulators, races included | Accepted |
 | [0005](0005-gemini-api-profile-for-gemini-developer-api.md) | A `gemini_api` profile for the Gemini Developer API | Accepted |
 | [0006](0006-consumers-pin-tag-fixes-may-sit-main-until-tag.md) | Consumers pin a tag; fixes may sit on `main` until a tag exists | Accepted |
+| [0007](0007-one-gemini-request-builder-for-both-variants.md) | One private Gemini request builder; Vertex-only fields are omitted for the Developer API | Accepted |

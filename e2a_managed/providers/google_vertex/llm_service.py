@@ -67,6 +67,37 @@ def vertex_client(config: Dict[str, Any], kwargs: Dict[str, Any] = None, **http:
                         http_options=types.HttpOptions(**http) if http else None)
 
 
+def _build_gemini_request(messages, model_id, temperature, max_tokens, tools, stop_sequences,
+                          cache_handle, config, kwargs, *, effort, variant):
+    """One Gemini request for Vertex (``variant='vertex'``) or the Developer API (``'api'``).
+
+    ``effort`` is the caller's already resolved ``_param`` / ``_effort`` value.
+    ``labels`` and a truthy ``kwargs['cached_content']`` are emitted only for
+    Vertex. ``cache_handle`` is not that cache name.
+    """
+    system, contents = messages_to_gemini(messages)
+    cfg: Dict[str, Any] = {"max_output_tokens": int(max_tokens)}
+    if variant == "vertex":
+        cfg["labels"] = {"e2a-tenant": str(kwargs.get("tenant_id", "unknown")).lower()[:63]}
+    if temperature is not None:
+        cfg["temperature"] = float(temperature)
+    if system:
+        cfg["system_instruction"] = system
+    if tools:
+        cfg["tools"] = tools_to_gemini(tools)
+    if stop_sequences:
+        cfg["stop_sequences"] = stop_sequences
+    if effort and not model_id.startswith(_NO_THINKING_CONTROL):
+        cfg["thinking_config"] = ({"thinking_budget": _BUDGET.get(effort, 8192)} if model_id.startswith("gemini-2")
+                                  else {"thinking_level": thinking_level(model_id, effort)})
+    if kwargs.get("response_schema"):
+        cfg["response_mime_type"] = "application/json"
+        cfg["response_json_schema"] = kwargs["response_schema"]
+    if variant == "vertex" and kwargs.get("cached_content"):
+        cfg["cached_content"] = kwargs["cached_content"]
+    return {"model": model_id, "contents": contents, "config": cfg}
+
+
 class VertexGeminiLLMService(ManagedLLMService):
     provider = "google"
     platform = "vertex_ai"
@@ -84,27 +115,9 @@ class VertexGeminiLLMService(ManagedLLMService):
 
     def _build_request(self, messages, model_id, temperature, max_tokens, tools, stop_sequences,
                        cache_handle, config, kwargs) -> Dict[str, Any]:
-        system, contents = messages_to_gemini(messages)
-        cfg: Dict[str, Any] = {"max_output_tokens": int(max_tokens),
-                               "labels": {"e2a-tenant": str(kwargs.get("tenant_id", "unknown")).lower()[:63]}}
-        if temperature is not None:
-            cfg["temperature"] = float(temperature)
-        if system:
-            cfg["system_instruction"] = system
-        if tools:
-            cfg["tools"] = tools_to_gemini(tools)
-        if stop_sequences:
-            cfg["stop_sequences"] = stop_sequences
         effort = self._effort(self._param("reasoning_effort", config, kwargs))
-        if effort and not model_id.startswith(_NO_THINKING_CONTROL):
-            cfg["thinking_config"] = ({"thinking_budget": _BUDGET.get(effort, 8192)} if model_id.startswith("gemini-2")
-                                      else {"thinking_level": thinking_level(model_id, effort)})
-        if kwargs.get("response_schema"):
-            cfg["response_mime_type"] = "application/json"
-            cfg["response_json_schema"] = kwargs["response_schema"]
-        if kwargs.get("cached_content"):
-            cfg["cached_content"] = kwargs["cached_content"]
-        return {"model": model_id, "contents": contents, "config": cfg}
+        return _build_gemini_request(messages, model_id, temperature, max_tokens, tools, stop_sequences,
+                                     cache_handle, config, kwargs, effort=effort, variant="vertex")
 
     async def _send(self, client, request):
         return await client.aio.models.generate_content(**request)
