@@ -6,8 +6,10 @@ Google operates Gemini on both routes, but the routes differ in identity (an API
 
 | Document | Covers | Status here | PDF |
 |---|---|---|---|
-| [Gemini Developer API](GEMINI_API_DESIGN.md) | API key; Interactions API and `generateContent`; managed agents (preview); remote MCP; File Search | Documented | [PDF](Gemini_API_Design.pdf) |
+| [Gemini Developer API](GEMINI_API_DESIGN.md) | API key; Interactions API and `generateContent`; managed agents (preview); remote MCP; File Search | **Implemented** (`gemini_api`, `generateContent`); other listed surfaces documented | [PDF](Gemini_API_Design.pdf) |
 | [Gemini on Google Cloud](GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | Gemini Enterprise Agent Platform (formerly Vertex AI), from Google Cloud and from AWS or Azure through workload identity federation | **Implemented** (`google_vertex`); from AWS or Azure Documented | [PDF](Gemini_on_Google_Cloud_Design.pdf) |
+
+**Shared request construction (managed providers v0.2.7).** The Vertex and Developer API services retain their public classes and constructors. Both delegate common payload construction to one private builder with a provider variant, omitting Vertex-only fields for the Developer API. See [ADR 0007](../../engineering/adr/0007-one-gemini-request-builder-for-both-variants.md). This is an internal reuse decision, not a change to credentials, governance, or provider capability contracts.
 
 **What changes E2A's part:**
 - **The model lifecycle is now a design concern.** The profile's default, `gemini-2.5-pro`, was retired on Agent Platform on 20 October 2026. This step moves the default to `gemini-3.8-flash`.
