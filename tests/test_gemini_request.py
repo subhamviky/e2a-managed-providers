@@ -134,3 +134,107 @@ def test_subclass_param_and_effort_overrides_still_apply():
     assert lowered["config"]["thinking_config"] == {"thinking_level": "LOW"}
     assert forced["config"]["thinking_config"] == {"thinking_level": "HIGH"}
     assert "labels" not in forced["config"]
+
+
+def _pre_refactor_vertex(service, messages, model_id, temperature, max_tokens, tools, stop_sequences, kwargs):
+    """The Vertex body before the shared builder: convert, then resolve the hooks."""
+    from e2a_managed.codec import messages_to_gemini, tools_to_gemini
+    from e2a_managed.providers.google_vertex.llm_service import _BUDGET, _NO_THINKING_CONTROL, thinking_level
+
+    system, contents = messages_to_gemini(messages)
+    cfg = {"max_output_tokens": int(max_tokens),
+           "labels": {"e2a-tenant": str(kwargs.get("tenant_id", "unknown")).lower()[:63]}}
+    if temperature is not None:
+        cfg["temperature"] = float(temperature)
+    if system:
+        cfg["system_instruction"] = system
+    if tools:
+        cfg["tools"] = tools_to_gemini(tools)
+    if stop_sequences:
+        cfg["stop_sequences"] = stop_sequences
+    effort = service._effort(service._param("reasoning_effort", {}, kwargs))
+    if effort and not model_id.startswith(_NO_THINKING_CONTROL):
+        cfg["thinking_config"] = ({"thinking_budget": _BUDGET.get(effort, 8192)} if model_id.startswith("gemini-2")
+                                  else {"thinking_level": thinking_level(model_id, effort)})
+    if kwargs.get("response_schema"):
+        cfg["response_mime_type"] = "application/json"
+        cfg["response_json_schema"] = kwargs["response_schema"]
+    if kwargs.get("cached_content"):
+        cfg["cached_content"] = kwargs["cached_content"]
+    return {"model": model_id, "contents": contents, "config": cfg}
+
+
+def test_valid_requests_match_the_pre_refactor_vertex_body():
+    service = VertexGeminiLLMService({})
+    cases = [
+        ("gemini-3.8-flash", None, 128, None, None, {}),
+        ("gemini-2.5-flash", 0.2, 64, TOOLS, ["END"],
+         {"reasoning_effort": "high", "tenant_id": "ACME", "cached_content": "caches/1", "response_schema": SCHEMA}),
+        ("gemma-4-26b-a4b-it", 0, 8, None, [], {"reasoning_effort": "max"}),
+    ]
+    for model, temperature, max_tokens, tools, stops, kwargs in cases:
+        current = _call(service, model, temperature, max_tokens, tools, stops, "ignored", kwargs, SYSTEM)
+        previous = _pre_refactor_vertex(service, SYSTEM, model, temperature, max_tokens, tools, stops, dict(kwargs))
+        assert current == previous
+        api = _call(GeminiAPILLMService({}), model, temperature, max_tokens, tools, stops, "ignored", kwargs, SYSTEM)
+        stripped = {k: v for k, v in previous["config"].items() if k not in ("labels", "cached_content")}
+        assert api["config"] == stripped
+
+
+def test_hooks_run_before_message_conversion():
+    order = []
+
+    class Recording(VertexGeminiLLMService):
+        def _param(self, key, config, kwargs):
+            order.append(("param", key))
+            return "high" if key == "reasoning_effort" else super()._param(key, config, kwargs)
+
+        def _effort(self, effort):
+            order.append(("effort", effort))
+            return effort
+
+    import e2a_managed.providers.google_vertex.llm_service as vertex
+
+    def spy(messages):
+        order.append(("messages", messages))
+        return original(messages)
+
+    original = vertex.messages_to_gemini
+    vertex.messages_to_gemini = spy
+    try:
+        _call(Recording({}), "gemini-3.8-flash", None, 8, None, None, None, {})
+    finally:
+        vertex.messages_to_gemini = original
+    assert [step[0] for step in order] == ["param", "effort", "messages"]
+
+
+def test_a_hook_exception_precedes_malformed_message_conversion():
+    class Broken(GeminiAPILLMService):
+        def _param(self, key, config, kwargs):
+            if key == "reasoning_effort":
+                raise ValueError("bad effort")
+            return super()._param(key, config, kwargs)
+
+    try:
+        Broken({})._build_request(None, "gemini-3.8-flash", "not-a-float", 8, None, None, None, {}, {})
+    except ValueError as exc:
+        assert str(exc) == "bad effort"
+    else:
+        raise AssertionError("hook exception did not win")
+
+
+def test_a_param_override_can_still_supply_vertex_fields():
+    class Supplies(VertexGeminiLLMService):
+        def _param(self, key, config, kwargs):
+            if key == "reasoning_effort":
+                kwargs["cached_content"] = "caches/from-hook"
+                kwargs["response_schema"] = SCHEMA
+            return super()._param(key, config, kwargs)
+
+    request = _call(Supplies({}), "gemini-3.8-flash", None, 8, None, None, None, {})
+    assert request["config"]["cached_content"] == "caches/from-hook"
+    assert request["config"]["response_json_schema"] == SCHEMA
+    api = _call(type("ApiSupplies", (GeminiAPILLMService, Supplies), {})({}),
+                "gemini-3.8-flash", None, 8, None, None, None, {})
+    assert "cached_content" not in api["config"] and "labels" not in api["config"]
+
