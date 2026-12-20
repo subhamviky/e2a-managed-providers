@@ -40,8 +40,12 @@ def configured_loopback_port() -> int:
         raise ValueError("CONCRETE_A2A_PORT must be an integer from 1 to 65535")
     return port
 
-def create_app(*, require_verified_identity: bool = False):
-    """Construct the standards-based SDK ASGI application, not a custom JSON-RPC handler."""
+def create_app(*, require_verified_identity: bool = False, card_url: str | None = None):
+    """Construct the standards-based SDK ASGI application, not a custom JSON-RPC handler.
+
+    ``card_url`` is the URL published in the Agent Card; the default is the
+    loopback demo address. A deployed host passes its configured public URL.
+    """
     from a2a.server.agent_execution import AgentExecutor, RequestContext
     from a2a.server.events import EventQueue
     from a2a.server.request_handlers import DefaultRequestHandler
@@ -72,11 +76,11 @@ def create_app(*, require_verified_identity: bool = False):
         async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
             raise NotImplementedError("Cancellation not supported by this demonstration")
 
-    port = configured_loopback_port()
+    port = configured_loopback_port() if card_url is None else None
     card = AgentCard(
         name="Synthetic Finance Investigator",
         description="Read-only multi-step finance discrepancy investigation with synthetic records",
-        url=f"http://127.0.0.1:{port}/",
+        url=card_url or f"http://127.0.0.1:{port}/",
         version="0.1.0",
         default_input_modes=["text"],
         default_output_modes=["text"],
@@ -104,9 +108,10 @@ def main():
 if __name__ == "__main__":
     main()
 
-def create_authenticated_app(*, verification_key: str, issuer: str, audience: str):
+def create_authenticated_app(*, verification_key: str, issuer: str, audience: str,
+                             card_url: str | None = None):
     """Create opt-in authenticated A2A SDK app; do not expose the demo app."""
     from examples.concrete_agents.a2a_asgi_auth import authenticated_asgi_app
     return authenticated_asgi_app(
-        create_app(require_verified_identity=True),
+        create_app(require_verified_identity=True, card_url=card_url),
         verification_key=verification_key, issuer=issuer, audience=audience)
