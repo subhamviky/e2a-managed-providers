@@ -1,12 +1,19 @@
 """Tenant-scoped retrieval with citations over a deterministic E2A index.
 
-This is a test double for E2A retrieval, not a managed vector index, and it
-does not generate answers: ``read`` returns a fixed pointer string plus the
-IDs of the retrieved documents. Retrieved text is untrusted data. It is never
-executed or echoed back, and it is not screened; a poisoned document is still
-returned as a citation. Screening/quarantine and answer generation with
-quote-span checks are deferred (see ADR 0008).
+This is a test double for E2A retrieval, not a managed vector index.
+
+``read`` (finance.policy.search) does not generate answers: it returns a fixed
+pointer string plus the IDs of the retrieved documents. Retrieved text is never
+executed or echoed back by it.
+
+``answer`` (finance.policy.answer) composes claims from the retrieved
+documents and returns them only if every claim quotes an exact span of a
+document it cites (``output_checks.validate_quote_spans``). Quotes are
+retrieved text, so they are returned as cited data, never as instructions.
+Retrieved text is not screened; screening/quarantine is deferred (ADR 0008).
 """
+import re
+from collections.abc import Callable
 import json
 from typing import Any
 
@@ -14,7 +21,7 @@ from e2a import RequestContext
 from e2a.rag import BaseEmbeddingModel, BaseRAGPipeline, BaseVectorIndex
 
 from ..grounded_rag import DOCUMENTS, WORDS
-from ..output_checks import validate_citations
+from ..output_checks import validate_citations, validate_quote_spans
 from .contracts import Contract, Question
 
 
@@ -22,6 +29,36 @@ class Answer(Contract):
     """Citations for a question. ``answer`` is a fixed pointer, not generated text."""
     answer: str
     citations: list[str]
+
+
+class Claim(Contract):
+    statement: str
+    citation: str
+    quote: str
+
+
+class GroundedAnswer(Contract):
+    """Claims that each quote an exact span of a retrieved, cited document."""
+    claims: list[Claim]
+
+
+Composer = Callable[[str, list[dict]], dict]
+_SENTENCE = re.compile(r"[^.!?]+[.!?]?")
+
+
+def extractive_composer(question: str, docs: list[dict]) -> dict:
+    """Deterministic stand-in for a model: quote one sentence per document.
+
+    Not model generation. A real composer (for example an LLM behind
+    build_profile_llm) must return the same shape and pass the same check.
+    """
+    claims = []
+    for doc in docs:
+        sentence = max((s.strip() for s in _SENTENCE.findall(doc["text"]) if s.strip()),
+                       key=lambda s: len(WORDS.findall(s)), default="")
+        if sentence:
+            claims.append({"statement": sentence, "citation": doc["id"], "quote": sentence})
+    return {"claims": claims}
 
 
 class Embedding(BaseEmbeddingModel):
@@ -60,7 +97,8 @@ class PolicyIndex(BaseVectorIndex):
 
 
 class PolicyPipeline(BaseRAGPipeline):
-    def __init__(self, docs: list[dict] | None = None):
+    def __init__(self, docs: list[dict] | None = None, composer: Composer | None = None):
+        self.composer = composer or extractive_composer
         self.embedding_model = Embedding()
         self.vector_index = PolicyIndex(DOCUMENTS if docs is None else docs, self.embedding_model)
 
@@ -79,3 +117,11 @@ class PolicyPipeline(BaseRAGPipeline):
         if not self.evaluate_answer(json.dumps(candidate), retrieved=docs):
             raise ValueError("no supporting policies")
         return candidate
+
+    async def answer(self, args: Question, ctx: RequestContext) -> dict:
+        """Return claims that each quote an exact span of a cited document."""
+        docs = self.retrieve(args.question, ctx=ctx, top_k=3)
+        if not docs:
+            raise ValueError("no supporting policies")
+        candidate = self.composer(args.question, [dict(doc) for doc in docs])
+        return {"claims": validate_quote_spans(candidate, docs)}

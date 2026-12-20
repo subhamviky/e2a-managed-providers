@@ -13,7 +13,7 @@ from .contracts import InvoiceRequest, Question
 from .deterministic_decision import Decision, DecisionAgent
 from .llm_agent import InvoiceModel, Proposal
 from .mcp_agent import Policy, PolicyGateway
-from .rag_agent import Answer, PolicyPipeline
+from .rag_agent import Answer, GroundedAnswer, PolicyPipeline
 from .tool_agent import BudgetedAPI, Carrier, Invoices
 
 
@@ -47,14 +47,15 @@ def invoke(capability: str, payload: dict[str, Any], *, ctx: RequestContext,
             transport, server_url=mcp_server_url, token_provider=mcp_token_provider)
     except ValueError:
         return dict(status="DENIED", correlation_id=ctx.correlation_id, writes=0)
+    pipeline = pipeline or PolicyPipeline()
     registry = CapabilityRegistry([
         spec("finance.decision", InvoiceRequest, Decision, DecisionAgent(identity).propose,
              kind="agent"),
         spec("finance.invoices.read", Carrier, Invoices, BudgetedAPI(budget).read),
         spec("finance.policy.mcp", Question, Policy, gateway.read,
              transport="mcp"),
-        spec("finance.policy.search", Question, Answer, (pipeline or PolicyPipeline()).read,
-             kind="rag"),
+        spec("finance.policy.search", Question, Answer, pipeline.read, kind="rag"),
+        spec("finance.policy.answer", Question, GroundedAnswer, pipeline.answer, kind="rag"),
         spec("finance.review", InvoiceRequest, Proposal,
              InvoiceModel(simulated_factory, budget, profile).analyze, kind="agent"),
     ])
