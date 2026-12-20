@@ -102,6 +102,13 @@ MUTATIONS = (
     Mutation("governed/mcp_agent empty token refusal", "governed/mcp_agent.py",
              "if not isinstance(token, str) or not token.strip():",
              "if False:"),
+    # JWT lifetime cap (PyJWT itself enforces exp, iat and nbf).
+    Mutation("jwt_gateway lifetime cap", "jwt_gateway.py",
+             "if not 0 < expires - issued <= max_lifetime_seconds:",
+             "if not 0 < expires - issued:"),
+    Mutation("jwt_gateway lifetime cap bounds", "jwt_gateway.py",
+             "or not 1 <= max_lifetime_seconds <= MAX_LIFETIME_CEILING_SECONDS):",
+             "or not 1 <= max_lifetime_seconds):"),
 )
 
 

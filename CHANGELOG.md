@@ -4,6 +4,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## [Unreleased]
 
+- Cap gateway JWT lifetime (`exp - iat`) at 15 minutes by default (configurable up to 1 hour) and test PyJWT's `nbf`/`iat` rejection.
 - Add five read-only [governed finance examples](examples/concrete_agents/governed/README.md) using E2A v1.18.0 and synthetic tests.
 - `finance.decision` completes for an invoice with no discrepancy (`status: no_discrepancy`) instead of failing; decisions carry `requested_by`.
 - The governed review capability accepts an E2A provider `profile` (default `simulated`); non-JSON model output raises `AgentError`; proposal check messages say "model output".
