@@ -72,6 +72,8 @@ def create_handler(shared_token: str):
                         previous = TASKS[task_id]
                         if previous["request"] != request:
                             return self._reply(409, {"error": "task_id_conflict"})
+                        if previous["response"] is None:
+                            return self._reply(409, {"error": "task_in_progress"})
                         return self._reply(200, previous["response"])
                     # Atomic reservation prevents concurrent duplicate execution.
                     TASKS[task_id] = {"request": request, "response": None}
