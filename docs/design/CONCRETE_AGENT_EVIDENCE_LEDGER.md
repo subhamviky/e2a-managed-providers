@@ -6,6 +6,11 @@ Last verified: 2026-12-20. Source of authenticated A2A CI evidence: merge commit
 
 | Capability | Implementation | Evidence level | Remaining acceptance |
 | --- | --- | --- | --- |
+| Governed Deterministic | [deterministic_decision.py](../../examples/concrete_agents/governed/deterministic_decision.py) | Offline contract CI, built on E2A v1.18.0 | Durable approval or execution |
+| Governed Tool | [tool_agent.py](../../examples/concrete_agents/governed/tool_agent.py) | Offline contract CI, built on E2A v1.18.0 | Real invoice API or backoff |
+| Governed MCP | [mcp_agent.py](../../examples/concrete_agents/governed/mcp_agent.py) | Offline contract CI, built on E2A v1.18.0 | Deployed gateway or token validation |
+| Governed RAG | [rag_agent.py](../../examples/concrete_agents/governed/rag_agent.py) | Offline contract CI, built on E2A v1.18.0 | Managed search or quote-span support |
+| Governed LLM | [llm_agent.py](../../examples/concrete_agents/governed/llm_agent.py) | Offline contract CI, built on E2A v1.18.0 | Provider inference or model quality |
 | Paginated invoice API | [agents.py](../../examples/concrete_agents/agents.py) | Offline contract CI | Real API auth, retries and backoff |
 | Model-directed function calling | [model_tool_agent.py](../../examples/concrete_agents/model_tool_agent.py) | Mocked model transport CI | Live provider trace, latency and cost |
 | Specialist routing / agent > MCP > direct | [capability_routing.py](../../examples/concrete_agents/capability_routing.py) | Offline contract CI | Bind to real E2A registry and governed MCP gateway |

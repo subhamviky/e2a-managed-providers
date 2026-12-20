@@ -4,6 +4,8 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## [Unreleased]
 
+- Add five read-only [governed finance examples](examples/concrete_agents/governed/README.md) using E2A v1.18.0 and synthetic tests.
+
 - Validate delegation and SDK origins with a shared URL parser.
 - Centralize the synthetic tenant allowlist in `tenants.py`.
 - Test tenant isolation, approval boundaries, discovery binding and tool limits.

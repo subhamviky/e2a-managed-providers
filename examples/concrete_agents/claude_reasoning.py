@@ -9,6 +9,7 @@ import json
 import os
 from typing import Any
 from examples.concrete_agents.agents import AgentError
+from examples.concrete_agents.output_checks import validate_proposal
 
 MAX_EVIDENCE_BYTES = 12000
 MAX_OUTPUT_TOKENS = 500
@@ -52,19 +53,7 @@ def analyze(*, invoice: dict[str, Any], client: Any, model: str,
         parsed = json.loads(blocks[0].text)
     except (TypeError, ValueError) as exc:
         raise AgentError("Claude output is not valid JSON") from exc
-    if not isinstance(parsed, dict) or set(parsed) != {
-        "status", "invoice_id", "discrepancy", "rationale"}:
-        raise AgentError("Claude output violates contract")
-    expected = round(float(invoice["invoice_amount"]) - float(invoice["settlement_amount"]), 2)
-    if (parsed["invoice_id"] != invoice["invoice_id"]
-        or parsed["status"] not in ("review", "no_issue")
-        or isinstance(parsed["discrepancy"], bool)
-        or not isinstance(parsed["discrepancy"], (int, float))
-        or abs(parsed["discrepancy"] - expected) > 0.001
-        or parsed["status"] != ("review" if expected != 0 else "no_issue")
-        or not isinstance(parsed["rationale"], str)
-        or not 1 <= len(parsed["rationale"]) <= 1000):
-        raise AgentError("model conclusion violates deterministic invoice invariants")
+    validate_proposal(parsed, invoice)
     usage = getattr(response, "usage", None)
     return {"status": "validated_proposal", "proposal": parsed,
             "tenant": invoice["tenant"], "writes": 0,
