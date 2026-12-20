@@ -34,7 +34,7 @@ This is a **manual runbook**, not proof that any live provider was called. Do no
 ## A2A deployment
 
 - Target: [SDK server and client](../../examples/concrete_agents/A2A_INTEROP.md).
-- Replace the loopback demo's caller-declared tenant with verified principal-to-tenant binding at a gateway or server. Add authenticated discovery and request handling.
+- The opt-in authenticated SDK loopback server already verifies signed JWTs and enforces principal-to-tenant binding, with authenticated discovery and request handling exercised in CI. For deployed acceptance, provision trusted identity configuration and validate across independent deployed processes.
 - Verify deadline, cancellation, replay/idempotency, persistence, audit and server restart recovery; expose no demo endpoint publicly before these controls.
 - **Pass only when:** independent deployed processes exchange authenticated requests with negative authorization and recovery tests.
 
@@ -52,4 +52,4 @@ This is a **manual runbook**, not proof that any live provider was called. Do no
 | Operator approval and timestamp | |
 | Result: PASS / FAIL / NOT RUN | |
 
-**Current status:** All live-provider and deployed A2A checks above are **NOT RUN / unverified** until actual traces are collected and reviewed. The [capability ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) remains the authoritative summary of verified offline/loopback evidence.
+**Current status:** Local signed-JWT A2A SDK interoperability is CI-verified. All live-provider and **deployed** A2A checks above remain **NOT RUN / unverified** until actual traces are collected and reviewed. The [capability ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) remains the authoritative summary of verified offline/loopback evidence.
