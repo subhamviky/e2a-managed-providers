@@ -12,7 +12,7 @@ from e2a.adaptive import TurnBudget
 
 from examples.concrete_agents.agents import AgentError, InvoiceAPI
 from examples.concrete_agents.grounded_rag import DOCUMENTS
-from examples.concrete_agents.governed.contracts import InvoiceRequest
+from examples.concrete_agents.governed.contracts import InvoiceRequest, Question
 from examples.concrete_agents.governed.llm_agent import InvoiceModel
 from examples.concrete_agents.governed.mcp_agent import PolicyGateway, validate_mcp_url
 from examples.concrete_agents.governed.registry import invoke
@@ -61,6 +61,8 @@ class Governed(unittest.TestCase):
     def gateway(self, request):
         self.requests.append(request)
         tenant = request.headers["X-Tenant-Id"]
+        if request.headers.get("Authorization") != "Bearer tok-" + tenant:
+            return httpx.Response(401, json={"detail": "token not bound to tenant"})
         text = {"alpha": "alpha policy", "beta": "beta confidential"}[tenant]
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": json.loads(request.content)["id"],
                                          "result": {"structuredContent": {"text": text}}})
@@ -70,7 +72,7 @@ class Governed(unittest.TestCase):
         options = dict(identity=Identity(tenant, "analyst", ["finance_read"]),
                        grants={name + ".offline"}, budget=TurnBudget(),
                        transport=httpx.MockTransport(self.gateway),
-                       mcp_server_url="https://mcp.test/mcp", mcp_token_provider=lambda: "synthetic",
+                       mcp_server_url="https://mcp.test/mcp", mcp_token_provider=lambda tenant: "tok-" + tenant,
                        simulated_factory=lambda: self.model,
                        pipeline=self.pipeline, capability=name, payload=CASES[name])
         options.update(overrides)
@@ -123,7 +125,8 @@ class Governed(unittest.TestCase):
         self.assertEqual(self.success(MCP), {"text": "alpha policy"})
         self.assertEqual(self.success(MCP, tenant="beta"), {"text": "beta confidential"})
         request = self.requests[0]
-        self.assertEqual(request.headers["Authorization"], "Bearer synthetic")
+        self.assertEqual(request.headers["Authorization"], "Bearer tok-alpha")
+        self.assertEqual(self.requests[1].headers["Authorization"], "Bearer tok-beta")
         self.assertEqual(json.loads(request.content)["params"],
                          {"name": "lookup_policy", "arguments": CASES[MCP]})
 
@@ -155,12 +158,54 @@ class Governed(unittest.TestCase):
                     return respond(request)
 
                 result = self.call(MCP, transport=httpx.MockTransport(handler),
-                                   mcp_token_provider=lambda: token)
+                                   mcp_token_provider=lambda tenant: token)
                 self.assertNotEqual(result["status"], "COMPLETED", result)
                 self.assertNotIn("body", result)
                 self.assertNotIn(token, json.dumps(result, default=str))
                 self.assertTrue(seen)
                 self.assertEqual(seen[0].headers["Authorization"], "Bearer " + token)
+
+    def test_mcp_session_per_tenant(self):
+        asked = []
+
+        def tokens(tenant):
+            asked.append(tenant)
+            return "tok-" + tenant
+
+        gateway = PolicyGateway(httpx.MockTransport(self.gateway),
+                                server_url="https://mcp.test/mcp", token_provider=tokens)
+        for tenant in ("alpha", "beta", "alpha"):
+            self.success(MCP, tenant=tenant, mcp_gateway=gateway, mcp_server_url=None,
+                         mcp_token_provider=None)
+        self.assertEqual(asked, ["alpha", "beta", "alpha"])
+        self.assertEqual([r.headers["Authorization"] for r in self.requests],
+                         ["Bearer tok-alpha", "Bearer tok-beta", "Bearer tok-alpha"])
+        self.assertEqual(set(gateway._sessions), {"alpha", "beta"})
+        self.assertIsNot(gateway._sessions["alpha"], gateway._sessions["beta"])
+        alpha = gateway.session("alpha")
+        self.assertIs(gateway.session("alpha"), alpha)
+        for tenant in ("gamma", "", None):
+            with self.subTest(tenant=tenant), self.assertRaises(PermissionError):
+                gateway.session(tenant)
+        self.assertEqual(set(gateway._sessions), {"alpha", "beta"})
+
+    def test_mcp_token_bound_to_wrong_tenant(self):
+        # A provider that ignores the tenant hands beta alpha's token; the
+        # gateway rejects it and nothing is returned.
+        result = self.call(MCP, tenant="beta", mcp_token_provider=lambda tenant: "tok-alpha")
+        self.assertNotEqual(result["status"], "COMPLETED")
+        self.assertNotIn("body", result)
+        self.assertNotIn("tok-alpha", json.dumps(result, default=str))
+
+    def test_mcp_unlisted_tenant_gets_no_token(self):
+        asked = []
+        gateway = PolicyGateway(httpx.MockTransport(self.gateway), server_url="https://mcp.test/mcp",
+                                token_provider=lambda tenant: asked.append(tenant) or "tok-x")
+        ctx = RequestContext.begin(tenant_id="gamma")
+        with self.assertRaises(PermissionError):
+            asyncio.run(gateway.read(Question(question="policy"), ctx))
+        self.assertEqual(asked, [])
+        self.assertEqual(self.requests, [])
 
     def test_mcp_url_and_token(self):
         for url in ("https://mcp.test/mcp", "https://gw.example:8443/v1/mcp"):
@@ -171,12 +216,12 @@ class Governed(unittest.TestCase):
             with self.subTest(url=url):
                 self.assertFalse(validate_mcp_url(url))
                 with self.assertRaises(ValueError):
-                    PolicyGateway(server_url=url, token_provider=lambda: "t")
+                    PolicyGateway(server_url=url, token_provider=lambda tenant: "t")
         result = self.call(MCP, mcp_server_url="http://mcp.test/mcp")
         self.assertEqual(result["status"], "DENIED")
         for token in ("", "  ", None):
             with self.subTest(token=token):
-                result = self.call(MCP, mcp_token_provider=lambda token=token: token)
+                result = self.call(MCP, mcp_token_provider=lambda tenant, token=token: token)
                 self.assertNotEqual(result["status"], "COMPLETED")
         self.assertEqual(self.requests, [])
 

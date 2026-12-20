@@ -102,6 +102,16 @@ MUTATIONS = (
     Mutation("governed/mcp_agent empty token refusal", "governed/mcp_agent.py",
              "if not isinstance(token, str) or not token.strip():",
              "if False:"),
+    # Per-tenant MCP sessions: token, client session and allowlist follow ctx.tenant_id.
+    Mutation("governed/mcp_agent tenant-bound token", "governed/mcp_agent.py",
+             "token = self.token_provider(ctx.tenant_id)",
+             'token = self.token_provider("alpha")'),
+    Mutation("governed/mcp_agent session per tenant", "governed/mcp_agent.py",
+             "tool = self.session(ctx.tenant_id)",
+             'tool = self.session("alpha")'),
+    Mutation("governed/mcp_agent session allowlist", "governed/mcp_agent.py",
+             "        if not is_allowed_tenant(tenant_id):\n",
+             "        if False:\n"),
     # JWT lifetime cap (PyJWT itself enforces exp, iat and nbf).
     Mutation("jwt_gateway lifetime cap", "jwt_gateway.py",
              "if not 0 < expires - issued <= max_lifetime_seconds:",
