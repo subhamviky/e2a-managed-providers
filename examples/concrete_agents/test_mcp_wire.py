@@ -28,6 +28,15 @@ class MCPWireTests(unittest.TestCase):
             return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
         return MCPWireGateway("http://mcp.test/mcp", transport=httpx.MockTransport(handler)), seen
 
+    def test_discovery_binding(self):
+        gateway, seen = self.gateway()
+        with self.assertRaises(AgentError):
+            gateway.call_tool(tenant="alpha", name="lookup_policy", arguments={})
+        gateway.list_tools(tenant="alpha")
+        with self.assertRaises(AgentError):
+            gateway.call_tool(tenant="beta", name="lookup_policy", arguments={})
+        self.assertNotIn("tools/call", [entry["method"] for entry in seen])
+
     def test_initialize_discover_and_invoke(self):
         gateway, seen = self.gateway()
         self.assertEqual(gateway.list_tools(tenant="alpha")[0]["name"], "lookup_policy")

@@ -3,6 +3,7 @@
 Requires PyJWT and a configured verification key supplied out-of-band.
 Never derive verification keys, issuer or audience from token claims.
 """
+from examples.concrete_agents.tenants import is_allowed_tenant
 from examples.concrete_agents.verified_gateway_adapter import execute_with_verified_gateway_claims
 
 
@@ -25,7 +26,7 @@ def verify_gateway_jwt(token: str, *, verification_key: str, issuer: str,
         raise PermissionError("JWT verification failed") from exc
     if not isinstance(claims.get("sub"), str) or not claims["sub"].strip():
         raise PermissionError("verified subject required")
-    if claims.get("tenant") not in ("alpha", "beta"):
+    if not is_allowed_tenant(claims.get("tenant")):
         raise PermissionError("verified tenant required")
     return {"sub": claims["sub"], "tenant": claims["tenant"]}
 

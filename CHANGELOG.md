@@ -2,6 +2,13 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## [Unreleased]
+
+- Validate delegation and SDK origins with a shared URL parser.
+- Centralize the synthetic tenant allowlist in `tenants.py`.
+- Test tenant isolation, approval boundaries, discovery binding and tool limits.
+- Print concrete agent coverage in offline CI.
+
 ## v0.2.7
 
 - Align Python core and adapter pins with E2A v1.18.0.

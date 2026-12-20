@@ -5,6 +5,7 @@ adapter may supply the verified principal context. This module does not perform
 authentication and must not be wired to unauthenticated request headers.
 """
 from dataclasses import dataclass
+from examples.concrete_agents.tenants import is_allowed_tenant
 from examples.concrete_agents.a2a_sdk_specialist import validate_request
 
 
@@ -20,7 +21,7 @@ def authorize_finance_request(raw_request: str, principal: VerifiedPrincipal) ->
         raise PermissionError("verified principal required")
     if not isinstance(principal.subject, str) or not principal.subject.strip():
         raise PermissionError("verified subject required")
-    if principal.tenant not in ("alpha", "beta"):
+    if not is_allowed_tenant(principal.tenant):
         raise PermissionError("principal tenant not allowed")
     request = validate_request(raw_request)
     if request["tenant"] != principal.tenant:

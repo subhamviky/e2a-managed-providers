@@ -8,6 +8,7 @@ SDK imports are delayed so baseline examples work without optional packages.
 from __future__ import annotations
 import json
 import os
+from examples.concrete_agents.tenants import is_allowed_tenant
 from examples.concrete_agents.capability_routing import finance_investigator
 
 def validate_request(text: str) -> dict:
@@ -20,7 +21,7 @@ def validate_request(text: str) -> dict:
         raise ValueError("request must be JSON") from exc
     if not isinstance(data, dict) or set(data) != {"tenant", "carrier"}:
         raise ValueError("expected tenant and carrier")
-    if data["tenant"] not in ("alpha", "beta"):
+    if not is_allowed_tenant(data["tenant"]):
         raise ValueError("unknown tenant")
     if data["carrier"] is not None and (
         not isinstance(data["carrier"], str) or len(data["carrier"]) > 80
