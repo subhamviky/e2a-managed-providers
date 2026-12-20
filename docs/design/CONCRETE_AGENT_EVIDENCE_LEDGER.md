@@ -1,0 +1,39 @@
+# Concrete agent capability and verification ledger
+
+Last verified: 2026-12-20. Source of CI evidence: [GitHub Actions run 50590729287](https://github.com/subhamviky/e2a-managed-providers/actions/runs/50590729287) at merge commit `7e1f40e22e083a3d23e323d4b4d0e5bd6db9ee58`.
+
+**Verified result:** `concrete-agent-evidence` succeeded with both **Offline agent contract tests** and **Optional official A2A SDK compatibility smoke** jobs passing. The repository's main `ci` workflow also succeeded for the same commit. This evidence is limited to what those jobs actually execute.
+
+| Capability | Implementation | Evidence level | Remaining acceptance |
+| --- | --- | --- | --- |
+| Paginated invoice API | [agents.py](../../examples/concrete_agents/agents.py) | Offline contract CI | Real API auth, retries and backoff |
+| Model-directed function calling | [model_tool_agent.py](../../examples/concrete_agents/model_tool_agent.py) | Mocked model transport CI | Live provider trace, latency and cost |
+| Specialist routing / agent > MCP > direct | [capability_routing.py](../../examples/concrete_agents/capability_routing.py) | Offline contract CI | Bind to real E2A registry and governed MCP gateway |
+| MCP Streamable HTTP | [mcp_wire.py](../../examples/concrete_agents/mcp_wire.py) | Mocked HTTP protocol CI | Real remote managed MCP gateway and authenticated identity |
+| Grounded policy RAG | [grounded_rag.py](../../examples/concrete_agents/grounded_rag.py) | Offline retrieval/model fixture CI | Semantic grounding evals, real vector retrieval |
+| Bedrock Knowledge Bases | [bedrock_kb_rag.py](../../examples/concrete_agents/bedrock_kb_rag.py) | Mocked boto3 client CI | Provision KB, ingest/chunk/embed/index, live retrieve and ACL |
+| Claude Messages reasoning | [claude_reasoning.py](../../examples/concrete_agents/claude_reasoning.py) | Fake SDK client CI | Live inference, golden dataset and usage/cost trace |
+| Deterministic finance approval | [agents.py](../../examples/concrete_agents/agents.py) | Offline contract CI | Durable idempotency, independent approval, audit and execution integration |
+| Custom HTTP remote delegation | [remote_delegation.py](../../examples/concrete_agents/remote_delegation.py) | Actual loopback HTTP CI | Production identity, durable tasks, timeouts and retry |
+| Official A2A SDK | [server](../../examples/concrete_agents/a2a_sdk_specialist.py), [client](../../examples/concrete_agents/a2a_sdk_client.py) | **SDK loopback client/server interoperability CI** | Authentication, trusted tenant binding, cancellation, persistence and deployment |
+| Streamlit architecture tour | [showcase](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/showcase/views/concrete_agents.py) | Source review only | Hosted page visual acceptance and actual recorded replay |
+
+## Architectural ownership
+
+- **Managed services:** provider inference, knowledge-base retrieval, SDK protocol and gateway capabilities when configured.
+- **E2A and A2C:** reusable orchestration, provider adapters, governance interfaces and developer workflow; the examples do not prove every E2A control is wired into every scenario.
+- **Application specialist:** financial use case, tenant/evidence checks, bounded decisions, no autonomous ledger write.
+- **Operator:** cloud account, access policy, deployment, credential management, monitoring, live evaluations, approvals.
+
+## Interview-ready walkthrough
+
+Start with a disputed carrier invoice. The specialist retrieves all authorized invoice pages, validates completeness and compares settlement amounts. MCP is a tool-access mechanism, not a substitute for the multi-step specialist. The model can propose a tool call or reasoning output, but the application validates schema, tenant, evidence and financial invariants. For remote delegation, the official A2A SDK carries a message between independently running processes. A human-owned approval and durable executor would be needed before any financial posting.
+
+## Explicit limitations
+
+- A passing SDK loopback test establishes **local protocol interoperability**, not a secure production A2A service.
+- No Bedrock Knowledge Base, managed MCP gateway, or native Claude call has been verified against a live account.
+- The Streamlit page is an explanatory tour, not an execution-trace viewer.
+- The examples are portfolio demonstrations; they are not claims of professional production LLM platform operations.
+- The repository contains a model-directed function-calling loop, **not a verified LangChain/LangGraph implementation** in these examples. Other E2A orchestration modules are separate.
+- A future live-evidence exercise should use synthetic data, a cost ceiling, sanitized logs, timestamps, model/SDK versions and explicit pass/fail gates.
