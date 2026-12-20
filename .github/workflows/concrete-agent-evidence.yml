@@ -35,6 +35,9 @@ jobs:
           python -m pip install coverage
           python -m coverage run --source=examples/concrete_agents -m unittest discover -s examples/concrete_agents -p 'test_*.py'
           python -m coverage report
+      - name: Require every guarded control mutation to fail the tests
+        timeout-minutes: 5
+        run: python -m examples.concrete_agents.mutation_guard
       - name: Compile every concrete agent module
         run: python -m compileall -q examples/concrete_agents
 
