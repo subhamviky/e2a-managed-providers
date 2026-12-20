@@ -1,4 +1,5 @@
 import json
+import httpx
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -22,6 +23,22 @@ class RemoteDelegationTests(unittest.TestCase):
     def setUp(self):
         with __import__("examples.concrete_agents.remote_delegation", fromlist=["LOCK"]).LOCK:
             TASKS.clear()
+
+    def test_invalid_origins_never_send(self):
+        for url in (
+            "http://127.0.0.1:80@evil.example/", "http://localhost:1@evil.example",
+            "https://user:pass@example.com", "https://example.com/?q=x",
+            "https://example.com/#fragment", "https://example.com/path",
+            "http://localhost:abc", "http://localhost:65536", "http://localhost:0",
+            "https://example.com:bad", "http://localhost", "http://[::1]:80",
+            "http://127.0.0.1.evil.example:80", "http://[broken",
+            "http://agent.test.evil/", "http://agent.test/@evil.example",
+        ):
+            with self.subTest(url=url):
+                seen = []
+                with self.assertRaisesRegex(AgentError, "remote endpoint"):
+                    delegate(endpoint=url, token="fixture", transport=httpx.MockTransport(seen.append))
+                self.assertEqual(seen, [])
 
     def test_real_remote_http_roundtrip(self):
         result = delegate(endpoint=self.endpoint, token="test-token", task_id="roundtrip")

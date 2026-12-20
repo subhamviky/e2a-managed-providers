@@ -1,6 +1,8 @@
 """No-network tests for genuine model-directed function-call loop."""
 import json
 import unittest
+from unittest.mock import patch
+from examples.concrete_agents.agents import InvoiceAPI
 from examples.concrete_agents.agents import AgentError
 from examples.concrete_agents.model_tool_agent import run
 
@@ -10,6 +12,22 @@ def tool_response(arguments, name="list_invoices"):
             "name": name, "arguments": json.dumps(arguments)}}]}}]}
 
 class ToolLoopTests(unittest.TestCase):
+    def test_batch_limit(self):
+        for count in (4, 3):
+            api = InvoiceAPI()
+            response = tool_response({})
+            message = response["choices"][0]["message"]
+            call = message["tool_calls"][0]
+            message["tool_calls"] = [dict(call, id=str(i)) for i in range(count)]
+            with patch("examples.concrete_agents.model_tool_agent.InvoiceAPI", return_value=api):
+                if count == 4:
+                    with self.assertRaisesRegex(AgentError, "^too many tools in one model response$"):
+                        run(transport=lambda *_: response, max_steps=1)
+                    self.assertEqual(api.calls, 0)
+                else:
+                    run(transport=lambda *_: response, max_steps=1)
+                    self.assertEqual(api.calls, 3)
+
     def test_model_selects_tool_and_receives_evidence(self):
         calls = []
         def transport(messages, tools):

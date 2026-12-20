@@ -12,7 +12,9 @@ import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
+from examples.concrete_agents.endpoint_validation import validate_endpoint
 import httpx
+from examples.concrete_agents.tenants import is_allowed_tenant
 from examples.concrete_agents.agents import AgentError
 from examples.concrete_agents.capability_routing import finance_investigator
 
@@ -58,7 +60,7 @@ def create_handler(shared_token: str):
                 task_id, tenant = request["task_id"], request["tenant"]
                 if not isinstance(task_id, str) or not 1 <= len(task_id) <= 100:
                     return self._reply(400, {"error": "invalid_task_id"})
-                if tenant not in {"alpha", "beta"}:
+                if not is_allowed_tenant(tenant):
                     return self._reply(403, {"error": "unauthorized_tenant"})
                 if request["capability"] != "investigate_finance":
                     return self._reply(400, {"error": "unsupported_capability"})
@@ -99,10 +101,8 @@ def create_handler(shared_token: str):
 def delegate(*, endpoint: str, token: str, tenant: str = "alpha",
              carrier: str | None = None, task_id: str | None = None,
              timeout: float = 10.0, transport: httpx.BaseTransport | None = None) -> dict:
-    if not endpoint.startswith("https://") and not (
-        endpoint.startswith("http://127.0.0.1:") or endpoint.startswith("http://localhost:")
-        or (transport is not None and endpoint.startswith("http://agent.test/"))
-    ):
+    test_host = "agent.test" if transport is not None else None
+    if not validate_endpoint(endpoint, allow_test_host=test_host):
         raise AgentError("remote endpoint must use HTTPS except loopback/test")
     if not token or not tenant or timeout <= 0:
         raise ValueError("token, tenant and positive timeout required")

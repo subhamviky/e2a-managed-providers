@@ -1,7 +1,9 @@
 # Concrete agent capability and verification ledger
 
-Last verified: 2026-12-20. Source of authenticated A2A CI evidence: merge commit [`f97870ee`](https://github.com/subhamviky/e2a-managed-providers/commit/f97870ee17030bbf37636bc1a2cddcd9ae7aab81) (PR #77), whose `concrete-agent-evidence` workflow passed. The main CI was still in progress when checked. PR #78's merge commit [`dd889451`](https://github.com/subhamviky/e2a-managed-providers/commit/dd8894514441fcfa766143ad733141d2be09d3b3) also passed concrete-agent evidence; main CI was still in progress at last check. Do not infer later CI results without checking them.\n
-****Verified result:** Offline agent contract tests and official SDK loopback compatibility tests passed in `concrete-agent-evidence`, including a signed-JWT authenticated SDK client/server roundtrip and denial checks. These do not demonstrate deployed A2A or live managed providers.\n
+Last verified: 2026-12-20. Source of authenticated A2A CI evidence: merge commit [`f97870ee`](https://github.com/subhamviky/e2a-managed-providers/commit/f97870ee17030bbf37636bc1a2cddcd9ae7aab81) (PR #77), whose `concrete-agent-evidence` workflow passed. PR #78's merge commit [`dd889451`](https://github.com/subhamviky/e2a-managed-providers/commit/dd8894514441fcfa766143ad733141d2be09d3b3) also passed concrete-agent evidence. Do not infer later CI results without checking them.
+
+**Verified result:** Offline agent contract tests and official SDK loopback compatibility tests passed in `concrete-agent-evidence`, including a signed-JWT authenticated SDK client/server roundtrip and denial checks. These do not demonstrate deployed A2A or live managed providers.
+
 | Capability | Implementation | Evidence level | Remaining acceptance |
 | --- | --- | --- | --- |
 | Paginated invoice API | [agents.py](../../examples/concrete_agents/agents.py) | Offline contract CI | Real API auth, retries and backoff |

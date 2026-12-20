@@ -1,4 +1,8 @@
-# Concrete agents: executable offline baseline\n\n**Optional model-directed tool calling:** [Function-call loop, CLI and tests](MODEL_TOOL_LOOP.md). Unlike the deterministic fixtures, a configured model can choose a tool; offline tests inject model responses. Live provider execution has not been verified.\n\n
+# Concrete agents: executable offline baseline
+
+**Optional model-directed tool calling:** [Function-call loop, CLI and tests](MODEL_TOOL_LOOP.md). Unlike the deterministic fixtures, a configured model can choose a tool; offline tests inject model responses. Live provider execution has not been verified.
+
+
 
 **Start here (60 seconds):** Run `python -m examples.concrete_agents.agents all` from the repository root. No cloud account, API key or third-party dependency is needed for these examples. Run `python -m unittest discover -s examples/concrete_agents -p 'test_*.py'` for negative-path checks.
 
@@ -12,7 +16,9 @@ These five **synthetic, deterministic fixtures** demonstrate the application-lev
 | `decision` | Approval boundary, separate approver, proposed outcomes, zero writes | Durable transactional execution |
 | `a2a` | Local task envelope and correlation contract | Remote A2A protocol or authentication |
 
-**Consolidated design reference:** [Concrete Agents — business case, HLD, LLD, security, testing and acceptance](../../docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](../../docs/design/CONCRETE_AGENTS_DESIGN.pdf).\n\n## Architecture ownership
+**Consolidated design reference:** [Concrete Agents — business case, HLD, LLD, security, testing and acceptance](../../docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](../../docs/design/CONCRETE_AGENTS_DESIGN.pdf).
+
+## Architecture ownership
 
 | Responsibility | Application examples | Existing E2A / adapters | Managed provider |
 | --- | --- | --- | --- |
