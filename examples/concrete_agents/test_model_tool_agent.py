@@ -1,0 +1,47 @@
+"""No-network tests for genuine model-directed function-call loop."""
+import json
+import unittest
+from examples.concrete_agents.agents import AgentError
+from examples.concrete_agents.model_tool_agent import run
+
+def tool_response(arguments, name="list_invoices"):
+    return {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "call_1", "type": "function", "function": {
+            "name": name, "arguments": json.dumps(arguments)}}]}}]}
+
+class ToolLoopTests(unittest.TestCase):
+    def test_model_selects_tool_and_receives_evidence(self):
+        calls = []
+        def transport(messages, tools):
+            calls.append(messages)
+            self.assertEqual(tools[0]["function"]["name"], "list_invoices")
+            if len(calls) == 1:
+                return tool_response({"carrier": "C1", "limit": 2})
+            self.assertEqual(messages[-1]["role"], "tool")
+            evidence = json.loads(messages[-1]["content"])
+            self.assertTrue(evidence["complete"])
+            self.assertEqual(len(evidence["items"]), 2)
+            return {"choices": [{"message": {"role": "assistant", "content": "Two invoices."}}],
+                    "usage": {"total_tokens": 42}}
+        result = run(transport=transport)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["model_usage"]["total_tokens"], 42)
+
+    def test_tenant_cannot_be_supplied_by_model(self):
+        with self.assertRaises(AgentError):
+            run(transport=lambda *_: tool_response({"tenant": "beta", "limit": 2}))
+
+    def test_unknown_tool_rejected(self):
+        with self.assertRaises(AgentError):
+            run(transport=lambda *_: tool_response({}, "post_ledger"))
+
+    def test_budget_exhaustion_not_success(self):
+        result = run(transport=lambda *_: tool_response({"limit": 1}), max_steps=1)
+        self.assertEqual(result["status"], "budget_exhausted")
+
+    def test_bad_parameter_rejected(self):
+        with self.assertRaises(AgentError):
+            run(transport=lambda *_: tool_response({"limit": 1000}))
+
+if __name__ == "__main__":
+    unittest.main()

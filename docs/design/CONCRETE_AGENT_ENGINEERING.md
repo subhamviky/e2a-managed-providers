@@ -42,3 +42,7 @@ flowchart LR
 
 ## Evidence policy
 Tag each capability as **offline fixture**, **SDK replay**, **live API**, or **deployed managed runtime**. Never elevate a capability because its provider binding exists. Keep existing provider architecture docs authoritative; link rather than duplicate.
+
+## Agent, MCP and direct tool routing
+
+See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY_ROUTING.md) for a tested synthetic specialist-agent workflow, MCP discovery/invocation fixture, direct-tool fallback and the reuse → extend → build decision. A live managed MCP gateway is **not** claimed.

@@ -1,4 +1,4 @@
-# Concrete agents: executable offline baseline
+# Concrete agents: executable offline baseline\n\n**Optional model-directed tool calling:** [Function-call loop, CLI and tests](MODEL_TOOL_LOOP.md). Unlike the deterministic fixtures, a configured model can choose a tool; offline tests inject model responses. Live provider execution has not been verified.\n\n
 
 **Start here (60 seconds):** Run `python -m examples.concrete_agents.agents all` from the repository root. No cloud account, API key or third-party dependency is needed for these examples. Run `python -m unittest discover -s examples/concrete_agents -p 'test_*.py'` for negative-path checks.
 
@@ -33,3 +33,7 @@ These five **synthetic, deterministic fixtures** demonstrate the application-lev
 ## Known limits
 
 This baseline is **not production deployment evidence**. It has no live HTTP transport, model-selected tool calls, actual token accounting, embedding generation, managed RAG, deployed AgentCore, Claude runtime or remote A2A. No credentials are stored; all invoice/policy data are synthetic. See [implementation roadmap](../../docs/design/CONCRETE_AGENT_ENGINEERING.md).
+
+## Agent, MCP and direct tool routing
+
+See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY_ROUTING.md) for a tested synthetic specialist-agent workflow, MCP discovery/invocation fixture, direct-tool fallback and the reuse → extend → build decision. A live managed MCP gateway is **not** claimed.
