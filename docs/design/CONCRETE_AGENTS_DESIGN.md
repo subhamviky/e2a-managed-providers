@@ -64,7 +64,7 @@ flowchart TD
 | [claude_reasoning.py](../../examples/concrete_agents/claude_reasoning.py) | Native Messages SDK-shaped inference, JSON parsing, deterministic finance checks | Fake SDK; live inference not verified |
 | [remote_delegation.py](../../examples/concrete_agents/remote_delegation.py) | Separate-process specialist HTTP call and correlation | Real loopback HTTP, custom protocol |
 | [a2a_sdk_specialist.py](../../examples/concrete_agents/a2a_sdk_specialist.py) and [a2a_sdk_client.py](../../examples/concrete_agents/a2a_sdk_client.py) | Official A2A SDK card, client/server message exchange | CI-backed local SDK interoperability |
-| [jwt_gateway.py](../../examples/concrete_agents/jwt_gateway.py), [a2a_authenticated_server.py](../../examples/concrete_agents/a2a_authenticated_server.py) | Signature/issuer/audience/expiry validation, trusted identity context, fail-closed launcher | Signed-JWT loopback acceptance; not production identity lifecycle |
+| [jwt_gateway.py](../../examples/concrete_agents/jwt_gateway.py), [a2a_authenticated_server.py](../../examples/concrete_agents/a2a_authenticated_server.py) | Signature/issuer/audience/expiry/not-before validation, 15-minute lifetime cap, trusted identity context, fail-closed launcher | Signed-JWT loopback acceptance; not production identity lifecycle |
 
 ## 6. Sequence walkthrough
 
@@ -434,7 +434,7 @@ The SDK loopback test now exchanges three separate requests: alpha/all, beta/C1 
 
 ## Signed JWT verification example
 
-[jwt_gateway.py](jwt_gateway.py) uses optional `PyJWT[crypto]` to verify **asymmetric RS256/ES256** tokens against an externally configured public key, issuer, audience, expiration and issued-at claims. It then enforces the trusted principal-to-tenant match before executing the read-only investigation. CI exercises real locally generated RSA signatures, expiry, issuer/audience mismatch, unsigned tokens and cross-tenant denial. The verifier is **not yet connected to the A2A SDK HTTP endpoint**. Production use still requires an identity provider, trusted public-key rotation/JWKS handling, HTTPS, authentication middleware, deployment isolation and operational security review. Never take verification keys or expected issuer/audience from the request or token.
+[jwt_gateway.py](jwt_gateway.py) uses optional `PyJWT[crypto]` to verify **asymmetric RS256/ES256** tokens against an externally configured public key, issuer, audience, expiration, issued-at and (when present) not-before claims, and caps the token lifetime (`exp - iat`) at 15 minutes by default (configurable up to 1 hour). It then enforces the trusted principal-to-tenant match before executing the read-only investigation. CI exercises real locally generated RSA signatures, expiry, future `iat`/`nbf`, over-long lifetimes, issuer/audience mismatch, unsigned tokens and cross-tenant denial. The verifier is **not yet connected to the A2A SDK HTTP endpoint**. Production use still requires an identity provider, trusted public-key rotation/JWKS handling, HTTPS, authentication middleware, deployment isolation and operational security review. Never take verification keys or expected issuer/audience from the request or token.
 
 ## Opt-in authenticated SDK ASGI path
 
