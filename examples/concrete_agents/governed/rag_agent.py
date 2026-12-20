@@ -1,4 +1,12 @@
-"""Deterministic test double for E2A retrieval, not a managed vector index."""
+"""Tenant-scoped retrieval with citations over a deterministic E2A index.
+
+This is a test double for E2A retrieval, not a managed vector index, and it
+does not generate answers: ``read`` returns a fixed pointer string plus the
+IDs of the retrieved documents. Retrieved text is untrusted data. It is never
+executed or echoed back, and it is not screened; a poisoned document is still
+returned as a citation. Screening/quarantine and answer generation with
+quote-span checks are deferred (see ADR 0008).
+"""
 import json
 from typing import Any
 
@@ -11,6 +19,7 @@ from .contracts import Contract, Question
 
 
 class Answer(Contract):
+    """Citations for a question. ``answer`` is a fixed pointer, not generated text."""
     answer: str
     citations: list[str]
 
@@ -62,6 +71,7 @@ class PolicyPipeline(BaseRAGPipeline):
         return float(bool(citations and parsed["answer"].strip()))
 
     async def read(self, args: Question, ctx: RequestContext) -> dict:
+        """Return citations to tenant-visible, active documents; no answer generation."""
         docs = self.retrieve(args.question, ctx=ctx, top_k=3)
         # Only return references. Document instructions never become an action.
         candidate = {"answer": "See the matching policy records.",
