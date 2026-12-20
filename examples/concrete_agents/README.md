@@ -1,0 +1,35 @@
+# Concrete agents: executable offline baseline
+
+**Start here (60 seconds):** Run `python -m examples.concrete_agents.agents all` from the repository root. No cloud account, API key or third-party dependency is needed for these examples. Run `python -m unittest discover -s examples/concrete_agents -p 'test_*.py'` for negative-path checks.
+
+These five **synthetic, deterministic fixtures** demonstrate the application-level contracts that a concrete agent must handle. They are **not** live LLM inference, LangGraph execution, Bedrock RAG, Claude API usage or remote A2A protocol interoperability. Provider adapters and optional managed SDK execution live elsewhere in this repository; see [managed-provider design](../../docs/design/README.md) and [capability matrix](../../docs/CAPABILITY_MATRIX.md).
+
+| Example | What it actually executes | What it does not prove |
+| --- | --- | --- |
+| `tool` | Tenant-scoped paginated API fixture, cursor bounds, retry and partial-result handling | Model-selected tool calls, live HTTP |
+| `rag` | Local lexical retrieval, tenant filtering, evidence IDs, no-hit response | Embeddings, managed vector index, live model answer |
+| `reasoning` | Structured evidence checks, context budget, discrepancy findings | Claude or other model inference |
+| `decision` | Approval boundary, separate approver, proposed outcomes, zero writes | Durable transactional execution |
+| `a2a` | Local task envelope and correlation contract | Remote A2A protocol or authentication |
+
+## Architecture ownership
+
+| Responsibility | Application examples | Existing E2A / adapters | Managed provider |
+| --- | --- | --- | --- |
+| Business schema, evidence checks, pagination limits | Own | Reusable tool contracts | HTTP/API service |
+| Bounded orchestration, governance | Consume | Own | Optional hosted runtime |
+| Retrieval fixture | Own for offline mode | Retrieval interfaces | Optional managed index |
+| Model inference | Fixture only | Model interfaces and provider bindings | Real inference when explicitly enabled |
+| Approval and financial writes | Proposal only | Existing execution governance | Never model-authorized directly |
+
+## Interview walkthrough
+
+1. **Business case:** invoice/settlement mismatch must be investigated with evidence before any action.
+2. **Technology choice:** reuse E2A seams; choose deterministic fixtures for reproducible tests and managed providers for separately verified integration.
+3. **Failure scenario:** an API returns rate-limit response or truncated pagination. Retry safe reads, mark incomplete results and refuse downstream decisions.
+4. **Tradeoff:** local replay is easy and inexpensive, but does not establish provider SDK/runtime or remote protocol experience.
+5. **Next evidence gate:** live provider invocation and genuine remote A2A must be implemented and validated separately before claiming those capabilities.
+
+## Known limits
+
+This baseline is **not production deployment evidence**. It has no live HTTP transport, model-selected tool calls, actual token accounting, embedding generation, managed RAG, deployed AgentCore, Claude runtime or remote A2A. No credentials are stored; all invoice/policy data are synthetic. See [implementation roadmap](../../docs/design/CONCRETE_AGENT_ENGINEERING.md).

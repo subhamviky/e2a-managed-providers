@@ -19,7 +19,7 @@ For a read-only walkthrough of configuration-based provider selection behind the
 > procurement advice. Use of any provider's service is governed solely by that provider's terms.
 > Full text: [docs/design/DISCLAIMER.md](docs/design/DISCLAIMER.md).
 
-**Design documents:** how each provider's managed services fit E2A (replaced, extended or left
+**Concrete agent examples:** [run five synthetic scenarios with CLI](examples/concrete_agents/README.md) · [design and evidence roadmap](docs/design/CONCRETE_AGENT_ENGINEERING.md). These are offline fixtures, not live managed agents.\n\n**Design documents:** how each provider's managed services fit E2A (replaced, extended or left
 to E2A), with HLD, LLD and diagrams, in [docs/design](docs/design/README.md).
 
 The three projects of the Order-to-Cash landscape
