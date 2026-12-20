@@ -9,6 +9,7 @@ import json
 import re
 from typing import Any, Callable
 from examples.concrete_agents.agents import AgentError
+from examples.concrete_agents.output_checks import validate_citations
 from examples.concrete_agents.model_tool_agent import http_transport
 
 DOCUMENTS = [
@@ -63,14 +64,7 @@ def answer(question: str, *, tenant: str = "alpha", top_k: int = 3,
         parsed = json.loads(content)
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise AgentError("invalid structured model answer") from exc
-    if not isinstance(parsed, dict) or set(parsed) != {"answer", "citations"}:
-        raise AgentError("unexpected model answer schema")
-    citations = parsed["citations"]
-    if (not isinstance(parsed["answer"], str) or not isinstance(citations, list)
-        or any(not isinstance(c, str) for c in citations)
-        or len(citations) != len(set(citations))
-        or not set(citations).issubset(allowed)):
-        raise AgentError("unsupported or invalid citations")
+    citations = validate_citations(parsed, allowed)
     if not parsed["answer"].strip() or not citations:
         return {"status": "insufficient_evidence", "answer": None, "citations": [],
                 "retrieval": "tenant_filtered_lexical"}

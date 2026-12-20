@@ -38,7 +38,7 @@ These five **synthetic, deterministic fixtures** demonstrate the application-lev
 
 ## Known limits
 
-This baseline is **not production deployment evidence**. It has no live HTTP transport, model-selected tool calls, actual token accounting, embedding generation, managed RAG, deployed AgentCore, Claude runtime or remote A2A. No credentials are stored; all invoice/policy data are synthetic. See [implementation roadmap](../../docs/design/CONCRETE_AGENT_ENGINEERING.md).
+The examples include model-directed tool calls, HTTP delegation and SDK loopback tests. The [governed examples](governed/README.md) exercise E2A with synthetic data and simulated services. See the [evidence ledger](../../docs/design/CONCRETE_AGENT_EVIDENCE_LEDGER.md) for verified boundaries and outstanding live checks.
 
 ## Agent, MCP and direct tool routing
 

@@ -1,0 +1,176 @@
+"""Require the offline contract tests to fail for each known single-line mutation.
+
+Run from the repository root:
+
+    python -m examples.concrete_agents.mutation_guard
+
+For every mutation the script copies ``examples/concrete_agents`` and
+``e2a_managed`` into a fresh temporary directory, replaces the target text
+(which must occur exactly once), and runs the same unittest discovery as CI.
+The working tree is never modified. It exits non-zero if the unmutated copy
+fails, a target is missing or ambiguous (so a refactor cannot silently
+disable a guard), or a mutation survives (the tests still pass).
+"""
+import argparse
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = Path("examples/concrete_agents")
+COPIED = (PACKAGE, Path("e2a_managed"))
+TEST_COMMAND = (sys.executable, "-m", "unittest", "discover", "-s", str(PACKAGE),
+                "-p", "test_*.py")
+
+
+@dataclass(frozen=True)
+class Mutation:
+    name: str
+    path: str
+    old: str
+    new: str
+
+
+MUTATIONS = (
+    Mutation("grounded_rag tenant filter", "grounded_rag.py",
+             'if doc["tenant"] != tenant or not doc["active"]:',
+             'if not doc["active"]:'),
+    Mutation("decision_agent absolute value", "agents.py",
+             'needs_approval = abs(item["delta"]) > 10',
+             'needs_approval = item["delta"] > 10'),
+    Mutation("mcp_wire tenant binding", "mcp_wire.py",
+             "if not tenant or tenant != self._discovery_tenant or name not in self._catalog:",
+             "if not tenant or name not in self._catalog:"),
+    Mutation("model_tool_agent batch cap", "model_tool_agent.py",
+             "if type(limit) is not int or not 1 <= limit <= 20:",
+             "if type(limit) is not int or not 1 <= limit:"),
+    Mutation("governed/rag_agent namespace filter", "governed/rag_agent.py",
+             'if doc["active"] and namespace == "rag_" + doc["tenant"]]',
+             'if doc["active"]]'),
+    Mutation("governed/rag_agent active filter", "governed/rag_agent.py",
+             'if doc["active"] and namespace == "rag_" + doc["tenant"]]',
+             'if namespace == "rag_" + doc["tenant"]]'),
+    Mutation("governed/llm_agent validate_proposal call", "governed/llm_agent.py",
+             "        validate_proposal(parsed, invoice)\n",
+             "        pass\n"),
+    Mutation("governed/registry role check", "governed/registry.py",
+             ' and "finance_read" in identity.roles',
+             ""),
+    Mutation("governed/registry allowlist check", "governed/registry.py",
+             "return is_allowed_tenant(identity.tenant_id) and ",
+             "return "),
+    Mutation("governed/tool_agent budget reservation", "governed/tool_agent.py",
+             'with self.budget.reserve("tool", depth=1, cost_micros=0):',
+             "if True:"),
+    Mutation("governed/mcp_agent tenant propagation", "governed/mcp_agent.py",
+             "args.model_dump(), tenant_id=ctx.tenant_id,",
+             'args.model_dump(), tenant_id="alpha",'),
+    Mutation("governed/contracts.invoice_for tenant check", "governed/contracts.py",
+             'if row["tenant"] == ctx.tenant_id and row["id"] == args.invoice_id:',
+             'if row["id"] == args.invoice_id:'),
+    # B1: a zero-delta invoice must complete as a no-discrepancy decision.
+    Mutation("governed/deterministic_decision no-discrepancy outcome",
+             "governed/deterministic_decision.py",
+             "        if not decisions:\n",
+             "        if False:\n"),
+    # B2: the requester must be the verified identity subject.
+    Mutation("governed/deterministic_decision requester", "governed/deterministic_decision.py",
+             'state["requested_by"] = self.identity.subject',
+             'state["requested_by"] = "analyst"'),
+    # B3: the selected profile and binder must reach build_profile_llm.
+    Mutation("governed/llm_agent profile pass-through", "governed/llm_agent.py",
+             "build_profile_llm(self.profile, simulated_factory=self.factory,",
+             'build_profile_llm("simulated", simulated_factory=self.factory,'),
+    Mutation("governed/llm_agent binder pass-through", "governed/llm_agent.py",
+             "bind_profile=self.bind_profile)",
+             "bind_profile=None)"),
+    Mutation("governed/llm_agent JSON error mapping", "governed/llm_agent.py",
+             'raise AgentError("model output is not valid JSON") from exc',
+             "raise"),
+    # B4: retrieved text must never be echoed in the body.
+    Mutation("governed/rag_agent no echo of retrieved text", "governed/rag_agent.py",
+             'candidate = {"answer": "See the matching policy records.",',
+             'candidate = {"answer": " ".join(doc["text"] for doc in docs),'),
+    # B5: HTTPS-only MCP URL and no empty-token fallback.
+    Mutation("governed/mcp_agent HTTPS-only URL", "governed/mcp_agent.py",
+             'return (parsed.scheme == "https" and bool(host)',
+             'return (parsed.scheme in ("https", "http") and bool(host)'),
+    Mutation("governed/mcp_agent empty token refusal", "governed/mcp_agent.py",
+             "if not isinstance(token, str) or not token.strip():",
+             "if False:"),
+)
+
+
+def _copy_tree(target: Path) -> None:
+    for relative in COPIED:
+        shutil.copytree(ROOT / relative, target / relative,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".coverage"))
+
+
+def _run_tests(cwd: Path, timeout: float) -> subprocess.CompletedProcess:
+    return subprocess.run(TEST_COMMAND, cwd=cwd, capture_output=True, text=True,
+                          timeout=timeout, env=None)
+
+
+def _failed_tests(output: str, limit: int = 3) -> list[str]:
+    lines = [line for line in output.splitlines() if line.startswith(("FAIL:", "ERROR:"))]
+    return lines[:limit]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--only", help="run only mutations whose name contains this text")
+    parser.add_argument("--timeout", type=float, default=120.0)
+    args = parser.parse_args(argv)
+    selected = [m for m in MUTATIONS if not args.only or args.only in m.name]
+    started = time.monotonic()
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="mutation-guard-") as tmp:
+        pristine = Path(tmp) / "pristine"
+        _copy_tree(pristine)
+        baseline = _run_tests(pristine, args.timeout)
+        if baseline.returncode != 0:
+            print("BASELINE FAILED: the unmutated copy does not pass\n" + baseline.stderr[-2000:])
+            return 2
+        print(f"baseline passes ({len(selected)} mutations to check)")
+        for index, mutation in enumerate(selected):
+            work = Path(tmp) / f"m{index}"
+            shutil.copytree(pristine, work)
+            target = work / PACKAGE / mutation.path
+            source = target.read_text()
+            count = source.count(mutation.old)
+            if count != 1:
+                problems.append(mutation.name)
+                print(f"TARGET {'MISSING' if count == 0 else 'AMBIGUOUS'} ({count}): "
+                      f"{mutation.name} in {mutation.path}")
+                continue
+            target.write_text(source.replace(mutation.old, mutation.new))
+            try:
+                run = _run_tests(work, args.timeout)
+            except subprocess.TimeoutExpired:
+                print(f"killed (timeout): {mutation.name}")
+                continue
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+            if run.returncode == 0:
+                problems.append(mutation.name)
+                print(f"SURVIVED: {mutation.name}")
+            else:
+                summary = run.stderr.strip().splitlines()[-1] if run.stderr.strip() else "failed"
+                print(f"killed: {mutation.name}: {summary}")
+                for line in _failed_tests(run.stderr):
+                    print("    " + line)
+    elapsed = time.monotonic() - started
+    if problems:
+        print(f"{len(problems)} mutation guard problem(s) in {elapsed:.1f}s: {', '.join(problems)}")
+        return 1
+    print(f"all {len(selected)} mutations killed in {elapsed:.1f}s")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
