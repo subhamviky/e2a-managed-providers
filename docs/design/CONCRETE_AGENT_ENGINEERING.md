@@ -72,4 +72,4 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 
 ## Official A2A SDK integration (verified local interoperability)
 
-[A2A SDK specialist](../../examples/concrete_agents/A2A_SDK.md) and [official SDK client/loopback test](../../examples/concrete_agents/A2A_INTEROP.md) passed the concrete-agent CI workflow after PR #62. This proves SDK-level local message exchange, **not** authenticated, durable, deployed or production-ready A2A. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) for precise status and remaining gates.
+[A2A SDK specialist](../../examples/concrete_agents/A2A_SDK.md) and [official SDK client/loopback test](../../examples/concrete_agents/A2A_INTEROP.md) passed the concrete-agent CI workflow after PR #62. Subsequent PRs #70–#78 added verified-principal authorization, JWT verification, authenticated ASGI execution, a CI-backed signed-JWT SDK client/server roundtrip and a fail-closed loopback launcher. This proves **local authenticated** message exchange, not durable, deployed or production-ready A2A. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) for precise status and remaining gates.
