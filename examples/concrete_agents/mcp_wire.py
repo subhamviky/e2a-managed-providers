@@ -29,6 +29,7 @@ class MCPWireGateway:
         self._next_id = 0
         self._catalog: dict[str, dict[str, Any]] = {}
         self._initialized = False
+        self._discovery_tenant: str | None = None
 
     def _rpc(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         self._next_id += 1
@@ -126,10 +127,11 @@ class MCPWireGateway:
         if any(not isinstance(name, str) or not name for name in names) or len(set(names)) != len(names):
             raise AgentError("invalid or duplicate MCP tool names")
         self._catalog = {tool["name"]: tool for tool in tools}
+        self._discovery_tenant = tenant
         return tools
 
     def call_tool(self, *, tenant: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        if not tenant or name not in self._catalog:
+        if not tenant or tenant != self._discovery_tenant or name not in self._catalog:
             raise AgentError("tool not discovered or unauthorized")
         if not isinstance(arguments, dict) or "tenant" in arguments:
             raise AgentError("untrusted tool arguments")
