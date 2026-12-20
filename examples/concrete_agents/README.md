@@ -12,7 +12,7 @@ These five **synthetic, deterministic fixtures** demonstrate the application-lev
 | `decision` | Approval boundary, separate approver, proposed outcomes, zero writes | Durable transactional execution |
 | `a2a` | Local task envelope and correlation contract | Remote A2A protocol or authentication |
 
-## Architecture ownership
+**Consolidated design reference:** [Concrete Agents — business case, HLD, LLD, security, testing and acceptance](../../docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](../../docs/design/CONCRETE_AGENTS_DESIGN.pdf).\n\n## Architecture ownership
 
 | Responsibility | Application examples | Existing E2A / adapters | Managed provider |
 | --- | --- | --- | --- |
