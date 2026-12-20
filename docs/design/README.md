@@ -9,7 +9,7 @@ These documents show how the managed services of model providers and clouds fit 
 
 They are reference documents, not product guides.
 
-## How to read them
+**Concrete agents — end-to-end application design:** [business case, use cases, HLD, LLD, verification and production gates](CONCRETE_AGENTS_DESIGN.md). This is the authoritative concrete-agent reference; the [engineering roadmap](CONCRETE_AGENT_ENGINEERING.md) and [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) provide supporting detail.\n\n## How to read them
 
 1. Start with the **core design**. It defines the decision model, the four owners, the seams, the E2A responsibilities written once, and the sequences shared by every provider.
 2. Then read the **models × clouds matrix**. It maps every model family to every cloud, with the hosting pattern, status and governing document of each combination, and what each cloud adds around the model.
