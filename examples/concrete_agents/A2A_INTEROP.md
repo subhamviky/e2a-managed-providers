@@ -1,0 +1,20 @@
+# Official A2A client/server interoperability acceptance gate
+
+Unlike the earlier custom HTTP example, this client and server use the **official A2A Python SDK** for Agent Card resolution and message exchange.
+
+## Run
+```bash
+pip install 'a2a-sdk[http-server]' uvicorn httpx
+python -m examples.concrete_agents.a2a_sdk_specialist
+# in another terminal:
+python -m examples.concrete_agents.a2a_sdk_client
+```
+
+Or run the automated loopback integration test:
+```bash
+python -m unittest examples.concrete_agents.test_a2a_sdk_interop -v
+```
+
+The test starts the SDK server on a loopback port, uses the SDK card resolver and client, sends a synthetic investigation request and checks for invoice evidence in the returned protocol envelope.
+
+**Acceptance is not achieved merely by merging this code.** The SDK must be installed at a compatible pinned version and the interoperability job must pass. An SDK version upgrade may require adapting request/response models. This demo has no authentication or trusted tenant claims, and it does not demonstrate durable task persistence, streaming, cancellation or production deployment. Never expose it outside loopback.

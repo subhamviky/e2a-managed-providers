@@ -52,5 +52,5 @@ jobs:
           print('A2A SDK server routes:', paths)
           assert paths, 'No SDK server routes created'
           PY
-      - name: Run request validation tests
-        run: python -m unittest examples.concrete_agents.test_a2a_sdk_specialist -v
+      - name: Run SDK client/server loopback interoperability test
+        run: python -m unittest examples.concrete_agents.test_a2a_sdk_specialist examples.concrete_agents.test_a2a_sdk_interop -v
