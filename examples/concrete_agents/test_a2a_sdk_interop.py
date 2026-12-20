@@ -1,0 +1,56 @@
+"""Optional full local A2A SDK client/server integration test.
+
+Only run when a2a-sdk and uvicorn are installed. This is not a cloud test.
+"""
+import asyncio
+import json
+import socket
+import threading
+import time
+import unittest
+
+class A2AInteropTests(unittest.TestCase):
+    def test_official_sdk_roundtrip(self):
+        try:
+            import a2a
+            import uvicorn
+        except ImportError:
+            self.skipTest("optional A2A SDK/server not installed")
+        from examples.concrete_agents.a2a_sdk_specialist import create_app
+        from examples.concrete_agents.a2a_sdk_client import investigate
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        import os
+        previous = os.environ.get("CONCRETE_A2A_PORT")
+        os.environ["CONCRETE_A2A_PORT"] = str(port)
+        try:
+            app = create_app()
+            config = uvicorn.Config(app, host="127.0.0.1", port=port,
+                                    log_level="error", lifespan="off")
+            server = uvicorn.Server(config)
+            thread = threading.Thread(target=server.run, daemon=True)
+            thread.start()
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            self.assertTrue(server.started, "A2A server failed to start")
+            try:
+                result = asyncio.run(investigate(f"http://127.0.0.1:{port}"))
+                self.assertEqual(result["agent_card_name"], "Synthetic Finance Investigator")
+                payload = json.dumps(result["response"])
+                self.assertIn("INV-101", payload)
+                self.assertIn("writes", payload)
+            finally:
+                server.should_exit = True
+                thread.join(timeout=5)
+        finally:
+            if previous is None:
+                os.environ.pop("CONCRETE_A2A_PORT", None)
+            else:
+                os.environ["CONCRETE_A2A_PORT"] = previous
+
+if __name__ == "__main__":
+    unittest.main()
