@@ -79,6 +79,14 @@ class Governed(unittest.TestCase):
         self.assertEqual(proposal["status"], "approval_required")
         self.assertEqual(proposal["delta"], 15)
 
+    def test_decision_carries_requester(self):
+        body = self.success(DECISION, identity=Identity("alpha", "auditor-7", ["finance_read"]))
+        self.assertEqual(body["requested_by"], "auditor-7")
+        self.assertEqual(body["status"], "approval_required")
+        body = self.success(DECISION, payload={"invoice_id": "INV-102"},
+                            identity=Identity("alpha", "auditor-7", ["finance_read"]))
+        self.assertEqual(body["requested_by"], "auditor-7")
+
     def test_decision_no_discrepancy(self):
         result = self.call(DECISION, payload={"invoice_id": "INV-102"})
         self.assertEqual(result["status"], "COMPLETED", result)
@@ -155,6 +163,11 @@ class Governed(unittest.TestCase):
 
     def test_authorization(self):
         self.reject_all(identity=Identity("alpha", "viewer", []))
+
+    def test_unlisted_tenant(self):
+        # Identity, context and grants all match tenant "gamma"; only the
+        # tenant allowlist in registry.authorized can refuse it.
+        self.reject_all(tenant="gamma")
 
     def test_identity_mismatch(self):
         self.reject_all(identity=Identity("beta", "analyst", ["finance_read"]))

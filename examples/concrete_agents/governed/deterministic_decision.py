@@ -14,6 +14,7 @@ class Decision(Contract):
     # the reasoning fixture reports no finding and nothing needs approval.
     status: Literal["no_discrepancy", "approval_required", "eligible_for_separate_execution"]
     idempotency_key: None
+    requested_by: str
 
 
 class DecisionAgent(BaseAgent):
@@ -23,7 +24,8 @@ class DecisionAgent(BaseAgent):
     def _build_messages(self, state: dict, ctx: RequestContext) -> None:
         row = invoice_for(state["request"], ctx)
         facts = reasoning_agent({"items": [row], "complete": True})
-        state["proposal"] = decision_agent(facts, requested_by=self.identity.subject)
+        state["requested_by"] = self.identity.subject
+        state["proposal"] = decision_agent(facts, requested_by=state["requested_by"])
         state.update(writes=0, correlation_id=ctx.correlation_id)
 
     async def propose(self, args: InvoiceRequest, ctx: RequestContext) -> dict:
@@ -35,5 +37,5 @@ class DecisionAgent(BaseAgent):
             raise PermissionError("decision unavailable")
         if not decisions:
             return {"invoice_id": args.invoice_id, "delta": 0, "status": "no_discrepancy",
-                    "idempotency_key": None}
-        return decisions[0]
+                    "idempotency_key": None, "requested_by": result["requested_by"]}
+        return {**decisions[0], "requested_by": result["requested_by"]}
