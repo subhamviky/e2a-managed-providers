@@ -34,6 +34,7 @@ This is a **manual runbook**, not proof that any live provider was called. Do no
 ## A2A deployment
 
 - Target: [SDK server and client](../../examples/concrete_agents/A2A_INTEROP.md).
+- Cloud Run (owner-run, zero-spend settings): [deploy/gcp/cloudrun](../../deploy/gcp/cloudrun/README.md) and the evidence template in [CLOUD_RUN_DEPLOYMENT.md](CLOUD_RUN_DEPLOYMENT.md).
 - The opt-in authenticated SDK loopback server already verifies signed JWTs and enforces principal-to-tenant binding, with authenticated discovery and request handling exercised in CI. For deployed acceptance, provision trusted identity configuration and validate across independent deployed processes.
 - Verify deadline, cancellation, replay/idempotency, persistence, audit and server restart recovery; expose no demo endpoint publicly before these controls.
 - **Pass only when:** independent deployed processes exchange authenticated requests with negative authorization and recovery tests.

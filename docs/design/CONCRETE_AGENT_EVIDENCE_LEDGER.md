@@ -23,6 +23,7 @@ These examples are hands-on exercises that close practical gaps in using E2A (au
 | Deterministic finance approval | [agents.py](../../examples/concrete_agents/agents.py) | Offline contract CI | Durable idempotency, independent approval, audit and execution integration |
 | Custom HTTP remote delegation | [remote_delegation.py](../../examples/concrete_agents/remote_delegation.py) | Actual loopback HTTP CI | Production identity, durable tasks, timeouts and retry |
 | Official A2A SDK | [server](../../examples/concrete_agents/a2a_sdk_specialist.py), [client](../../examples/concrete_agents/a2a_sdk_client.py) | **SDK loopback interoperability + signed-JWT authenticated roundtrip CI** | Deployed identity integration, cancellation, persistence, restart recovery and deployment |
+| Cloud Run deployment of the JWT-authenticated A2A specialist | [a2a_cloud_run.py](../../examples/concrete_agents/a2a_cloud_run.py), [deploy/gcp/cloudrun](../../deploy/gcp/cloudrun/README.md); tests `test_a2a_cloud_run`; CI job `cloud-run-image` | **Pending owner run.** Offline: fail-closed settings, body cap, loopback SDK smoke, and a local image build that refuses to start without settings and returns 401/413; nothing deployed | Owner deploy, smoke, evidence and teardown per [CLOUD_RUN_DEPLOYMENT.md](CLOUD_RUN_DEPLOYMENT.md) |
 | Streamlit architecture tour | [showcase](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/showcase/views/concrete_agents.py) | Source review only | Hosted page visual acceptance and actual recorded replay |
 
 ## Architectural ownership
