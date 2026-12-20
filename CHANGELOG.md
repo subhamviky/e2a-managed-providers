@@ -16,6 +16,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 - Accept ADR 0008: the concrete agent examples stay unpackaged hands-on examples, not production code.
 - Offline CI fails if concrete agent coverage drops below 77%.
 - Record the CI evidence for the governed examples and file the nested budget reservation issue as e2a-framework#70.
+- Add `finance.policy.answer`: claims must quote an exact span of a cited, retrieved document (`output_checks.validate_quote_spans`).
 
 - Validate delegation and SDK origins with a shared URL parser.
 - Centralize the synthetic tenant allowlist in `tenants.py`.
