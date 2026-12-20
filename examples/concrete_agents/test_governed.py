@@ -79,6 +79,21 @@ class Governed(unittest.TestCase):
         self.assertEqual(proposal["status"], "approval_required")
         self.assertEqual(proposal["delta"], 15)
 
+    def test_decision_no_discrepancy(self):
+        result = self.call(DECISION, payload={"invoice_id": "INV-102"})
+        self.assertEqual(result["status"], "COMPLETED", result)
+        self.assertEqual(result["body"]["status"], "no_discrepancy")
+        self.assertEqual(result["body"]["delta"], 0)
+        self.assertEqual(result["body"]["invoice_id"], "INV-102")
+
+    def test_decision_negative_delta(self):
+        row = {"id": "INV-104", "tenant": "alpha", "carrier": "C1", "amount": 80,
+               "settlement": 100}
+        with patch("examples.concrete_agents.governed.contracts.INVOICES", [row]):
+            body = self.success(DECISION, payload={"invoice_id": "INV-104"})
+        self.assertEqual(body["status"], "approval_required")
+        self.assertEqual(body["delta"], -20)
+
     def test_pages(self):
         result = self.success(TOOL)
         self.assertEqual(result["pages"], 2)

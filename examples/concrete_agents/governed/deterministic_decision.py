@@ -1,4 +1,6 @@
 """Run the existing approval rule as a proposal-only BaseAgent."""
+from typing import Literal
+
 from e2a import BaseAgent, Identity, RequestContext
 
 from ..agents import decision_agent, reasoning_agent
@@ -8,7 +10,9 @@ from .contracts import Contract, InvoiceRequest, invoice_for
 class Decision(Contract):
     invoice_id: str
     delta: int
-    status: str
+    # "no_discrepancy" is a first-class outcome: amount equals settlement, so
+    # the reasoning fixture reports no finding and nothing needs approval.
+    status: Literal["no_discrepancy", "approval_required", "eligible_for_separate_execution"]
     idempotency_key: None
 
 
@@ -26,4 +30,10 @@ class DecisionAgent(BaseAgent):
         result = self.run({"request": args}, ctx=ctx)
         if result.get("errors"):
             raise PermissionError("decision unavailable")
-        return result["proposal"]["decisions"][0]
+        decisions = result["proposal"].get("decisions")
+        if decisions is None:
+            raise PermissionError("decision unavailable")
+        if not decisions:
+            return {"invoice_id": args.invoice_id, "delta": 0, "status": "no_discrepancy",
+                    "idempotency_key": None}
+        return decisions[0]
