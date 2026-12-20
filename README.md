@@ -214,3 +214,7 @@ This is an independent project. It is not affiliated with, endorsed by or sponso
 The full disclaimer is in [docs/design/DISCLAIMER.md](docs/design/DISCLAIMER.md).
 
 Provider services, APIs, models, features, regions and availability may change over time. The integrations and architecture examples in this repository are reference implementations and should be validated against the respective provider's current official documentation and terms before production use.
+
+## Verification and evidence
+
+[Concrete agent verification ledger](docs/design/CONCRETE_AGENT_EVIDENCE_LEDGER.md) summarizes CI-verified examples, local A2A SDK interoperability, ownership boundaries and remaining live managed-service acceptance gates.
