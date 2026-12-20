@@ -1,0 +1,457 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+2 0 obj
+<< /Length 4078 >>
+stream
+BT
+/F1 9 Tf
+12 TL
+45 780 Td
+(Concrete Agents   Business, Architecture, Implementation and Verification) Tj
+T*
+() Tj
+T*
+(Authoritative repository: e2a-managed-providers   Source: examples/concreteagents/   Updated:) Tj
+T*
+(2026-12-20) Tj
+T*
+() Tj
+T*
+(> Evidence boundary: These are independent portfolio implementations: deterministic fixtures,) Tj
+T*
+(mocked provider/HTTP integration, local HTTP delegation, and CI-verified official A2A SDK) Tj
+T*
+(interoperability including signed JWT. Live managed MCP, live Claude inference, deployed) Tj
+T*
+(Bedrock Knowledge Bases, public A2A hosting and production financial execution are not) Tj
+T*
+(established by this work. See the evidence ledger.) Tj
+T*
+() Tj
+T*
+(1. Business case and motivation) Tj
+T*
+() Tj
+T*
+(A carrier-invoice discrepancy spans invoices, freight settlements, policies and approvals.) Tj
+T*
+(Human investigators must gather evidence, ensure all pages are retrieved, check tenant and) Tj
+T*
+(document validity, reconcile amounts, explain discrepancies and decide whether to propose) Tj
+T*
+(follow-up. Agentic AI can help coordinate this work, but model output cannot authorize ledger) Tj
+T*
+(posting or replace deterministic reconciliation rules.) Tj
+T*
+() Tj
+T*
+(Why concrete agents? E2A provides reusable contracts and governance seams; provider adapters) Tj
+T*
+(expose model, retrieval and gateway interfaces. An application still owns its business schema,) Tj
+T*
+(bounded tool selection, specialist responsibilities, evidence completeness, policy citations,) Tj
+T*
+(financial invariants, approval proposals and acceptance tests. This project makes that division) Tj
+T*
+(inspectable and testable.) Tj
+T*
+() Tj
+T*
+(2. Use cases and acceptance criteria) Tj
+T*
+() Tj
+T*
+(| Use case | Input and behavior | Success boundary |) Tj
+T*
+(| --- | --- | --- |) Tj
+T*
+(| Invoice tool agent | Trusted tenant, optional carrier, paginated synthetic invoice API |) Tj
+T*
+(Bounded pages, valid cursors, no cross-tenant evidence, incomplete result explicitly flagged |) Tj
+T*
+(| Model-directed tool calling | User question, allowlisted function schema, trusted context |) Tj
+T*
+(Validate model-selected name/arguments; cap steps; no model-controlled tenant or write |) Tj
+T*
+(| Policy retrieval/RAG | Tenant-scoped active policy documents | Top-K evidence, validated IDs) Tj
+T*
+(and citations; no-hit and stale-document refusal |) Tj
+T*
+(| Finance reasoning | Invoice/settlement evidence and model or fixture response | Typed) Tj
+T*
+(findings; deterministic amount checks override contradictory proposals |) Tj
+T*
+(| Decision proposal | Findings and policy evidence | Propose only, writes=0; independent) Tj
+T*
+(approval and durable commit remain elsewhere |) Tj
+T*
+(| Capability routing | Registered specialist, MCP catalog, direct-tool allowlist | Prefer) Tj
+T*
+(eligible specialist for multi-step goals, then governed MCP, then direct tool by explicit) Tj
+T*
+(policy |) Tj
+T*
+(| Remote delegation | Correlated specialist task | Actual loopback HTTP boundary; do not) Tj
+T*
+(confuse custom HTTP with A2A |) Tj
+T*
+(| Standards-based A2A | Official SDK server/client and signed-JWT opt-in server | CI-backed) Tj
+T*
+(authenticated loopback exchange and cross-tenant rejection; not public deployment |) Tj
+T*
+() Tj
+T*
+(3. Functional and non-functional requirements) Tj
+T*
+() Tj
+T*
+(Functional: read-only invoice retrieval; tenant/carrier filtering; pagination; evidence) Tj
+T*
+(validation; policy lookup; structured discrepancy findings; bounded model/tool interaction;) Tj
+T*
+(optional remote specialist execution; approval proposal without financial write.) Tj
+T*
+() Tj
+T*
+(Non-functional: fail-closed authorization and schema validation; bounded page, step, request) Tj
+T*
+(and context budgets; deterministic financial invariants; trace/correlation support; no embedded) Tj
+T*
+(secrets; offline reproducibility; separation of identity, model, tools and write authority.) Tj
+T*
+(Live-service latency, cost, durability and availability targets require deployment-specific) Tj
+T*
+(SLOs and measured traces, not guesses.) Tj
+T*
+ET
+endstream
+endobj
+3 0 obj
+<< /Type /Page /Parent 10 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+4 0 obj
+<< /Length 3519 >>
+stream
+BT
+/F1 9 Tf
+12 TL
+45 780 Td
+() Tj
+T*
+(4. High-level design and ownership) Tj
+T*
+() Tj
+T*
+(flowchart TD) Tj
+T*
+(  U[Operator / application] --> C[Trusted request and tenant context]) Tj
+T*
+(  C --> R{Capability resolution}) Tj
+T*
+(  R -->|Specialist goal| A[Finance specialist agent]) Tj
+T*
+(  R -->|Approved MCP tool| M[MCP discovery and governed invocation]) Tj
+T*
+(  R -->|Approved direct read| T[Invoice tool]) Tj
+T*
+(  A --> T) Tj
+T*
+(  A --> P[Policy retrieval / RAG]) Tj
+T*
+(  A --> L[Optional model reasoning]) Tj
+T*
+(  T --> V[Evidence completeness and deterministic checks]) Tj
+T*
+(  P --> V) Tj
+T*
+(  L --> V) Tj
+T*
+(  V --> D[Read-only finding / action proposal]) Tj
+T*
+(  D --> G{Independent approval + durable execution}) Tj
+T*
+(  G -->|Not implemented in fixtures| X[Authoritative finance executor]) Tj
+T*
+() Tj
+T*
+(Responsibility split: business application owns domain schema, tenant/evidence validation and) Tj
+T*
+(proposals; E2A owns reusable governance/orchestration interfaces; managed-provider adapters own) Tj
+T*
+(vendor bindings; managed services own configured inference, retrieval or gateway capabilities;) Tj
+T*
+(operator owns identity provider, deployment, credentials, monitoring and approvals. The) Tj
+T*
+(examples do not prove every E2A control is wired into every path.) Tj
+T*
+() Tj
+T*
+(5. Low-level design   implementation map) Tj
+T*
+() Tj
+T*
+(| Module / design | Responsibilities | Verified scope |) Tj
+T*
+(| --- | --- | --- |) Tj
+T*
+(| agents.py | Invoice pagination, deterministic retrieval/reasoning/decision/A2A fixtures |) Tj
+T*
+(Offline contracts |) Tj
+T*
+(| modeltoolagent.py | OpenAI-compatible function-call loop; tool schema, argument and tenant) Tj
+T*
+(checks | Mocked model; optional unverified live endpoint |) Tj
+T*
+(| capabilityrouting.py | Specialist/MCP/direct selection and safe fallback | Synthetic registry) Tj
+T*
+(and gateway fixture |) Tj
+T*
+(| mcpwire.py | Streamable HTTP JSON-RPC initialize, tools/list, pagination, tools/call |) Tj
+T*
+(httpx.MockTransport; no deployed gateway |) Tj
+T*
+(| groundedrag.py | Tenant/active-document lexical retrieval, evidence IDs, structured citations) Tj
+T*
+(| Offline fixture; not vector RAG |) Tj
+T*
+(| bedrockkbrag.py | Boto3 retrieve request, top-K and tenant metadata filters | Fake client; no) Tj
+T*
+(provisioned Knowledge Base |) Tj
+T*
+(| claudereasoning.py | Native Messages SDK-shaped inference, JSON parsing, deterministic) Tj
+T*
+(finance checks | Fake SDK; live inference not verified |) Tj
+T*
+(| remotedelegation.py | Separate-process specialist HTTP call and correlation | Real loopback) Tj
+T*
+(HTTP, custom protocol |) Tj
+T*
+(| a2asdkspecialist.py and a2asdkclient.py | Official A2A SDK card, client/server message) Tj
+T*
+(exchange | CI-backed local SDK interoperability |) Tj
+T*
+(| jwtgateway.py, a2aauthenticatedserver.py | Signature/issuer/audience/expiry validation,) Tj
+T*
+(trusted identity context, fail-closed launcher | Signed-JWT loopback acceptance; not production) Tj
+T*
+(identity lifecycle |) Tj
+T*
+() Tj
+T*
+(6. Sequence walkthrough) Tj
+T*
+() Tj
+T*
+(1. Caller submits a read-only discrepancy investigation with an authenticated application) Tj
+T*
+(context \(the offline fixtures use synthetic context\).) Tj
+T*
+(2. Capability policy selects a specialist for a multi-step goal; otherwise considers an) Tj
+T*
+(allowlisted MCP tool or direct read. This is a policy choice, not a universal ranking.) Tj
+T*
+(3. Invoice agent retrieves bounded pages, checks tenant/carrier and detects truncated or) Tj
+T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 10 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 3729 >>
+stream
+BT
+/F1 9 Tf
+12 TL
+45 780 Td
+(incomplete evidence.) Tj
+T*
+(4. Policy retrieval selects active tenant-scoped documents, returns evidence IDs and checks) Tj
+T*
+(cited IDs.) Tj
+T*
+(5. Optional model proposes a tool or explanation; host validates tool arguments, budgets,) Tj
+T*
+(structured output and financial arithmetic.) Tj
+T*
+(6. Specialist returns correlated findings and a proposed next action; it does not post to a) Tj
+T*
+(ledger.) Tj
+T*
+(7. An independently authorized, durable executor would apply approval, idempotency and) Tj
+T*
+(concurrency checks before any real financial mutation; that end-to-end commit is outside these) Tj
+T*
+(examples.) Tj
+T*
+() Tj
+T*
+(7. Security, failure handling and trust boundaries) Tj
+T*
+() Tj
+T*
+(- Derive tenant and principal from trusted middleware; reject client/model-supplied identity) Tj
+T*
+(overrides.) Tj
+T*
+(- Validate MCP tool names and schemas against explicit allowlists; reject catalog loops,) Tj
+T*
+(malformed JSON-RPC and unexpected tool results.) Tj
+T*
+(- Bound page count, top-K, model steps, request sizes and context/output tokens; mark) Tj
+T*
+(incomplete evidence instead of presenting certainty.) Tj
+T*
+(- Treat retrieved policy content and model output as untrusted; validate citation membership) Tj
+T*
+(and financial invariants deterministically.) Tj
+T*
+(- Keep approval and ledger write authority outside model and specialist fixtures; use) Tj
+T*
+(idempotent durable commit in the authoritative application.) Tj
+T*
+(- Signed JWT local A2A checks validate signatures and claims; public deployment still needs) Tj
+T*
+(TLS, JWKS rotation, persistent tasks, cancellation, rate limiting, audit and operational) Tj
+T*
+(review.) Tj
+T*
+() Tj
+T*
+(8. Testing and evidence) Tj
+T*
+() Tj
+T*
+(Run the offline suite from the repository root:) Tj
+T*
+() Tj
+T*
+(python -m examples.concreteagents.agents all) Tj
+T*
+(python -m unittest discover -s examples/concreteagents -p 'test.py') Tj
+T*
+(python -m unittest examples.concreteagents.testa2asdkinterop -v) Tj
+T*
+() Tj
+T*
+(The official A2A interoperability test requires the pinned optional SDK dependencies; the) Tj
+T*
+(authenticated integration test is covered by the dedicated concrete-agent-evidence workflow.) Tj
+T*
+(The verification ledger records which merge commits and CI jobs were actually checked. Do not) Tj
+T*
+(infer current CI status solely from documentation.) Tj
+T*
+() Tj
+T*
+(Negative-path matrix: cross-tenant invoices and policies; malformed/looping cursors; truncated) Tj
+T*
+(pagination; missing/retired citations; unknown tool or MCP schema; tool-step exhaustion; model) Tj
+T*
+(JSON errors and contradictory financial amounts; unauthorized write intent; JWT expiry,) Tj
+T*
+(issuer/audience mismatch, forged signature and missing credentials; A2A cross-tenant requests.) Tj
+T*
+() Tj
+T*
+(Live acceptance gates: provision isolated managed resources, synthetic data and least-privilege) Tj
+T*
+(identity; record timestamped sanitized provider traces, versions, cost/latency and failure) Tj
+T*
+(cases; validate gateway discovery/call, real inference, indexed retrieval, end-to-end approvals) Tj
+T*
+(and durable recovery before promoting any claim to deployed or production-ready.) Tj
+T*
+() Tj
+T*
+(9. Architecture decisions and trade-offs) Tj
+T*
+() Tj
+T*
+(- Reuse   extend   build: prefer E2A interfaces, provider SDKs and managed services; build only) Tj
+T*
+(finance-specific validation and specialist behavior.) Tj
+T*
+(- Offline-first: cheap, reproducible and negative-path-friendly, but not proof of external) Tj
+T*
+(provider reliability.) Tj
+T*
+(- MCP versus A2A: MCP exposes tool interfaces; A2A delegates specialist goals across agent) Tj
+T*
+(boundaries. Neither substitutes for application authorization.) Tj
+T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 10 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 765 >>
+stream
+BT
+/F1 9 Tf
+12 TL
+45 780 Td
+(- Model proposes; deterministic code verifies: preserves finance invariants, at the cost of) Tj
+T*
+(extra validation and occasional refusal.) Tj
+T*
+(- No autonomous financial posting: protects system-of-record integrity while leaving durable) Tj
+T*
+(approval/execution integration as a separate deliverable.) Tj
+T*
+() Tj
+T*
+(10. Detailed source references) Tj
+T*
+() Tj
+T*
+(Read concrete-agent examples, model tool loop, capability routing, MCP wire, grounded RAG,) Tj
+T*
+(Bedrock KB, Claude native, remote delegation, A2A SDK, A2A interoperability and authenticated) Tj
+T*
+(execution, and the evidence ledger. The existing engineering design and historical roadmap) Tj
+T*
+(remains supplementary.) Tj
+T*
+() Tj
+T*
+(---) Tj
+T*
+() Tj
+T*
+ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 10 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Type /Pages /Count 4 /Kids [3 0 R 5 0 R 7 0 R 9 0 R] >>
+endobj
+11 0 obj
+<< /Type /Catalog /Pages 10 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000077 00000 n 
+0000004206 00000 n 
+0000004333 00000 n 
+0000007903 00000 n 
+0000008030 00000 n 
+0000011810 00000 n 
+0000011937 00000 n 
+0000012752 00000 n 
+0000012879 00000 n 
+0000012955 00000 n 
+trailer
+<< /Size 12 /Root 11 0 R >>
+startxref
+13006
+%%EOF
