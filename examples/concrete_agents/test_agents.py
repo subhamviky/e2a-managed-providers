@@ -20,7 +20,7 @@ class ConcreteAgentTests(unittest.TestCase):
 
     def test_retry_and_partial_page_budget(self):
         data = tool_agent(api=InvoiceAPI(fail_once=True))
-        self.assertEqual(data["api_calls"], 3)
+        self.assertEqual(data["api_calls"], 4)  # 3 pages plus the first 429 retry
         self.assertFalse(tool_agent(max_pages=1)["complete"])
 
     def test_invalid_cursor_and_limit(self):
