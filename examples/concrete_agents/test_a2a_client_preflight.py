@@ -10,6 +10,22 @@ class A2AClientPreflightTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 asyncio.run(investigate(url))
 
+    def test_rejects_malformed_loopback_lookalikes(self):
+        for url in (
+            "http://127.0.0.1:8766@evil.example",
+            "http://localhost:8766@evil.example",
+            "http://127.0.0.1:8766.evil.example",
+            "http://127.0.0.1:8766/path",
+            "http://127.0.0.1:8766/?x=1",
+            "http://127.0.0.1:8766/#frag",
+            "http://127.0.0.1:bad",
+            "http://127.0.0.1:99999",
+            "http://user:pass@127.0.0.1:8766",
+            "https://127.0.0.1:8766",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                asyncio.run(investigate(url))
+
     def test_rejects_unknown_synthetic_tenant_before_sdk_import(self):
         with self.assertRaisesRegex(ValueError, "unknown synthetic tenant"):
             asyncio.run(investigate("http://127.0.0.1:8766", tenant="other"))

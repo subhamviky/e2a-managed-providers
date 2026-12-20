@@ -7,10 +7,20 @@ import argparse
 import asyncio
 import json
 import uuid
+from urllib.parse import urlsplit
 
 async def investigate(base_url: str, *, tenant: str = "alpha", carrier: str | None = None) -> dict:
-    if not base_url.startswith(("http://127.0.0.1:", "http://localhost:")):
-        raise ValueError("This unauthenticated demo client only supports loopback")
+    try:
+        parsed = urlsplit(base_url)
+        valid_port = parsed.port is not None and 1 <= parsed.port <= 65535
+    except (TypeError, ValueError):
+        valid_port = False
+        parsed = None
+    if not (parsed and parsed.scheme == "http"
+            and parsed.hostname in ("127.0.0.1", "localhost")
+            and valid_port and parsed.username is None and parsed.password is None
+            and parsed.path in ("", "/") and not parsed.query and not parsed.fragment):
+        raise ValueError("This unauthenticated demo client only supports a plain loopback HTTP origin")
     if tenant not in ("alpha", "beta"):
         raise ValueError("unknown synthetic tenant")
     import httpx
