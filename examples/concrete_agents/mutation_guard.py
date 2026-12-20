@@ -102,6 +102,13 @@ MUTATIONS = (
     Mutation("governed/mcp_agent empty token refusal", "governed/mcp_agent.py",
              "if not isinstance(token, str) or not token.strip():",
              "if False:"),
+    # JWT lifetime cap (PyJWT itself enforces exp, iat and nbf).
+    Mutation("jwt_gateway lifetime cap", "jwt_gateway.py",
+             "if not 0 < expires - issued <= max_lifetime_seconds:",
+             "if not 0 < expires - issued:"),
+    Mutation("jwt_gateway lifetime cap bounds", "jwt_gateway.py",
+             "or not 1 <= max_lifetime_seconds <= MAX_LIFETIME_CEILING_SECONDS):",
+             "or not 1 <= max_lifetime_seconds):"),
     # Cloud Run entry point: fail-closed settings and the request body cap.
     Mutation("a2a_cloud_run HTTPS public URL", "a2a_cloud_run.py",
              'if not public_url.startswith("https://") or not validate_endpoint(public_url):',
@@ -115,13 +122,6 @@ MUTATIONS = (
     Mutation("a2a_cloud_run streamed body cap", "a2a_cloud_run.py",
              "            if size > max_bytes:\n",
              "            if False:\n"),
-    # JWT lifetime cap (PyJWT itself enforces exp, iat and nbf).
-    Mutation("jwt_gateway lifetime cap", "jwt_gateway.py",
-             "if not 0 < expires - issued <= max_lifetime_seconds:",
-             "if not 0 < expires - issued:"),
-    Mutation("jwt_gateway lifetime cap bounds", "jwt_gateway.py",
-             "or not 1 <= max_lifetime_seconds <= MAX_LIFETIME_CEILING_SECONDS):",
-             "or not 1 <= max_lifetime_seconds):"),
 )
 
 
