@@ -397,7 +397,7 @@ The example demonstrates managed retrieval API integration **in code**, not a li
 
 ### Official A2A client/server interoperability acceptance gate
 
-Unlike the earlier custom HTTP example, this client and server use the **official A2A Python SDK** for Agent Card resolution and message exchange.
+Unlike the earlier custom HTTP example, this client and server use the **official A2A Python SDK** for Agent Card resolution and message exchange. The client resolves the card with `A2ACardResolver` and sends through a client built by `ClientFactory` (non-streaming JSON-RPC); it does not use the deprecated `A2AClient`, and a regression test checks that.
 
 ## Run
 ```bash
