@@ -26,3 +26,7 @@ The SDK loopback test now exchanges three separate requests: alpha/all, beta/C1 
 ## Trusted identity authorization seam (not wired to demo server)
 
 [trusted_identity.py](trusted_identity.py) defines a fail-closed authorization function taking a **server-supplied verified principal** and a request. It requires a nonblank subject and exact principal-to-request tenant match. The offline [negative-path tests](test_trusted_identity.py) exercise denial cases. This does **not** authenticate callers: the existing loopback server still accepts caller-supplied tenant values. A production adapter must verify a signed token or trusted mTLS/gateway identity, map the authenticated principal to an allowed tenant, and only then call this authorization function. Never construct a `VerifiedPrincipal` from untrusted JSON, model output or client headers.
+
+## Authorized execution entry point
+
+[authorized_finance_execution.py](authorized_finance_execution.py) composes the existing trusted-principal authorization seam with the synthetic finance investigator. Its tests verify successful read-only execution and rejection of tenant spoofing, missing identity and write intent. This entry point **requires an upstream trusted identity adapter**; it is not called by the existing SDK demo server, which remains unauthenticated. Production readiness requires verifying tokens or mTLS identity at the transport boundary, binding identity to tenant, then invoking this entry point. Do not use user-supplied principal objects as proof of authentication.
