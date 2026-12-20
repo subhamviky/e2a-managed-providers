@@ -37,3 +37,7 @@ Start with a disputed carrier invoice. The specialist retrieves all authorized i
 - The examples are portfolio demonstrations; they are not claims of professional production LLM platform operations.
 - The repository contains a model-directed function-calling loop, **not a verified LangChain/LangGraph implementation** in these examples. Other E2A orchestration modules are separate.
 - A future live-evidence exercise should use synthetic data, a cost ceiling, sanitized logs, timestamps, model/SDK versions and explicit pass/fail gates.
+
+## Live validation runbook
+
+Use the [live provider acceptance checklist](LIVE_PROVIDER_ACCEPTANCE.md) before upgrading any capability from mocked/loopback evidence to live API or deployed runtime evidence.
