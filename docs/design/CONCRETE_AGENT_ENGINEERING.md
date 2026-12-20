@@ -1,6 +1,9 @@
-# Concrete agent engineering: implementation and evidence plan
+# Concrete agent engineering: design and implementation
 
 ## Purpose
+
+**Current evidence:** [Verified capability ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) documents CI results, links and remaining live/deployment gates. The historical implementation plan below is retained for design context, not as a list of unfinished PRs.
+
 Demonstrate **application-level agent construction** in addition to the reusable E2A managed-provider architecture. [Executable baseline](../../examples/concrete_agents/README.md) is synthetic and offline. Do not conflate fixture execution with managed provider deployment.
 
 ## Design
@@ -28,7 +31,7 @@ flowchart LR
 | A2A | Local task envelope only | Independent remote process, real A2A protocol SDK, discovery, auth, correlation, cancellation and timeout tests |
 | Evaluations | Unit negative-path tests | Golden datasets, adversarial tenant/prompt-injection tests, model-quality thresholds, cost/latency budget |
 
-## Minimal PR sequence
+## Original implementation sequence (completed in PRs #52–#62)
 1. **Baseline (this PR):** executable offline contracts, tests, design and navigation.
 2. **Provider-specific agents:** implement one true LangChain/LangGraph tool agent and one managed RAG/Claude call only where provider credentials permit; never claim live status without trace.
 3. **Remote A2A:** independently runnable agents with verified protocol; update evidence labels.
@@ -67,6 +70,6 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 
 [Bedrock Knowledge Bases retrieval](../../examples/concrete_agents/BEDROCK_KB.md) adds a real boto3 API-shaped integration with bounded top-K, tenant metadata filtering, evidence verification and offline client tests. A live Knowledge Base is **not** provisioned or verified.
 
-## Official A2A SDK integration (unverified)
+## Official A2A SDK integration (verified local interoperability)
 
-[A2A SDK specialist](../../examples/concrete_agents/A2A_SDK.md) adds an optional SDK-based ASGI server and finance specialist executor. This is code-level SDK integration only; client/server interoperability, authentication and task lifecycle have not been verified.
+[A2A SDK specialist](../../examples/concrete_agents/A2A_SDK.md) and [official SDK client/loopback test](../../examples/concrete_agents/A2A_INTEROP.md) passed the concrete-agent CI workflow after PR #62. This proves SDK-level local message exchange, **not** authenticated, durable, deployed or production-ready A2A. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) for precise status and remaining gates.
