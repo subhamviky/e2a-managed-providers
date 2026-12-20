@@ -28,6 +28,17 @@ def validate_request(text: str) -> dict:
         raise ValueError("invalid carrier")
     return data
 
+def configured_loopback_port() -> int:
+    """Validate the demo port before publishing the Agent Card or binding a server."""
+    raw = os.environ.get("CONCRETE_A2A_PORT", "8766")
+    try:
+        port = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("CONCRETE_A2A_PORT must be an integer from 1 to 65535") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError("CONCRETE_A2A_PORT must be an integer from 1 to 65535")
+    return port
+
 def create_app():
     """Construct the standards-based SDK ASGI application, not a custom JSON-RPC handler."""
     from a2a.server.agent_execution import AgentExecutor, RequestContext
@@ -52,7 +63,7 @@ def create_app():
         async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
             raise NotImplementedError("Cancellation not supported by this demonstration")
 
-    port = int(os.environ.get("CONCRETE_A2A_PORT", "8766"))
+    port = configured_loopback_port()
     card = AgentCard(
         name="Synthetic Finance Investigator",
         description="Read-only multi-step finance discrepancy investigation with synthetic records",
@@ -78,7 +89,7 @@ def main():
         import uvicorn
     except ImportError as exc:
         raise SystemExit("Install optional a2a-sdk and uvicorn dependencies") from exc
-    port = int(os.environ.get("CONCRETE_A2A_PORT", "8766"))
+    port = configured_loopback_port()
     uvicorn.run(create_app(), host="127.0.0.1", port=port)
 
 if __name__ == "__main__":
