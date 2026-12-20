@@ -37,3 +37,7 @@ This baseline is **not production deployment evidence**. It has no live HTTP tra
 ## Agent, MCP and direct tool routing
 
 See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY_ROUTING.md) for a tested synthetic specialist-agent workflow, MCP discovery/invocation fixture, direct-tool fallback and the reuse → extend → build decision. A live managed MCP gateway is **not** claimed.
+
+## MCP protocol discovery
+
+[Streamable HTTP tools/list and tools/call example](../../examples/concrete_agents/MCP_WIRE.md) demonstrates JSON-RPC discovery, pagination and tool invocation with mock transport. It reuses the existing E2A managed MCP adapter as the intended governed invocation seam. **No deployed managed gateway is claimed.**
