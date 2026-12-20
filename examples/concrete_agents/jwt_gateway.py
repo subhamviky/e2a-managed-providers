@@ -23,7 +23,11 @@ def verify_gateway_jwt(token: str, *, verification_key: str, issuer: str,
         raise RuntimeError("Install optional PyJWT[crypto] to verify gateway tokens") from exc
     except jwt.PyJWTError as exc:
         raise PermissionError("JWT verification failed") from exc
-    return {"sub": claims.get("sub"), "tenant": claims.get("tenant")}
+    if not isinstance(claims.get("sub"), str) or not claims["sub"].strip():
+        raise PermissionError("verified subject required")
+    if claims.get("tenant") not in ("alpha", "beta"):
+        raise PermissionError("verified tenant required")
+    return {"sub": claims["sub"], "tenant": claims["tenant"]}
 
 
 def execute_with_verified_jwt(raw_request: str, token: str, *,
