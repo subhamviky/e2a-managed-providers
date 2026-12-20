@@ -41,3 +41,7 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 ## MCP protocol discovery
 
 [Streamable HTTP tools/list and tools/call example](../../examples/concrete_agents/MCP_WIRE.md) demonstrates JSON-RPC discovery, pagination and tool invocation with mock transport. It reuses the existing E2A managed MCP adapter as the intended governed invocation seam. **No deployed managed gateway is claimed.**
+
+## Remote specialist execution
+
+[Two-process remote delegation and tests](../../examples/concrete_agents/REMOTE_DELEGATION.md) demonstrate a real HTTP boundary between caller and multi-step finance specialist. This is **custom remote delegation**, not standards-compliant A2A; a standards-based SDK remains a separate acceptance gate.
