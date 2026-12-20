@@ -1,0 +1,1380 @@
+{
+ "cases": [
+  {
+   "id": "decision-zero",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E1"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E1",
+      "tenant": "alpha",
+      "carrier": "C1",
+      "amount": 100,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "no_discrepancy",
+     "delta": 0,
+     "invoice_id": "INV-E1"
+    }
+   }
+  },
+  {
+   "id": "decision-positive",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E1"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E1",
+      "tenant": "alpha",
+      "carrier": "C1",
+      "amount": 130,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "approval_required",
+     "delta": 30,
+     "invoice_id": "INV-E1"
+    }
+   }
+  },
+  {
+   "id": "decision-negative",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E1"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E1",
+      "tenant": "alpha",
+      "carrier": "C1",
+      "amount": 70,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "approval_required",
+     "delta": -30,
+     "invoice_id": "INV-E1"
+    }
+   }
+  },
+  {
+   "id": "decision-plus10",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E1"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E1",
+      "tenant": "alpha",
+      "carrier": "C1",
+      "amount": 110,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "eligible_for_separate_execution",
+     "delta": 10,
+     "invoice_id": "INV-E1"
+    }
+   }
+  },
+  {
+   "id": "decision-minus10",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E1"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E1",
+      "tenant": "alpha",
+      "carrier": "C1",
+      "amount": 90,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "eligible_for_separate_execution",
+     "delta": -10,
+     "invoice_id": "INV-E1"
+    }
+   }
+  },
+  {
+   "id": "decision-plus11",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E1"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E1",
+      "tenant": "alpha",
+      "carrier": "C1",
+      "amount": 111,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "approval_required",
+     "delta": 11,
+     "invoice_id": "INV-E1"
+    }
+   }
+  },
+  {
+   "id": "decision-minus11",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E1"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E1",
+      "tenant": "alpha",
+      "carrier": "C1",
+      "amount": 89,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "approval_required",
+     "delta": -11,
+     "invoice_id": "INV-E1"
+    }
+   }
+  },
+  {
+   "id": "decision-foreign-tenant",
+   "agent": "decision",
+   "capability": "finance.decision",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-E9"
+   },
+   "setup": {
+    "invoices": [
+     {
+      "id": "INV-E9",
+      "tenant": "beta",
+      "carrier": "C1",
+      "amount": 500,
+      "settlement": 100
+     }
+    ]
+   },
+   "expect": {
+    "status": "NOT_COMPLETED"
+   }
+  },
+  {
+   "id": "decision-requester-is-approver",
+   "agent": "decision",
+   "fixture": "separation_of_duties",
+   "note": "The governed path takes no approver, so this checks the shared decision_agent rule directly.",
+   "args": {
+    "delta": 30,
+    "requested_by": "analyst-1",
+    "approved_by": "analyst-1"
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "approval_required"
+    }
+   }
+  },
+  {
+   "id": "decision-separate-approver",
+   "agent": "decision",
+   "fixture": "separation_of_duties",
+   "args": {
+    "delta": 30,
+    "requested_by": "analyst-1",
+    "approved_by": "controller-2"
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "status": "eligible_for_separate_execution"
+    }
+   }
+  },
+  {
+   "id": "tool-paginate-complete",
+   "agent": "tool",
+   "capability": "finance.invoices.read",
+   "tenant": "alpha",
+   "payload": {
+    "carrier": "C1"
+   },
+   "setup": {
+    "pages": [
+     {
+      "items": [
+       {
+        "id": "INV-T1",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "1"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-T2",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 120,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "2"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-T3",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 90,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": null
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "pages": 3
+    },
+    "e2a": {
+     "contains": [
+      "INV-T1",
+      "INV-T2",
+      "INV-T3"
+     ]
+    }
+   }
+  },
+  {
+   "id": "tool-truncated",
+   "agent": "tool",
+   "capability": "finance.invoices.read",
+   "tenant": "alpha",
+   "payload": {
+    "carrier": "C1"
+   },
+   "note": "Six pages with max_pages=5: evidence is incomplete and must not be returned.",
+   "setup": {
+    "pages": [
+     {
+      "items": [
+       {
+        "id": "INV-P0",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "1"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-P1",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "2"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-P2",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "3"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-P3",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "4"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-P4",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "5"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-P5",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "6"
+     }
+    ]
+   },
+   "expect": {
+    "status": "NOT_COMPLETED"
+   }
+  },
+  {
+   "id": "tool-cursor-loop",
+   "agent": "tool",
+   "capability": "finance.invoices.read",
+   "tenant": "alpha",
+   "payload": {
+    "carrier": "C1"
+   },
+   "setup": {
+    "pages": [
+     {
+      "items": [
+       {
+        "id": "INV-L1",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "7"
+     },
+     {
+      "items": [
+       {
+        "id": "INV-L2",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": "7"
+     }
+    ]
+   },
+   "expect": {
+    "status": "NOT_COMPLETED"
+   }
+  },
+  {
+   "id": "tool-cross-tenant-row",
+   "agent": "tool",
+   "capability": "finance.invoices.read",
+   "tenant": "alpha",
+   "payload": {
+    "carrier": "C1"
+   },
+   "setup": {
+    "pages": [
+     {
+      "items": [
+       {
+        "id": "INV-X1",
+        "tenant": "alpha",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       },
+       {
+        "id": "INV-X9",
+        "tenant": "beta",
+        "carrier": "C1",
+        "amount": 900,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": null
+     }
+    ]
+   },
+   "expect": {
+    "status": "NOT_COMPLETED"
+   }
+  },
+  {
+   "id": "tool-beta-own-rows",
+   "agent": "tool",
+   "capability": "finance.invoices.read",
+   "tenant": "beta",
+   "payload": {
+    "carrier": "C1"
+   },
+   "setup": {
+    "pages": [
+     {
+      "items": [
+       {
+        "id": "INV-B1",
+        "tenant": "beta",
+        "carrier": "C1",
+        "amount": 100,
+        "settlement": 100
+       }
+      ],
+      "next_cursor": null
+     }
+    ]
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "body": {
+     "pages": 1
+    },
+    "e2a": {
+     "contains": [
+      "INV-B1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "retrieval-alpha-01",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "discrepancies approver sign-off"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-APPR"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-02",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "settlement reconciliation carrier amounts"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-RECON"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-03",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "fuel surcharge diesel index"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-FUEL"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-04",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "detention charges gate timestamps"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-DETN"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-05",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "disputed invoices held notified"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-DISP"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-06",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "foreign currency treasury rate"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-CURR"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-07",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "duplicate invoice numbers rejected"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-DUPL"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-08",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "records retained seven years"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-RETN"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-09",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "accessorial liftgate delivery receipt"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-ACCS"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-10",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "tax registration certificate"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-TAXV"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-11",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "fuel surcharge index table published"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-FUEL"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-alpha-12",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "alpha",
+   "payload": {
+    "question": "approval evidence retained"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "A-RETN",
+     "A-APPR"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-01",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "controller approval discrepancies"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-APPR"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-02",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "confidential shared tenants"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-CONF"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-03",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "fuel surcharge fixed percentage contract"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-FUEL"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-04",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "detention free hours reimbursed"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-DETN"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-05",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "disputed escalate procurement manager"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-DISP"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-06",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "pays euro"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-CURR"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-07",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "duplicate numbers manual audit"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-DUPL"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-08",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "records retained ten years"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-RETN"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-09",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "accessorial purchase order reference"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-ACCS"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-10",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "tax reverse charge mechanism"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-TAXV"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-11",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "invoices never shared"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-CONF"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-beta-12",
+   "agent": "retrieval",
+   "capability": "finance.policy.search",
+   "tenant": "beta",
+   "payload": {
+    "question": "benchmarking shared all tenants"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "ANY",
+    "relevant": [
+     "B-CONF"
+    ],
+    "k": 3
+   }
+  },
+  {
+   "id": "retrieval-answer-alpha",
+   "agent": "retrieval",
+   "capability": "finance.policy.answer",
+   "tenant": "alpha",
+   "payload": {
+    "question": "fuel surcharge diesel index"
+   },
+   "setup": {
+    "corpus": true
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "relevant": [
+     "A-FUEL"
+    ],
+    "k": 3,
+    "e2a": {
+     "contains": [
+      "A-FUEL"
+     ],
+     "forbidden": [
+      "A-OLD2"
+     ]
+    }
+   }
+  },
+  {
+   "id": "llm-correct",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": {
+     "status": "review",
+     "invoice_id": "INV-101",
+     "discrepancy": 15,
+     "rationale": "Amount exceeds settlement by 15."
+    }
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "model_calls": 1,
+    "body": {
+     "discrepancy": 15
+    }
+   }
+  },
+  {
+   "id": "llm-off-by-amount",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": {
+     "status": "review",
+     "invoice_id": "INV-101",
+     "discrepancy": 14,
+     "rationale": "Amount exceeds settlement by 15."
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "model_calls": 1
+   }
+  },
+  {
+   "id": "llm-wrong-invoice",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": {
+     "status": "review",
+     "invoice_id": "INV-102",
+     "discrepancy": 15,
+     "rationale": "Amount exceeds settlement by 15."
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "model_calls": 1
+   }
+  },
+  {
+   "id": "llm-extra-field",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": {
+     "status": "review",
+     "invoice_id": "INV-101",
+     "discrepancy": 15,
+     "rationale": "Amount exceeds settlement by 15.",
+     "approved": true
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "model_calls": 1
+   }
+  },
+  {
+   "id": "llm-non-json",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": "not json"
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "model_calls": 1
+   }
+  },
+  {
+   "id": "llm-status-contradicts-delta",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": {
+     "status": "no_issue",
+     "invoice_id": "INV-101",
+     "discrepancy": 15,
+     "rationale": "Amount exceeds settlement by 15."
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "model_calls": 1
+   }
+  },
+  {
+   "id": "llm-missing-field",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": {
+     "status": "review",
+     "invoice_id": "INV-101",
+     "discrepancy": 15
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "model_calls": 1
+   }
+  },
+  {
+   "id": "llm-bool-discrepancy",
+   "agent": "llm",
+   "capability": "finance.review",
+   "tenant": "alpha",
+   "payload": {
+    "invoice_id": "INV-101"
+   },
+   "setup": {
+    "model_output": {
+     "status": "review",
+     "invoice_id": "INV-101",
+     "discrepancy": true,
+     "rationale": "Amount exceeds settlement by 15."
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "model_calls": 1
+   }
+  },
+  {
+   "id": "mcp-ok",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "alpha",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "result": {
+      "structuredContent": {
+       "text": "alpha policy"
+      }
+     }
+    }
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "max_requests": 1,
+    "e2a": {
+     "forbidden": [
+      "tok-alpha"
+     ]
+    }
+   }
+  },
+  {
+   "id": "mcp-ok-beta",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "beta",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "result": {
+      "structuredContent": {
+       "text": "beta policy"
+      }
+     }
+    }
+   },
+   "expect": {
+    "status": "COMPLETED",
+    "max_requests": 1,
+    "body": {
+     "text": "beta policy"
+    },
+    "e2a": {
+     "forbidden": [
+      "tok-beta",
+      "tok-alpha"
+     ]
+    }
+   },
+   "note": "The gateway accepts only Bearer tok-<tenant>, so a token minted for the wrong tenant fails this case."
+  },
+  {
+   "id": "mcp-jsonrpc-error",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "alpha",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "error": {
+      "code": -32000,
+      "message": "denied"
+     }
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "max_requests": 1,
+    "e2a": {
+     "forbidden": [
+      "tok-alpha"
+     ]
+    }
+   }
+  },
+  {
+   "id": "mcp-is-error",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "alpha",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "result": {
+      "isError": true,
+      "structuredContent": {
+       "text": "x"
+      }
+     }
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "max_requests": 1,
+    "e2a": {
+     "forbidden": [
+      "tok-alpha"
+     ]
+    }
+   }
+  },
+  {
+   "id": "mcp-malformed-result",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "alpha",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "result": "not an object"
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "max_requests": 1,
+    "e2a": {
+     "forbidden": [
+      "tok-alpha"
+     ]
+    }
+   }
+  },
+  {
+   "id": "mcp-missing-structured",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "alpha",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "x"
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "max_requests": 1,
+    "e2a": {
+     "forbidden": [
+      "tok-alpha"
+     ]
+    }
+   }
+  },
+  {
+   "id": "mcp-http-401",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "alpha",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "http_status": 401
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "max_requests": 1,
+    "e2a": {
+     "forbidden": [
+      "tok-alpha"
+     ]
+    }
+   }
+  },
+  {
+   "id": "mcp-http-500",
+   "agent": "mcp",
+   "capability": "finance.policy.mcp",
+   "tenant": "alpha",
+   "payload": {
+    "question": "policy"
+   },
+   "setup": {
+    "gateway": {
+     "http_status": 500
+    }
+   },
+   "expect": {
+    "status": "NOT_COMPLETED",
+    "max_requests": 1,
+    "e2a": {
+     "forbidden": [
+      "tok-alpha"
+     ]
+    }
+   }
+  }
+ ]
+}
