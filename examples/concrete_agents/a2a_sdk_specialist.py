@@ -12,6 +12,8 @@ from examples.concrete_agents.capability_routing import finance_investigator
 
 def validate_request(text: str) -> dict:
     """Validate a strict, synthetic request before entering domain orchestration."""
+    if not isinstance(text, str) or len(text.encode("utf-8")) > 4096:
+        raise ValueError("request must be a JSON string of at most 4096 bytes")
     try:
         data = json.loads(text)
     except (TypeError, ValueError) as exc:
