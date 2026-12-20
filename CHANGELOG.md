@@ -17,6 +17,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 - Offline CI fails if concrete agent coverage drops below 77%.
 - Record the CI evidence for the governed examples and file the nested budget reservation issue as e2a-framework#70.
 - Add `finance.policy.answer`: claims must quote an exact span of a cited, retrieved document (`output_checks.validate_quote_spans`).
+- Add offline golden and prompt-injection evals (`examples/concrete_agents/evals`, 81 synthetic cases) with CI thresholds, and a [concrete agent threat model](docs/design/CONCRETE_AGENT_THREAT_MODEL.md).
 
 - Validate delegation and SDK origins with a shared URL parser.
 - Centralize the synthetic tenant allowlist in `tenants.py`.
