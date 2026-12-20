@@ -1,7 +1,10 @@
 """Exercise all five implementations through the same E2A boundary."""
+import asyncio
 import json
+import os
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import httpx
 from e2a import BaseLLMAgentService, Identity, RequestContext
@@ -9,6 +12,8 @@ from e2a.adaptive import TurnBudget
 
 from examples.concrete_agents.agents import AgentError, InvoiceAPI
 from examples.concrete_agents.grounded_rag import DOCUMENTS
+from examples.concrete_agents.governed.contracts import InvoiceRequest
+from examples.concrete_agents.governed.llm_agent import InvoiceModel
 from examples.concrete_agents.governed.registry import invoke
 from examples.concrete_agents.governed.rag_agent import PolicyPipeline
 
@@ -31,13 +36,15 @@ class Simulated(BaseLLMAgentService):
         super().__init__()
         self.calls = []
         self.delta = 15
+        self.raw = None
 
     async def _dispatch_upstream_call(self, messages, model_id, temperature, max_tokens,
                                       tools, stop_sequences, cache_handle, config, **kwargs):
         self.calls.append(messages)
         proposal = dict(status="review", invoice_id="INV-101", discrepancy=self.delta,
                         rationale="Synthetic discrepancy")
-        return {"text": json.dumps(proposal), "metadata": {"tokens_used": 20}}
+        text = json.dumps(proposal) if self.raw is None else self.raw
+        return {"text": text, "metadata": {"tokens_used": 20}}
 
     async def _dispatch_upstream_stream(self, *args, **kwargs):
         raise AssertionError("unexpected streaming")
@@ -141,6 +148,60 @@ class Governed(unittest.TestCase):
         self.assertEqual(len(self.model.calls), 1)
         self.model.delta = 999
         self.assertNotEqual(self.call(MODEL)["status"], "COMPLETED")
+
+    def analyze(self, profile, *, bind_profile=None, factory=None):
+        ctx = RequestContext.begin(tenant_id="alpha")
+        model = InvoiceModel(factory or (lambda: self.model), TurnBudget(), profile,
+                             bind_profile=bind_profile)
+        return asyncio.run(model.analyze(InvoiceRequest(invoice_id="INV-101"), ctx))
+
+    def test_profile_default_uses_factory(self):
+        for env in ({}, {"E2A_PROVIDER_PROFILE": "simulated"}):
+            with self.subTest(env=env):
+                binder = Mock()
+                factory = Mock(return_value=self.model)
+                with patch.dict(os.environ, env, clear=False):
+                    if not env:
+                        os.environ.pop("E2A_PROVIDER_PROFILE", None)
+                    self.assertEqual(self.analyze(None, bind_profile=binder,
+                                                  factory=factory)["discrepancy"], 15)
+                factory.assert_called_once_with()
+                binder.assert_not_called()
+
+    def test_profile_named_uses_binder(self):
+        other = Simulated()
+        binder = Mock(return_value=SimpleNamespace(llm_service=other))
+        factory = Mock(return_value=self.model)
+        self.assertEqual(self.analyze("managed-test", bind_profile=binder,
+                                      factory=factory)["discrepancy"], 15)
+        binder.assert_called_once_with("managed-test")
+        factory.assert_not_called()
+        self.assertEqual(len(other.calls), 1)
+        self.assertEqual(self.model.calls, [])
+
+    def test_profile_env_selects_binder(self):
+        other = Simulated()
+        binder = Mock(return_value=SimpleNamespace(llm_service=other))
+        factory = Mock()
+        with patch.dict(os.environ, {"E2A_PROVIDER_PROFILE": "managed-env"}):
+            self.analyze(None, bind_profile=binder, factory=factory)
+        binder.assert_called_once_with("managed-env")
+        factory.assert_not_called()
+
+    def test_invoke_profile_default_is_simulated(self):
+        with patch.dict(os.environ, {"E2A_PROVIDER_PROFILE": "managed-env"}):
+            self.assertEqual(self.success(MODEL)["discrepancy"], 15)
+        self.assertEqual(len(self.model.calls), 1)
+
+    def test_model_output_not_object(self):
+        for raw in ("not json", "[1, 2]", "null"):
+            with self.subTest(raw=raw):
+                self.model.raw = raw
+                with self.assertRaises(AgentError):
+                    self.analyze("simulated")
+                result = self.call(MODEL)
+                self.assertNotEqual(result["status"], "COMPLETED")
+                self.assertNotIn("body", result)
 
     def test_foreign_invoice(self):
         for name in (DECISION, MODEL):

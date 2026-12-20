@@ -32,7 +32,8 @@ def spec(name: str, request: type[BaseModel], response: type[BaseModel],
 def invoke(capability: str, payload: dict[str, Any], *, ctx: RequestContext,
            identity: Identity, grants: set[str], budget: TurnBudget,
            transport: httpx.MockTransport, simulated_factory: Callable[[], BaseLLMAgentService],
-           pipeline: PolicyPipeline | None = None) -> dict[str, Any]:
+           pipeline: PolicyPipeline | None = None,
+           profile: str | None = "simulated") -> dict[str, Any]:
     if not isinstance(budget, TurnBudget):
         return dict(status="DENIED", correlation_id=ctx.correlation_id, writes=0)
     registry = CapabilityRegistry([
@@ -44,7 +45,7 @@ def invoke(capability: str, payload: dict[str, Any], *, ctx: RequestContext,
         spec("finance.policy.search", Question, Answer, (pipeline or PolicyPipeline()).read,
              kind="rag"),
         spec("finance.review", InvoiceRequest, Proposal,
-             InvoiceModel(simulated_factory, budget).analyze, kind="agent"),
+             InvoiceModel(simulated_factory, budget, profile).analyze, kind="agent"),
     ])
     # Page reads and inference reserve their own leaf calls. A second outer
     # reservation would consume the default concurrency slot before they run.

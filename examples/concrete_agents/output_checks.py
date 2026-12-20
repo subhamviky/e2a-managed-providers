@@ -7,7 +7,7 @@ from examples.concrete_agents.agents import AgentError
 def validate_proposal(parsed: Any, invoice: dict[str, Any]) -> None:
     if not isinstance(parsed, dict) or set(parsed) != {
         "status", "invoice_id", "discrepancy", "rationale"}:
-        raise AgentError("Claude output violates contract")
+        raise AgentError("model output violates contract")
     expected = round(float(invoice["invoice_amount"]) - float(invoice["settlement_amount"]), 2)
     if (parsed["invoice_id"] != invoice["invoice_id"]
         or parsed["status"] not in ("review", "no_issue")
