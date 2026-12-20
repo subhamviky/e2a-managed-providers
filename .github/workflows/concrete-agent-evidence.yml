@@ -24,7 +24,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install minimal HTTP dependency (no cloud account)
-        run: |\n          python -m pip install 'httpx>=0.27' 'PyJWT[crypto]>=2.9,<3'\n          python -m pip install 'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.18.0'
+        run: |
+          python -m pip install 'httpx>=0.27' 'PyJWT[crypto]>=2.9,<3'
+          python -m pip install 'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.18.0'
       - name: Run every synthetic and local-network agent contract test
         run: python -m unittest discover -s examples/concrete_agents -p 'test_*.py' -v
       - name: Compile every concrete agent module
