@@ -1,9 +1,7 @@
 # Concrete agent capability and verification ledger
 
-Last verified: 2026-12-20. Source of CI evidence: [GitHub Actions run 50590729287](https://github.com/subhamviky/e2a-managed-providers/actions/runs/50590729287) at merge commit `7e1f40e22e083a3d23e323d4b4d0e5bd6db9ee58`.
-
-**Verified result:** `concrete-agent-evidence` succeeded with both **Offline agent contract tests** and **Optional official A2A SDK compatibility smoke** jobs passing. The repository's main `ci` workflow also succeeded for the same commit. This evidence is limited to what those jobs actually execute.
-
+Last verified: 2026-12-20. Source of authenticated A2A CI evidence: merge commit [`f97870ee`](https://github.com/subhamviky/e2a-managed-providers/commit/f97870ee17030bbf37636bc1a2cddcd9ae7aab81) (PR #77), whose `concrete-agent-evidence` workflow passed. The main CI was still in progress when checked. PR #78's merge commit [`dd889451`](https://github.com/subhamviky/e2a-managed-providers/commit/dd8894514441fcfa766143ad733141d2be09d3b3) also passed concrete-agent evidence; main CI was still in progress at last check. Do not infer later CI results without checking them.\n
+****Verified result:** Offline agent contract tests and official SDK loopback compatibility tests passed in `concrete-agent-evidence`, including a signed-JWT authenticated SDK client/server roundtrip and denial checks. These do not demonstrate deployed A2A or live managed providers.\n
 | Capability | Implementation | Evidence level | Remaining acceptance |
 | --- | --- | --- | --- |
 | Paginated invoice API | [agents.py](../../examples/concrete_agents/agents.py) | Offline contract CI | Real API auth, retries and backoff |
@@ -15,7 +13,7 @@ Last verified: 2026-12-20. Source of CI evidence: [GitHub Actions run 5059072928
 | Claude Messages reasoning | [claude_reasoning.py](../../examples/concrete_agents/claude_reasoning.py) | Fake SDK client CI | Live inference, golden dataset and usage/cost trace |
 | Deterministic finance approval | [agents.py](../../examples/concrete_agents/agents.py) | Offline contract CI | Durable idempotency, independent approval, audit and execution integration |
 | Custom HTTP remote delegation | [remote_delegation.py](../../examples/concrete_agents/remote_delegation.py) | Actual loopback HTTP CI | Production identity, durable tasks, timeouts and retry |
-| Official A2A SDK | [server](../../examples/concrete_agents/a2a_sdk_specialist.py), [client](../../examples/concrete_agents/a2a_sdk_client.py) | **SDK loopback client/server interoperability CI** | Authentication, trusted tenant binding, cancellation, persistence and deployment |
+| Official A2A SDK | [server](../../examples/concrete_agents/a2a_sdk_specialist.py), [client](../../examples/concrete_agents/a2a_sdk_client.py) | **SDK loopback interoperability + signed-JWT authenticated roundtrip CI** | Deployed identity integration, cancellation, persistence, restart recovery and deployment |
 | Streamlit architecture tour | [showcase](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/showcase/views/concrete_agents.py) | Source review only | Hosted page visual acceptance and actual recorded replay |
 
 ## Architectural ownership
@@ -31,7 +29,7 @@ Start with a disputed carrier invoice. The specialist retrieves all authorized i
 
 ## Explicit limitations
 
-- A passing SDK loopback test establishes **local protocol interoperability**, not a secure production A2A service.
+- Passing signed-JWT SDK loopback tests establish **local authenticated protocol interoperability and tenant denial**, not a secure production A2A service.
 - No Bedrock Knowledge Base, managed MCP gateway, or native Claude call has been verified against a live account.
 - The Streamlit page is an explanatory tour, not an execution-trace viewer.
 - The examples are portfolio demonstrations; they are not claims of professional production LLM platform operations.
