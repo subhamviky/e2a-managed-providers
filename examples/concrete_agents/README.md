@@ -49,3 +49,7 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 ## Retrieval-grounded agent
 
 [Policy RAG implementation](../../examples/concrete_agents/GROUNDED_RAG.md) adds tenant-scoped active-document retrieval, optional model response, structured answer and citation checks. Offline fixture is the default. This is **not managed vector RAG** or a deployed knowledge base.
+
+## Native Claude reasoning
+
+[Anthropic Messages SDK example](../../examples/concrete_agents/CLAUDE_NATIVE.md) provides optional real Claude inference, bounded evidence, typed JSON validation, deterministic financial invariant checks and offline fake-client tests. Live provider execution is **not verified**.
