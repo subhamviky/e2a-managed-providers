@@ -22,3 +22,7 @@ The test starts the SDK server on a loopback port, uses the SDK card resolver an
 ## Additional isolation assertions
 
 The SDK loopback test now exchanges three separate requests: alpha/all, beta/C1 and alpha/C2. It checks expected invoice IDs and rejects evidence belonging to another synthetic tenant or carrier. This validates **application filtering for self-declared synthetic tenant IDs**, not authentication or identity-to-tenant authorization. Do not use the demonstration server outside loopback.
+
+## Trusted identity authorization seam (not wired to demo server)
+
+[trusted_identity.py](trusted_identity.py) defines a fail-closed authorization function taking a **server-supplied verified principal** and a request. It requires a nonblank subject and exact principal-to-request tenant match. The offline [negative-path tests](test_trusted_identity.py) exercise denial cases. This does **not** authenticate callers: the existing loopback server still accepts caller-supplied tenant values. A production adapter must verify a signed token or trusted mTLS/gateway identity, map the authenticated principal to an allowed tenant, and only then call this authorization function. Never construct a `VerifiedPrincipal` from untrusted JSON, model output or client headers.
