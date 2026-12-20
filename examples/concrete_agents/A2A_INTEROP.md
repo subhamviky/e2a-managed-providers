@@ -46,3 +46,7 @@ The SDK loopback test now exchanges three separate requests: alpha/all, beta/C1 
 ## Authenticated A2A SDK loopback acceptance
 
 `test_a2a_authenticated_interop.py` launches the opt-in authenticated SDK server on loopback, generates a short-lived RSA-signed JWT, and uses the official SDK client for Agent Card discovery and message exchange with the bearer token. It asserts synthetic findings, rejection of a signed cross-tenant request and HTTP 401 for missing/forged credentials. The concrete-agent-evidence SDK compatibility CI job runs this test with pinned SDK and PyJWT crypto dependencies. Passing this test demonstrates local interoperability, **not** public deployment readiness, JWKS rotation, TLS termination or production operational assurance.
+
+## Fail-closed authenticated launcher
+
+Use `python -m examples.concrete_agents.a2a_authenticated_server` only after injecting `CONCRETE_A2A_JWT_PUBLIC_KEY` (PEM public key), `CONCRETE_A2A_JWT_ISSUER`, and `CONCRETE_A2A_JWT_AUDIENCE` through trusted deployment configuration. Missing or partial settings fail startup; the launcher binds to `127.0.0.1` only. This is suitable for **local security acceptance**, not public hosting. The PEM must correspond to the issuer's signing key. It does not discover JWKS, rotate keys, terminate TLS, enforce rate limits or provision a production identity provider. Never supply private keys, bearer tokens or credentials in repository files.
