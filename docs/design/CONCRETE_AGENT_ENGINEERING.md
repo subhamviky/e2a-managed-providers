@@ -62,3 +62,7 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 ## Native Claude reasoning
 
 [Anthropic Messages SDK example](../../examples/concrete_agents/CLAUDE_NATIVE.md) provides optional real Claude inference, bounded evidence, typed JSON validation, deterministic financial invariant checks and offline fake-client tests. Live provider execution is **not verified**.
+
+## AWS managed RAG retrieval
+
+[Bedrock Knowledge Bases retrieval](../../examples/concrete_agents/BEDROCK_KB.md) adds a real boto3 API-shaped integration with bounded top-K, tenant metadata filtering, evidence verification and offline client tests. A live Knowledge Base is **not** provisioned or verified.
