@@ -1,4 +1,4 @@
-# Concrete agents: executable offline baseline
+# Concrete agents: executable offline baseline\n\n**Optional model-directed tool calling:** [Function-call loop, CLI and tests](MODEL_TOOL_LOOP.md). Unlike the deterministic fixtures, a configured model can choose a tool; offline tests inject model responses. Live provider execution has not been verified.\n\n
 
 **Start here (60 seconds):** Run `python -m examples.concrete_agents.agents all` from the repository root. No cloud account, API key or third-party dependency is needed for these examples. Run `python -m unittest discover -s examples/concrete_agents -p 'test_*.py'` for negative-path checks.
 
