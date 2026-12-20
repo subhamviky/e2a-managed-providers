@@ -25,3 +25,7 @@ No provider credentials are included. The URL is an example placeholder, not a c
 
 ## Constraints and gaps
 This demonstrates **real model-directed tool-call handling when configured**, not LangGraph, native Anthropic Messages, Bedrock AgentCore, streaming, async fan-out, retries/backoff for live model requests, or remote A2A. HTTP uses HTTPS and a 20-second timeout; provider errors fail closed. Output includes usage only when returned by the provider. Do not describe this as production-hardened or as live-tested until verified.
+
+## Agent, MCP and direct tool routing
+
+See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY_ROUTING.md) for a tested synthetic specialist-agent workflow, MCP discovery/invocation fixture, direct-tool fallback and the reuse → extend → build decision. A live managed MCP gateway is **not** claimed.
