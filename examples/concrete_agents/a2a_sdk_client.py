@@ -9,7 +9,8 @@ import json
 import uuid
 from urllib.parse import urlsplit
 
-async def investigate(base_url: str, *, tenant: str = "alpha", carrier: str | None = None) -> dict:
+async def investigate(base_url: str, *, tenant: str = "alpha", carrier: str | None = None,
+                      bearer_token: str | None = None) -> dict:
     try:
         parsed = urlsplit(base_url)
         valid_port = parsed.port is not None and 1 <= parsed.port <= 65535
@@ -27,7 +28,11 @@ async def investigate(base_url: str, *, tenant: str = "alpha", carrier: str | No
     from a2a.client import A2AClient, A2ACardResolver
     from a2a.types import Message, MessageSendParams, Part, Role, SendMessageRequest, TextPart
 
-    async with httpx.AsyncClient(timeout=15.0) as http:
+    if bearer_token is not None and (not isinstance(bearer_token, str) or not bearer_token
+                                     or any(ch.isspace() for ch in bearer_token)):
+        raise ValueError("invalid bearer token")
+    headers = {"Authorization": f"Bearer {bearer_token}"} if bearer_token else {}
+    async with httpx.AsyncClient(timeout=15.0, headers=headers) as http:
         resolver = A2ACardResolver(httpx_client=http, base_url=base_url.rstrip("/"))
         card = await resolver.get_agent_card()
         if not any(skill.id == "finance_investigation" for skill in card.skills):
