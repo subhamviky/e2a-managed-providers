@@ -1,6 +1,9 @@
 """Official A2A SDK client for local finance specialist interoperability.
 
 Uses the SDK for card resolution and message/send. Optional SDK dependency.
+Built on the SDK's ``ClientFactory``; the deprecated ``A2AClient`` is not used.
+``response`` is the JSON form of the single reply: a ``Message`` or, if the
+server answers with a task, the ``Task``.
 """
 from __future__ import annotations
 import argparse
@@ -17,8 +20,8 @@ async def investigate(base_url: str, *, tenant: str = "alpha", carrier: str | No
     if not is_allowed_tenant(tenant):
         raise ValueError("unknown synthetic tenant")
     import httpx
-    from a2a.client import A2AClient, A2ACardResolver
-    from a2a.types import Message, MessageSendParams, Part, Role, SendMessageRequest, TextPart
+    from a2a.client import A2ACardResolver, ClientConfig, ClientFactory
+    from a2a.types import Message, Part, Role, TextPart
 
     if bearer_token is not None and (not isinstance(bearer_token, str) or not bearer_token
                                      or any(ch.isspace() for ch in bearer_token)):
@@ -29,19 +32,24 @@ async def investigate(base_url: str, *, tenant: str = "alpha", carrier: str | No
         card = await resolver.get_agent_card()
         if not any(skill.id == "finance_investigation" for skill in card.skills):
             raise ValueError("remote Agent Card lacks finance investigation skill")
-        client = A2AClient(httpx_client=http, agent_card=card)
+        # The demo server does not stream; request one blocking reply over the
+        # same authenticated httpx client used for card resolution.
+        config = ClientConfig(streaming=False, httpx_client=http)
+        client = ClientFactory(config).create(card)
         message = Message(
             role=Role.user,
             message_id=str(uuid.uuid4()),
             parts=[Part(root=TextPart(text=json.dumps({"tenant": tenant, "carrier": carrier})))],
         )
-        result = await client.send_message(
-            SendMessageRequest(id=str(uuid.uuid4()), params=MessageSendParams(message=message))
-        )
-        # The SDK wraps protocol responses in a root model; expose a
-        # JSON-serializable envelope without claiming a particular task status.
+        replies = []
+        async for event in client.send_message(message):
+            # A Message, or a (Task, update) pair; keep the task snapshot.
+            replies.append(event[0] if isinstance(event, tuple) else event)
+        if len(replies) != 1:
+            raise ValueError(f"expected one reply from the specialist, got {len(replies)}")
+        # Expose a JSON-serializable reply without claiming a particular task status.
         return {"agent_card_name": card.name,
-                "response": result.model_dump(mode="json", exclude_none=True)}
+                "response": replies[0].model_dump(mode="json", exclude_none=True)}
 
 def main():
     parser = argparse.ArgumentParser()

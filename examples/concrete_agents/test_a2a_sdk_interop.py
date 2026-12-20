@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 import unittest
+import warnings
 
 class A2AInteropTests(unittest.TestCase):
     def test_official_sdk_roundtrip(self):
@@ -38,7 +39,11 @@ class A2AInteropTests(unittest.TestCase):
                 time.sleep(0.05)
             self.assertTrue(server.started, "A2A server failed to start")
             try:
-                result = asyncio.run(investigate(f"http://127.0.0.1:{port}"))
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    result = asyncio.run(investigate(f"http://127.0.0.1:{port}"))
+                self.assertFalse([w for w in caught if "A2AClient is deprecated" in str(w.message)],
+                                 "client still uses the deprecated A2AClient")
                 self.assertEqual(result["agent_card_name"], "Synthetic Finance Investigator")
                 payload = json.dumps(result["response"])
                 self.assertIn("INV-101", payload)
