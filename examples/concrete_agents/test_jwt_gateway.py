@@ -66,6 +66,46 @@ class JWTGatewayTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.verify(self.token(sub=None))
 
+    def test_time_claims(self):
+        now = int(time.time())
+        accepted = {
+            "five minutes": {"iat": now, "exp": now + 300},
+            "at the cap": {"iat": now, "exp": now + 900},
+            "past nbf": {"nbf": now - 5},
+            "nbf equals iat": {"nbf": now},
+        }
+        for label, claims in accepted.items():
+            with self.subTest(accepted=label):
+                self.assertEqual(self.verify(self.token(**claims))["tenant"], "alpha")
+        rejected = {
+            "future nbf": {"nbf": now + 120},
+            "future iat": {"iat": now + 120, "exp": now + 400},
+            "exp before iat": {"iat": now - 10, "exp": now - 20},
+            "over the cap": {"iat": now, "exp": now + 901},
+            "thirty days": {"iat": now, "exp": now + 30 * 86400},
+            "old long token still unexpired": {"iat": now - 3000, "exp": now + 600},
+            "nbf at exp": {"nbf": now + 300},
+            "string nbf": {"nbf": "soon"},
+        }
+        for label, claims in rejected.items():
+            with self.subTest(rejected=label), self.assertRaises(PermissionError):
+                self.verify(self.token(**claims))
+
+    def test_lifetime_cap_is_configurable_within_bounds(self):
+        now = int(time.time())
+        token = self.token(iat=now, exp=now + 1800)
+        with self.assertRaises(PermissionError):
+            self.verify(token)
+        claims = verify_gateway_jwt(token, verification_key=self.public_key,
+                                    issuer="https://issuer.example", audience="finance-a2a",
+                                    max_lifetime_seconds=1800)
+        self.assertEqual(claims["sub"], "svc:finance")
+        for cap in (0, -1, 3601, 900.0, True, "900", None):
+            with self.subTest(cap=cap), self.assertRaises(PermissionError):
+                verify_gateway_jwt(self.token(), verification_key=self.public_key,
+                                   issuer="https://issuer.example", audience="finance-a2a",
+                                   max_lifetime_seconds=cap)
+
     def test_rejects_unsupported_algorithms(self):
         with self.assertRaises(PermissionError):
             verify_gateway_jwt(self.token(), verification_key=self.public_key,
