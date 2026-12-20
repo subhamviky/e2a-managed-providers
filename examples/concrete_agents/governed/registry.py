@@ -37,7 +37,8 @@ def invoke(capability: str, payload: dict[str, Any], *, ctx: RequestContext,
            mcp_gateway: PolicyGateway | None = None,
            simulated_factory: Callable[[], BaseLLMAgentService],
            pipeline: PolicyPipeline | None = None,
-           profile: str | None = "simulated") -> dict[str, Any]:
+           profile: str | None = "simulated",
+           bind_profile: Callable[[str], Any] | None = None) -> dict[str, Any]:
     if not isinstance(budget, TurnBudget):
         return dict(status="DENIED", correlation_id=ctx.correlation_id, writes=0)
     # A host keeps one PolicyGateway (one session per tenant) across requests
@@ -57,7 +58,8 @@ def invoke(capability: str, payload: dict[str, Any], *, ctx: RequestContext,
         spec("finance.policy.search", Question, Answer, pipeline.read, kind="rag"),
         spec("finance.policy.answer", Question, GroundedAnswer, pipeline.answer, kind="rag"),
         spec("finance.review", InvoiceRequest, Proposal,
-             InvoiceModel(simulated_factory, budget, profile).analyze, kind="agent"),
+             InvoiceModel(simulated_factory, budget, profile,
+                          bind_profile=bind_profile).analyze, kind="agent"),
     ])
     # Page reads and inference reserve their own leaf calls. A second outer
     # reservation would consume the default concurrency slot before they run.
