@@ -4,6 +4,16 @@ from urllib.parse import urlsplit
 
 def validate_endpoint(url: str, *, allow_https: bool = True,
                       allow_test_host: str | None = None) -> bool:
+    """Return True only for an endpoint that is an origin.
+
+    Endpoints must be origins: scheme, host and optional port, with no path
+    other than "/". The delegation clients append "/tasks" and
+    "/.well-known/agent-card.json" themselves, so a path-prefixed reverse
+    proxy (for example https://host/agents/finance) is rejected by design.
+    Userinfo, query, fragment, backslash, whitespace, control characters and
+    port 0 are rejected. Plain HTTP is allowed only for 127.0.0.1 or
+    localhost with an explicit port, or for ``allow_test_host`` without a port.
+    """
     if not isinstance(url, str) or any(c.isspace() or ord(c) < 32 for c in url):
         return False
     try:

@@ -10,6 +10,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 - Centralize the synthetic tenant allowlist in `tenants.py`.
 - Test tenant isolation, approval boundaries, discovery binding and tool limits.
 - Print concrete agent coverage in offline CI.
+- Document that delegation endpoints must be origins (no path) and test each rejected URL form directly.
 
 ## v0.2.7
 
@@ -22,7 +23,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 - Align Python core and adapter pins with E2A v1.16.0.
 - Verify the optional Gemini and orchestration v0.3.1 extras with offline replay.
 
-## [Unreleased] • 0.2.2 candidate
+## v0.2.2
 ### Fixed
 - Expose complete Gemini usage to E2A alongside existing metadata. Scope generated tool call IDs to the response so repeated reads remain distinct. Preserve provider-issued IDs.
 ### Changed
