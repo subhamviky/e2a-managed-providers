@@ -43,7 +43,7 @@ class A2AInteropTests(unittest.TestCase):
                 payload = json.dumps(result["response"])
                 self.assertIn("INV-101", payload)
                 self.assertIn("writes", payload)
-                self.assertIn("INV-102", payload)
+                self.assertNotIn("INV-102", payload, "zero-delta invoice should not appear in discrepancy findings")
                 self.assertNotIn("INV-999", payload, "alpha response leaked beta invoice")
 
                 beta = asyncio.run(investigate(f"http://127.0.0.1:{port}",
