@@ -35,6 +35,10 @@ jobs:
           python -m pip install coverage
           python -m coverage run --source=examples/concrete_agents -m unittest discover -s examples/concrete_agents -p 'test_*.py'
           python -m coverage report --fail-under=77
+      - name: Run the offline evals and enforce thresholds
+        # Fails on any threshold breach in evals/thresholds.json and prints the
+        # summary; the report is written under the runner temp dir, not the repo.
+        run: python -m examples.concrete_agents.evals.runner --out "$RUNNER_TEMP/concrete-agent-evals"
       - name: Require every guarded control mutation to fail the tests
         timeout-minutes: 5
         run: python -m examples.concrete_agents.mutation_guard
