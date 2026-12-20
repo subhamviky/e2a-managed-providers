@@ -61,3 +61,7 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 ## Official A2A SDK integration (unverified)
 
 [A2A SDK specialist](A2A_SDK.md) adds an optional SDK-based ASGI server and finance specialist executor. This is code-level SDK integration only; client/server interoperability, authentication and task lifecycle have not been verified.
+
+## A2A SDK client/server interoperability gate
+
+[SDK client and loopback integration test](A2A_INTEROP.md) use the official A2A client and server libraries. A successful CI run, not the presence of this code, is required to claim verified interoperability.
