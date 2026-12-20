@@ -33,3 +33,7 @@ These five **synthetic, deterministic fixtures** demonstrate the application-lev
 ## Known limits
 
 This baseline is **not production deployment evidence**. It has no live HTTP transport, model-selected tool calls, actual token accounting, embedding generation, managed RAG, deployed AgentCore, Claude runtime or remote A2A. No credentials are stored; all invoice/policy data are synthetic. See [implementation roadmap](../../docs/design/CONCRETE_AGENT_ENGINEERING.md).
+
+## Agent, MCP and direct tool routing
+
+See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY_ROUTING.md) for a tested synthetic specialist-agent workflow, MCP discovery/invocation fixture, direct-tool fallback and the reuse → extend → build decision. A live managed MCP gateway is **not** claimed.
