@@ -18,3 +18,7 @@ python -m unittest examples.concrete_agents.test_a2a_sdk_interop -v
 The test starts the SDK server on a loopback port, uses the SDK card resolver and client, sends a synthetic investigation request and checks for invoice evidence in the returned protocol envelope.
 
 **Acceptance is not achieved merely by merging this code.** The SDK must be installed at a compatible pinned version and the interoperability job must pass. An SDK version upgrade may require adapting request/response models. This demo has no authentication or trusted tenant claims, and it does not demonstrate durable task persistence, streaming, cancellation or production deployment. Never expose it outside loopback.
+
+## Additional isolation assertions
+
+The SDK loopback test now exchanges three separate requests: alpha/all, beta/C1 and alpha/C2. It checks expected invoice IDs and rejects evidence belonging to another synthetic tenant or carrier. This validates **application filtering for self-declared synthetic tenant IDs**, not authentication or identity-to-tenant authorization. Do not use the demonstration server outside loopback.

@@ -43,6 +43,20 @@ class A2AInteropTests(unittest.TestCase):
                 payload = json.dumps(result["response"])
                 self.assertIn("INV-101", payload)
                 self.assertIn("writes", payload)
+                self.assertIn("INV-102", payload)
+                self.assertNotIn("INV-999", payload, "alpha response leaked beta invoice")
+
+                beta = asyncio.run(investigate(f"http://127.0.0.1:{port}",
+                                               tenant="beta", carrier="C1"))
+                beta_payload = json.dumps(beta["response"])
+                self.assertIn("INV-999", beta_payload)
+                self.assertNotIn("INV-101", beta_payload, "beta response leaked alpha invoice")
+
+                filtered = asyncio.run(investigate(f"http://127.0.0.1:{port}",
+                                                   tenant="alpha", carrier="C2"))
+                filtered_payload = json.dumps(filtered["response"])
+                self.assertIn("INV-103", filtered_payload)
+                self.assertNotIn("INV-101", filtered_payload, "carrier filter ignored")
             finally:
                 server.should_exit = True
                 thread.join(timeout=5)
