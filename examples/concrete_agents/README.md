@@ -58,13 +58,13 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 
 [Bedrock Knowledge Bases retrieval](../../examples/concrete_agents/BEDROCK_KB.md) adds a real boto3 API-shaped integration with bounded top-K, tenant metadata filtering, evidence verification and offline client tests. A live Knowledge Base is **not** provisioned or verified.
 
-## Official A2A SDK integration (unverified)
+## Official A2A SDK integration (locally verified)
 
-[A2A SDK specialist](A2A_SDK.md) adds an optional SDK-based ASGI server and finance specialist executor. This is code-level SDK integration only; client/server interoperability, authentication and task lifecycle have not been verified.
+[A2A SDK specialist](A2A_SDK.md) adds an optional SDK-based ASGI server and finance specialist executor. The official SDK client/server interoperability and opt-in signed-JWT authenticated loopback path have CI-backed tests. This does not establish public deployment, task persistence, restart recovery or complete task lifecycle behavior.
 
 ## A2A SDK client/server interoperability gate
 
-[SDK client and loopback integration test](A2A_INTEROP.md) use the official A2A client and server libraries. A successful CI run, not the presence of this code, is required to claim verified interoperability.
+[SDK client and loopback integration test](A2A_INTEROP.md) use the official A2A client and server libraries. The concrete-agent-evidence CI workflow has passed for the merged authenticated client/server roundtrip. The original unauthenticated example is loopback-only; the opt-in authenticated launcher requires a configured asymmetric verification key, issuer and audience. Neither is production deployment evidence.
 
 ## Verification and evidence
 
