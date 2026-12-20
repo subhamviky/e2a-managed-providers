@@ -45,3 +45,7 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 ## Remote specialist execution
 
 [Two-process remote delegation and tests](../../examples/concrete_agents/REMOTE_DELEGATION.md) demonstrate a real HTTP boundary between caller and multi-step finance specialist. This is **custom remote delegation**, not standards-compliant A2A; a standards-based SDK remains a separate acceptance gate.
+
+## Retrieval-grounded agent
+
+[Policy RAG implementation](../../examples/concrete_agents/GROUNDED_RAG.md) adds tenant-scoped active-document retrieval, optional model response, structured answer and citation checks. Offline fixture is the default. This is **not managed vector RAG** or a deployed knowledge base.
