@@ -4,7 +4,7 @@ Unlike the earlier custom HTTP example, this client and server use the **officia
 
 ## Run
 ```bash
-pip install 'a2a-sdk[http-server]' uvicorn httpx
+pip install 'a2a-sdk[http-server]==0.3.22' uvicorn httpx
 python -m examples.concrete_agents.a2a_sdk_specialist
 # in another terminal:
 python -m examples.concrete_agents.a2a_sdk_client

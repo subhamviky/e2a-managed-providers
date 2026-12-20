@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -96,11 +97,12 @@ def rag_agent(question: str, *, tenant: str = "alpha", top_k: int = 2) -> dict[s
     """Deterministic local retrieval fixture; not embeddings or managed RAG."""
     if not 1 <= top_k <= 20:
         raise ValueError("invalid top_k")
-    terms = set(question.lower().split())
+    terms = set(re.findall(r"[a-z0-9]+", question.lower()))
+    def overlap(policy):
+        return len(terms & set(re.findall(r"[a-z0-9]+", policy["text"].lower())))
     candidates = [p for p in POLICIES if p["tenant"] == tenant]
-    ranked = sorted(candidates, key=lambda p: len(terms & set(p["text"].lower().split())),
-                    reverse=True)
-    matches = [p for p in ranked if len(terms & set(p["text"].lower().split())) > 0][:top_k]
+    ranked = sorted(candidates, key=overlap, reverse=True)
+    matches = [p for p in ranked if overlap(p) > 0][:top_k]
     return {"agent": "rag", "answer": " ".join(p["text"] for p in matches) if matches
             else "Insufficient evidence", "citations": [p["id"] for p in matches],
             "retrieval": "lexical_fixture", "grounded": bool(matches)}

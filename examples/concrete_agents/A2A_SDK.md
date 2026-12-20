@@ -5,7 +5,7 @@ The [earlier custom HTTP specialist](REMOTE_DELEGATION.md) demonstrates two-proc
 
 ## Run locally
 ```bash
-pip install 'a2a-sdk[http-server]' uvicorn
+pip install 'a2a-sdk[http-server]==0.3.22' uvicorn
 python -m examples.concrete_agents.a2a_sdk_specialist
 ```
 
