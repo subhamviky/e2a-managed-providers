@@ -20,3 +20,29 @@ class OriginTests(unittest.TestCase):
         for path in Path(__file__).parent.rglob("*.py"):
             if path.name != "tenants.py" and not path.name.startswith("test_"):
                 self.assertNotRegex(path.read_text(), pattern, str(path))
+
+
+class RejectedEndpointFormTests(unittest.TestCase):
+    """Each rejected form is checked directly, without running the HTTP client."""
+
+    def test_rejected_forms(self):
+        rejected = (
+            "https://user:pw@example.com",      # userinfo
+            "https://user@example.com",         # userinfo without password
+            "https://example.com?x=1",          # query
+            "https://example.com/?x=1",         # query after root path
+            "https://example.com#frag",         # fragment
+            "http://127.0.0.1:0",               # port 0
+            "https://example.com:0",            # port 0 over HTTPS
+            "http://localhost",                 # loopback without port
+            "http://[::1]:80",                  # IPv6 loopback is not an exception
+            "http://127.0.0.1.evil.example:80", # loopback-looking hostname
+            " https://example.com",             # leading space
+            "https://example.com ",             # trailing space
+            "https://exa\tmple.com",            # tab
+            "https://example.com\t",            # trailing tab
+            "https://example.com/agents/finance",  # path: endpoints must be origins
+        )
+        for url in rejected:
+            with self.subTest(url=url):
+                self.assertFalse(validate_endpoint(url))
