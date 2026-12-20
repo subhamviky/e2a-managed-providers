@@ -6,6 +6,8 @@
 
 **Start here (60 seconds):** Run `python -m examples.concrete_agents.agents all` from the repository root. No cloud account, API key or third-party dependency is needed for these examples. Run `python -m unittest discover -s examples/concrete_agents -p 'test_*.py'` for negative-path checks.
 
+**Scope:** These examples are hands-on exercises that close practical gaps in using E2A (authorization, request context, budgets, retrieval scoping, gateway failures). They are not production code and are not shipped in the package.
+
 These five **synthetic, deterministic fixtures** demonstrate the application-level contracts that a concrete agent must handle. They are **not** live LLM inference, LangGraph execution, Bedrock RAG, Claude API usage or remote A2A protocol interoperability. Provider adapters and optional managed SDK execution live elsewhere in this repository; see [managed-provider design](../../docs/design/README.md) and [capability matrix](../../docs/CAPABILITY_MATRIX.md).
 
 | Example | What it actually executes | What it does not prove |

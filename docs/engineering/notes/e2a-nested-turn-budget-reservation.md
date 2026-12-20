@@ -1,6 +1,6 @@
 # Issue draft for e2a-framework: nested `TurnBudget` reservations under the default concurrency
 
-Status: draft, not filed. Written for the owner to file against `e2a-framework` if they agree. No change to `e2a-framework` is made from this repository.
+Status: filed on 2026-12-20 as [e2a-framework#70](https://github.com/subhamviky/e2a-framework/issues/70). No change to `e2a-framework` is made from this repository.
 
 Observed with: e2a-framework v1.18.0, Python 3.13, offline.
 

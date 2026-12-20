@@ -1,5 +1,7 @@
 # Governed finance reads
 
+Hands-on examples, not production code: they show how application code uses E2A governance, with synthetic data and no live calls.
+
 Run `python -m unittest examples.concrete_agents.test_governed` from the repository root with the dependencies in the offline-contracts job (E2A core and adapters v1.18.0, httpx and PyJWT with crypto).
 
 [registry.invoke](registry.py) accepts a capability and payload. The host supplies a verified identity, matching request context, explicit implementation grants (`<capability>.offline`), a turn budget, an HTTP transport (a mock in tests), the MCP server URL and token provider, and a simulated service factory. `profile` defaults to `simulated`. E2A validates the closed schemas and dispatches through ReadAccess. Every result carries the request correlation ID and zero writes.

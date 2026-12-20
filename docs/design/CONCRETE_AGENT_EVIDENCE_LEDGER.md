@@ -1,6 +1,8 @@
 # Concrete agent capability and verification ledger
 
-Last verified: 2026-12-20. Source of authenticated A2A CI evidence: merge commit [`f97870ee`](https://github.com/subhamviky/e2a-managed-providers/commit/f97870ee17030bbf37636bc1a2cddcd9ae7aab81) (PR #77), whose `concrete-agent-evidence` workflow passed. PR #78's merge commit [`dd889451`](https://github.com/subhamviky/e2a-managed-providers/commit/dd8894514441fcfa766143ad733141d2be09d3b3) also passed concrete-agent evidence. Do not infer later CI results without checking them.
+Last verified: 2026-12-20. Source of authenticated A2A CI evidence: merge commit [`f97870ee`](https://github.com/subhamviky/e2a-managed-providers/commit/f97870ee17030bbf37636bc1a2cddcd9ae7aab81) (PR #77), whose `concrete-agent-evidence` workflow passed. PR #78's merge commit [`dd889451`](https://github.com/subhamviky/e2a-managed-providers/commit/dd8894514441fcfa766143ad733141d2be09d3b3) also passed concrete-agent evidence. For the governed examples, the `concrete-agent-evidence` push run [50644381763](https://github.com/subhamviky/e2a-managed-providers/actions/runs/50644381763) on merge commit [`517464f`](https://github.com/subhamviky/e2a-managed-providers/commit/517464f92329af8eb8a5fef92ea3c27daf377d0a) (PR #87) passed: 126 tests OK (2 optional SDK tests skipped in that job and run in the SDK job), offline coverage 80%, and all 20 mutation-guard mutations killed. Do not infer later CI results without checking them.
+
+These examples are hands-on exercises that close practical gaps in using E2A (authorization, request context, budgets, retrieval scoping, gateway failures). They are not production code and are not shipped in the package.
 
 **Verified result:** Offline agent contract tests and official SDK loopback compatibility tests passed in `concrete-agent-evidence`, including a signed-JWT authenticated SDK client/server roundtrip and denial checks. These do not demonstrate deployed A2A or live managed providers.
 
