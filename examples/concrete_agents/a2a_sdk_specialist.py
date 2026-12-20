@@ -39,7 +39,7 @@ def configured_loopback_port() -> int:
         raise ValueError("CONCRETE_A2A_PORT must be an integer from 1 to 65535")
     return port
 
-def create_app():
+def create_app(*, require_verified_identity: bool = False):
     """Construct the standards-based SDK ASGI application, not a custom JSON-RPC handler."""
     from a2a.server.agent_execution import AgentExecutor, RequestContext
     from a2a.server.events import EventQueue
@@ -52,11 +52,19 @@ def create_app():
     class FinanceExecutor(AgentExecutor):
         async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
             try:
-                request = validate_request(context.get_user_input())
-                result = finance_investigator(tenant=request["tenant"], carrier=request["carrier"])
-                output = {"status": result["status"], "tenant": request["tenant"],
-                          "result": result, "writes": 0}
-            except (ValueError, TypeError) as exc:
+                if require_verified_identity:
+                    from examples.concrete_agents.a2a_asgi_auth import verified_claims
+                    from examples.concrete_agents.verified_gateway_adapter import execute_with_verified_gateway_claims
+                    claims = verified_claims.get()
+                    if claims is None:
+                        raise PermissionError("verified identity required")
+                    output = execute_with_verified_gateway_claims(context.get_user_input(), claims)
+                else:
+                    request = validate_request(context.get_user_input())
+                    result = finance_investigator(tenant=request["tenant"], carrier=request["carrier"])
+                    output = {"status": result["status"], "tenant": request["tenant"],
+                              "result": result, "writes": 0}
+            except (ValueError, TypeError, PermissionError) as exc:
                 output = {"status": "rejected", "error": str(exc), "writes": 0}
             await event_queue.enqueue_event(new_agent_text_message(json.dumps(output)))
 
@@ -94,3 +102,10 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+def create_authenticated_app(*, verification_key: str, issuer: str, audience: str):
+    """Create opt-in authenticated A2A SDK app; do not expose the demo app."""
+    from examples.concrete_agents.a2a_asgi_auth import authenticated_asgi_app
+    return authenticated_asgi_app(
+        create_app(require_verified_identity=True),
+        verification_key=verification_key, issuer=issuer, audience=audience)
