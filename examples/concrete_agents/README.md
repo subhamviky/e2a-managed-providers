@@ -65,3 +65,7 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 ## A2A SDK client/server interoperability gate
 
 [SDK client and loopback integration test](A2A_INTEROP.md) use the official A2A client and server libraries. A successful CI run, not the presence of this code, is required to claim verified interoperability.
+
+## Verification and evidence
+
+[Verified evidence and acceptance ledger](../../docs/design/CONCRETE_AGENT_EVIDENCE_LEDGER.md) summarizes CI-verified examples, local A2A SDK interoperability, ownership boundaries and remaining live managed-service acceptance gates.
