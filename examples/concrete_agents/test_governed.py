@@ -14,6 +14,7 @@ from examples.concrete_agents.agents import AgentError, InvoiceAPI
 from examples.concrete_agents.grounded_rag import DOCUMENTS
 from examples.concrete_agents.governed.contracts import InvoiceRequest
 from examples.concrete_agents.governed.llm_agent import InvoiceModel
+from examples.concrete_agents.governed.mcp_agent import PolicyGateway, validate_mcp_url
 from examples.concrete_agents.governed.registry import invoke
 from examples.concrete_agents.governed.rag_agent import PolicyPipeline
 
@@ -68,7 +69,9 @@ class Governed(unittest.TestCase):
         ctx = RequestContext.begin(tenant_id=tenant)
         options = dict(identity=Identity(tenant, "analyst", ["finance_read"]),
                        grants={name + ".offline"}, budget=TurnBudget(),
-                       transport=httpx.MockTransport(self.gateway), simulated_factory=lambda: self.model,
+                       transport=httpx.MockTransport(self.gateway),
+                       mcp_server_url="https://mcp.test/mcp", mcp_token_provider=lambda: "synthetic",
+                       simulated_factory=lambda: self.model,
                        pipeline=self.pipeline, capability=name, payload=CASES[name])
         options.update(overrides)
         result = invoke(ctx=ctx, **options)
@@ -123,6 +126,59 @@ class Governed(unittest.TestCase):
         self.assertEqual(request.headers["Authorization"], "Bearer synthetic")
         self.assertEqual(json.loads(request.content)["params"],
                          {"name": "lookup_policy", "arguments": CASES[MCP]})
+
+    def test_mcp_failures(self):
+        token = "tok-NOT-FOR-OUTPUT-42"
+
+        def rpc(request, **fields):
+            return {"jsonrpc": "2.0", "id": json.loads(request.content)["id"], **fields}
+
+        cases = {
+            "jsonrpc_error": lambda r: httpx.Response(
+                200, json=rpc(r, error={"code": -32000, "message": "denied"})),
+            "is_error": lambda r: httpx.Response(
+                200, json=rpc(r, result={"isError": True, "structuredContent": {"text": "x"}})),
+            "no_structured": lambda r: httpx.Response(
+                200, json=rpc(r, result={"content": [{"type": "text", "text": "x"}]})),
+            "structured_not_dict": lambda r: httpx.Response(
+                200, json=rpc(r, result={"structuredContent": ["x"]})),
+            "result_not_dict": lambda r: httpx.Response(200, json=rpc(r, result="x")),
+            "http_500": lambda r: httpx.Response(500, json={"detail": "boom"}),
+            "http_401": lambda r: httpx.Response(401, json={"detail": token}),
+        }
+        for label, respond in cases.items():
+            with self.subTest(case=label):
+                seen = []
+
+                def handler(request, respond=respond, seen=seen):
+                    seen.append(request)
+                    return respond(request)
+
+                result = self.call(MCP, transport=httpx.MockTransport(handler),
+                                   mcp_token_provider=lambda: token)
+                self.assertNotEqual(result["status"], "COMPLETED", result)
+                self.assertNotIn("body", result)
+                self.assertNotIn(token, json.dumps(result, default=str))
+                self.assertTrue(seen)
+                self.assertEqual(seen[0].headers["Authorization"], "Bearer " + token)
+
+    def test_mcp_url_and_token(self):
+        for url in ("https://mcp.test/mcp", "https://gw.example:8443/v1/mcp"):
+            self.assertTrue(validate_mcp_url(url), url)
+        for url in ("http://mcp.test/mcp", "https://user@mcp.test/mcp", "https://mcp.test/mcp?x=1",
+                    "https://mcp.test/mcp#f", "https://mcp.test:0/mcp", " https://mcp.test/mcp",
+                    "https:///mcp", "ftp://mcp.test/mcp", "https://mcp.test\\mcp", None):
+            with self.subTest(url=url):
+                self.assertFalse(validate_mcp_url(url))
+                with self.assertRaises(ValueError):
+                    PolicyGateway(server_url=url, token_provider=lambda: "t")
+        result = self.call(MCP, mcp_server_url="http://mcp.test/mcp")
+        self.assertEqual(result["status"], "DENIED")
+        for token in ("", "  ", None):
+            with self.subTest(token=token):
+                result = self.call(MCP, mcp_token_provider=lambda token=token: token)
+                self.assertNotEqual(result["status"], "COMPLETED")
+        self.assertEqual(self.requests, [])
 
     def test_store_scope(self):
         self.assertEqual(self.success(RAG)["citations"], ["POL-A2"])

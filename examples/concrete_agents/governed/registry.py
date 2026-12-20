@@ -31,16 +31,23 @@ def spec(name: str, request: type[BaseModel], response: type[BaseModel],
 
 def invoke(capability: str, payload: dict[str, Any], *, ctx: RequestContext,
            identity: Identity, grants: set[str], budget: TurnBudget,
-           transport: httpx.MockTransport, simulated_factory: Callable[[], BaseLLMAgentService],
+           transport: httpx.AsyncBaseTransport | None,
+           mcp_server_url: str, mcp_token_provider: Callable[[], str],
+           simulated_factory: Callable[[], BaseLLMAgentService],
            pipeline: PolicyPipeline | None = None,
            profile: str | None = "simulated") -> dict[str, Any]:
     if not isinstance(budget, TurnBudget):
+        return dict(status="DENIED", correlation_id=ctx.correlation_id, writes=0)
+    try:
+        gateway = PolicyGateway(transport, server_url=mcp_server_url,
+                                token_provider=mcp_token_provider)
+    except ValueError:
         return dict(status="DENIED", correlation_id=ctx.correlation_id, writes=0)
     registry = CapabilityRegistry([
         spec("finance.decision", InvoiceRequest, Decision, DecisionAgent(identity).propose,
              kind="agent"),
         spec("finance.invoices.read", Carrier, Invoices, BudgetedAPI(budget).read),
-        spec("finance.policy.mcp", Question, Policy, PolicyGateway(transport).read,
+        spec("finance.policy.mcp", Question, Policy, gateway.read,
              transport="mcp"),
         spec("finance.policy.search", Question, Answer, (pipeline or PolicyPipeline()).read,
              kind="rag"),
