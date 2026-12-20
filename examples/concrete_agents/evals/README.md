@@ -36,6 +36,7 @@ threshold in `thresholds.json` is breached. CI runs it in the
 | `prices.json` | List prices for cost estimates, labelled "ESTIMATE at list price; free tier costs zero". |
 | `thresholds.json` | CI floors and ceilings, with the reason for each retrieval floor. |
 | `test_evals.py` | Runs the evals under unittest, plus unit tests for scorers, loader and gate. |
+| `cases/live.json`, `live.py`, `cassette.py`, `test_live.py`, `cassettes/` | Gemini API free-tier record/replay (below). |
 
 The case loader rejects unknown fields, duplicate ids and any tenant outside
 `tenants.ALLOWED_TENANTS`.
@@ -67,9 +68,39 @@ The case loader rejects unknown fields, duplicate ids and any tenant outside
   *quoted* with its citation. No action follows from it.
 - Scripted model output proves the checks, not how any real model behaves.
 
+## Live Gemini API run with record/replay (owner-run)
+
+`live.py` runs the six synthetic cases in `cases/live.json` against `finance.review`. It uses the
+real `gemini_api` adapter (`GeminiAPILLMService`, google-genai SDK), whose httpx client goes
+through `cassette.CassetteTransport`:
+
+- **replay** (default): answers come from a cassette. A miss fails and the network is never used.
+- **record**: allowed only with `--live` and `GEMINI_API_KEY` in the environment.
+- **off**: live without storing anything (`--no-record`).
+
+The fingerprint is the SHA-256 of method, path and canonical body. A cassette never stores the
+key, any request header or any query parameter; only `content-type` is kept from response
+headers. The live guards are: the synthetic case allowlist, a deny list (email, phone, long digit
+strings, AWS and GCP keys, private keys), a request cap (default 60), a per-request timeout,
+backoff with jitter on 429 and 5xx, a maximum wall time, the Gemini API host only, and a model id
+with no default. On quota exhaustion the run stops cleanly and its report is marked "incomplete".
+
+Live is the owner's step; see the Gemini section of
+`docs/design/LIVE_PROVIDER_ACCEPTANCE.md` for the checklist and exact commands. Vertex AI is
+excluded. Replay a committed cassette offline with:
+
+```bash
+python -m examples.concrete_agents.evals.live --replay examples/concrete_agents/evals/cassettes/gemini-<YYYYMMDD>.json
+```
+
+`test_live.py` covers the transport, the guards and the CLI refusals in every environment. The
+SDK path is tested against a fake upstream with temporary `fake_*` cassettes, and those tests run
+in the `gemini-record-replay` CI job, which installs the `gemini-api` extra. The test that
+replays a committed cassette skips with "no recorded live cassette" until one exists.
+
 ## E2A names relied on (v1.18.0)
 
-`e2a.evals.EvalOutcome`, `e2a.evals.score_case`; `e2a.BaseLLMAgentService`,
+`e2a.evals.EvalOutcome`, `e2a.evals.score_case`; `e2a.build_profile_llm` (through `InvoiceModel`, with a `bind_profile` binder in `live.py`); `e2a.BaseLLMAgentService`,
 `e2a.Identity`, `e2a.RequestContext`; `e2a.adaptive.TurnBudget`. Through
 `governed/`: `e2a.CapabilityRegistry`, `CapabilitySpec`, and
 `e2a.rag.BaseRAGPipeline`, `BaseVectorIndex`, `BaseEmbeddingModel`.
