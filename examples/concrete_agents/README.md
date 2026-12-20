@@ -57,3 +57,7 @@ See [capability routing and E2A reuse](../../examples/concrete_agents/CAPABILITY
 ## AWS managed RAG retrieval
 
 [Bedrock Knowledge Bases retrieval](../../examples/concrete_agents/BEDROCK_KB.md) adds a real boto3 API-shaped integration with bounded top-K, tenant metadata filtering, evidence verification and offline client tests. A live Knowledge Base is **not** provisioned or verified.
+
+## Official A2A SDK integration (unverified)
+
+[A2A SDK specialist](A2A_SDK.md) adds an optional SDK-based ASGI server and finance specialist executor. This is code-level SDK integration only; client/server interoperability, authentication and task lifecycle have not been verified.
