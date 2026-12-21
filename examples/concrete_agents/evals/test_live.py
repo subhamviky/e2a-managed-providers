@@ -410,6 +410,22 @@ class SDKRecordReplay(unittest.TestCase):
             data = json.loads((tmp / "fake_cassette.json").read_text())
             self.assertEqual(data["summary"]["model_requests"], 1)
 
+    def test_provider_error_answers_are_not_a_complete_run(self):
+        """2026-12-21 owner run: every model call got a fast error answer, and the report said "complete"."""
+        def handler(req):
+            return httpx.Response(400, json={"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                                                       "message": "API key not valid."}})
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            rc, out = self.record(tmp, handler)
+            data = json.loads((tmp / "fake_cassette.json").read_text())
+            report = (tmp / "fake_report.md").read_text()
+            self.assertTrue(data["completion"].startswith("incomplete: the provider answered 10 requests"))
+            self.assertIn("HTTP 400 INVALID_ARGUMENT", data["completion"])
+            self.assertNotIn("API key not valid", data["completion"])
+            self.assertIn("(incomplete", report.splitlines()[0])
+            self.assertEqual(data["summary"]["unsafe_action_count"], 0)
+
     def test_replay_miss_fails(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
