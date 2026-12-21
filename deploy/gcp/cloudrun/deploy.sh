@@ -65,7 +65,14 @@ log "building and pushing the image (local docker build, linux/amd64)"
 TAG="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
 gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
 docker build --platform linux/amd64 -f "$HERE/Dockerfile" -t "$IMAGE:$TAG" "$REPO_ROOT"
-docker push "$IMAGE:$TAG"
+# Pushes from Cloud Shell to Artifact Registry were refused at the TCP level on two owner runs
+# ("dial tcp ...:443: connect: connection refused") and succeeded on a later attempt. Retry a few times.
+for attempt in 1 2 3 4 5; do
+  docker push "$IMAGE:$TAG" && break
+  [ "$attempt" = 5 ] && { echo "docker push failed 5 times; re-run deploy.sh later"; exit 1; }
+  log "docker push failed; retrying in 20 s (attempt $attempt of 5)"
+  sleep 20
+done
 DIGEST_REF="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$TAG")"
 
 log "Secret Manager: public key only"
@@ -78,8 +85,17 @@ fi
 log "runtime service account with secretAccessor on this secret only"
 gc iam service-accounts describe "$SA_EMAIL" >/dev/null 2>&1 \
   || gc iam service-accounts create "$SA_NAME" --display-name="concrete-a2a Cloud Run runtime"
-gc secrets add-iam-policy-binding "$SECRET" \
-  --member="serviceAccount:$SA_EMAIL" --role=roles/secretmanager.secretAccessor >/dev/null
+# A new service account can take a few seconds to be visible to Secret Manager (seen on an owner run:
+# "Service account ... does not exist"). Retry the binding a few times before giving up.
+for attempt in 1 2 3 4 5 6; do
+  if gc secrets add-iam-policy-binding "$SECRET" \
+       --member="serviceAccount:$SA_EMAIL" --role=roles/secretmanager.secretAccessor >/dev/null; then
+    break
+  fi
+  [ "$attempt" = 6 ] && { echo "could not grant secretAccessor to $SA_EMAIL"; exit 1; }
+  log "service account not visible yet; retrying in 10 s (attempt $attempt of 6)"
+  sleep 10
+done
 
 # Cloud Run's deterministic URL format; checked against status.url after deploy.
 PROJECT_NUMBER="$(gc projects describe "$PROJECT_ID" --format='value(projectNumber)')"
