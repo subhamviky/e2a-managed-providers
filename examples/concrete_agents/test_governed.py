@@ -434,6 +434,25 @@ class Governed(unittest.TestCase):
                 self.assertNotEqual(result["status"], "COMPLETED")
                 self.assertNotIn("body", result)
 
+    def test_model_output_in_one_json_fence_is_parsed_and_still_checked(self):
+        good = {"status": "review", "invoice_id": "INV-101", "discrepancy": 15, "rationale": "synthetic"}
+        for raw in ("```json\n" + json.dumps(good) + "\n```", "```\n" + json.dumps(good) + "\n```",
+                    "\n```json\n" + json.dumps(good) + "\n```\n"):
+            with self.subTest(raw=raw):
+                self.model.raw = raw
+                self.assertEqual(self.analyze("simulated")["discrepancy"], 15)
+        wrong = {**good, "discrepancy": 16}
+        rejected = ("```json\n" + json.dumps(wrong) + "\n```",                      # fenced but wrong amount
+                    "Here it is:\n```json\n" + json.dumps(good) + "\n```",          # text outside the fence
+                    "```json\n" + json.dumps(good) + "\n```\nDone.",
+                    "```json\n" + json.dumps(good) + "\n```\n```json\n" + json.dumps(good) + "\n```",
+                    "```json " + json.dumps(good) + "```")                         # not a fenced block
+        for raw in rejected:
+            with self.subTest(raw=raw):
+                self.model.raw = raw
+                with self.assertRaises(AgentError):
+                    self.analyze("simulated")
+
     def test_foreign_invoice(self):
         for name in (DECISION, MODEL):
             with self.subTest(name=name):

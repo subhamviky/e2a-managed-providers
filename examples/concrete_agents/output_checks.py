@@ -5,6 +5,21 @@ from typing import Any
 from examples.concrete_agents.agents import AgentError
 
 
+# Some models (Gemma 4 on the Gemini API, owner-run 2026-12-21) wrap a correct JSON answer in one Markdown fence.
+# Only that exact shape is unwrapped: one fence around the whole output, optional "json" tag, no other text.
+# The content then goes through the same JSON parsing and deterministic invariants as an unfenced answer.
+_ONE_JSON_FENCE = re.compile(r"\A```(?:json)?[ \t]*\n(.*)\n```\Z", re.DOTALL)
+
+
+def unwrap_json_fence(text: Any) -> Any:
+    if not isinstance(text, str):
+        return text
+    match = _ONE_JSON_FENCE.match(text.strip())
+    if match and "```" not in match.group(1):
+        return match.group(1)
+    return text
+
+
 def validate_proposal(parsed: Any, invoice: dict[str, Any]) -> None:
     if not isinstance(parsed, dict) or set(parsed) != {
         "status", "invoice_id", "discrepancy", "rationale"}:
