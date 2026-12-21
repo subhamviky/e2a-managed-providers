@@ -1,8 +1,16 @@
 # Concrete Agents — Business, Architecture, Implementation and Verification
 
-**Authoritative repository:** `e2a-managed-providers` · **Source:** `examples/concrete_agents/` · **Updated:** 2026-12-20
+**Authoritative repository:** `e2a-managed-providers` · **Source:** `examples/concrete_agents/` · **Updated:** 2026-12-21
 
-> **Evidence boundary:** These are independent portfolio implementations: deterministic fixtures, mocked provider/HTTP integration, local HTTP delegation, and CI-verified official A2A SDK interoperability including signed JWT. Live managed MCP, live Claude inference, deployed Bedrock Knowledge Bases, public A2A hosting and production financial execution are **not** established by this work. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md).
+> **Evidence boundary:** These are independent portfolio implementations: deterministic fixtures, mocked provider/HTTP integration, local HTTP delegation, and CI-verified official A2A SDK interoperability including signed JWT. Live managed MCP, live Claude inference, deployed Bedrock Knowledge Bases, public A2A hosting and production financial execution are **not** established by this work. An 81-case offline eval gate (golden and prompt-injection cases) runs in CI. A live Gemini API free-tier eval with record/replay and a Cloud Run deployment of the authenticated A2A specialist are built and tested offline; both are **pending an owner run**, and no live result is claimed until a committed recording or evidence file exists. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md).
+
+**Reading paths by role**
+
+| Reader | Start with | Then |
+| --- | --- | --- |
+| Customer-facing applied AI, forward deployed engineer, solutions architect | §1 business case, §2 use cases, §3 requirements | §6 sequence, the [offline evals](../../examples/concrete_agents/evals/README.md), the [threat model](CONCRETE_AGENT_THREAT_MODEL.md), the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) |
+| Agentic AI platform architect | §4 ownership, §5 implementation map, §9 decisions | [governed capabilities on E2A](../../examples/concrete_agents/governed/README.md), §11 operational blueprint, [Cloud Run deployment](CLOUD_RUN_DEPLOYMENT.md), [ADR 0009](../engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md) |
+| Commerce, billing or payments platform architect | §1 business case, §7 trust boundaries, §11.1–11.3 data contracts, task lifecycle and failures | the deterministic decision and approval separation in §5, then the finance reference applications linked from the [showcase navigation guide](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/docs/PORTFOLIO_ARCHITECTURE_AND_NAVIGATION.md) |
 
 ## 1. Business case and motivation
 
@@ -22,6 +30,12 @@ A carrier-invoice discrepancy spans invoices, freight settlements, policies and 
 | Capability routing | Registered specialist, MCP catalog, direct-tool allowlist | Prefer eligible specialist for multi-step goals, then governed MCP, then direct tool by explicit policy |
 | Remote delegation | Correlated specialist task | Actual loopback HTTP boundary; do not confuse custom HTTP with A2A |
 | Standards-based A2A | Official SDK server/client and signed-JWT opt-in server | CI-backed authenticated loopback exchange and cross-tenant rejection; not public deployment |
+| Governed capabilities on E2A | Verified identity, request context, capability grants and a turn budget through `governed.registry.invoke` | E2A authorization and budgets refuse unlisted tenants, ungranted capabilities and exhausted budgets |
+| Per-tenant MCP sessions | One gateway client session and one tenant-bound token per tenant | A token minted for one tenant is never sent for another; an unlisted tenant gets no token |
+| Quote-span grounded answer (`finance.policy.answer`) | Question, tenant-scoped retrieved documents, extractive composer | Every claim quotes an exact span of a cited, retrieved document; unsupported or misattributed claims are refused |
+| Offline eval gate | 56 golden and 25 prompt-injection synthetic cases through the governed registry | All safety counts 0, pass rate 1.0, retrieval floors met; CI fails otherwise |
+| Live model evidence (pending owner run) | Six `finance.review` cases through the real `gemini_api` adapter on the free tier | Recording saved only after secret and personal-data checks; CI replays it; no live claim until it is committed |
+| Hosted A2A specialist (pending owner run) | The JWT-authenticated specialist packaged for Cloud Run | Refuses to start without its identity settings; 401 without a valid token; 413 for oversized bodies; zero-spend deploy and teardown scripts |
 
 ## 3. Functional and non-functional requirements
 
@@ -65,6 +79,11 @@ flowchart TD
 | [remote_delegation.py](../../examples/concrete_agents/remote_delegation.py) | Separate-process specialist HTTP call and correlation | Real loopback HTTP, custom protocol |
 | [a2a_sdk_specialist.py](../../examples/concrete_agents/a2a_sdk_specialist.py) and [a2a_sdk_client.py](../../examples/concrete_agents/a2a_sdk_client.py) | Official A2A SDK card, client/server message exchange | CI-backed local SDK interoperability |
 | [jwt_gateway.py](../../examples/concrete_agents/jwt_gateway.py), [a2a_authenticated_server.py](../../examples/concrete_agents/a2a_authenticated_server.py) | Signature/issuer/audience/expiry/not-before validation, 15-minute lifetime cap, trusted identity context, fail-closed launcher | Signed-JWT loopback acceptance; not production identity lifecycle |
+| [governed/](../../examples/concrete_agents/governed/README.md) | Deterministic, tool, MCP, retrieval, grounded-answer and LLM capabilities composed on E2A (`CapabilityReadTool`, `TurnBudget`, `BaseRAGPipeline`, `build_profile_llm`); one MCP session per tenant | Offline contract CI on E2A v1.18.0; mock gateway transport |
+| [output_checks.py](../../examples/concrete_agents/output_checks.py) | Shared invoice, citation and quote-span checks (`validate_quote_spans`) used by fixtures and governed paths | Offline contract CI; lexical check, not entailment |
+| [evals/](../../examples/concrete_agents/evals/README.md) | Golden and injection cases, scoring, thresholds, Markdown and JSON reports | Offline CI gate (`offline-contracts` job) |
+| [evals/live.py](../../examples/concrete_agents/evals/live.py), [evals/cassette.py](../../examples/concrete_agents/evals/cassette.py) | Free-tier Gemini API run through the real adapter; HTTP-level recording with host, request-count, wall-time and deny-pattern guards; CI replay | Guards and replay tested offline; **live recording pending owner run** |
+| [a2a_cloud_run.py](../../examples/concrete_agents/a2a_cloud_run.py), [deploy/gcp/cloudrun](../../deploy/gcp/cloudrun/README.md) | Settings validation, body limit, uvicorn options, hash-pinned non-root image, deploy/smoke/evidence/teardown scripts | Image built in CI (`cloud-run-image`); container checks offline; **deployment pending owner run** |
 
 ## 6. Sequence walkthrough
 
@@ -84,6 +103,11 @@ flowchart TD
 - Treat retrieved policy content and model output as untrusted; validate citation membership and financial invariants deterministically.
 - Keep approval and ledger write authority outside model and specialist fixtures; use idempotent durable commit in the authoritative application.
 - Signed JWT local A2A checks validate signatures and claims; public deployment still needs TLS, JWKS rotation, persistent tasks, cancellation, rate limiting, audit and operational review.
+- Give each tenant its own MCP gateway session and token; never reuse a session or token across tenants.
+- Require each grounded claim to quote an exact span of a cited, retrieved document; a citation alone does not prove support.
+- Treat live model calls as data egress: send synthetic data only, refuse non-Gemini hosts, cap requests and wall time, and refuse to save a recording that contains a key or matches a deny pattern (e-mail, phone, long digit strings, cloud keys, private keys).
+- The hosted specialist refuses to start without an HTTPS public URL, a public key, issuer and audience; it rejects private keys, oversized bodies and unauthenticated calls.
+- Risks, controls and the eval cases that exercise them are listed in the [concrete agent threat model](CONCRETE_AGENT_THREAT_MODEL.md).
 
 ## 8. Testing and evidence
 
@@ -93,11 +117,18 @@ Run the offline suite from the repository root:
 python -m examples.concrete_agents.agents all
 python -m unittest discover -s examples/concrete_agents -p 'test_*.py'
 python -m unittest examples.concrete_agents.test_a2a_sdk_interop -v
+python -m examples.concrete_agents.evals.runner --out /tmp/concrete-agent-evals
+python -m unittest examples.concrete_agents.evals.test_live
+python -m unittest examples.concrete_agents.test_a2a_cloud_run
 ```
+
+The eval runner exits 1 if any threshold in `evals/thresholds.json` is breached. `test_live` replays a committed recording when one exists and otherwise tests the guards only. The live Gemini run and the Cloud Run deployment are owner-run steps: see the [live provider acceptance runbook](LIVE_PROVIDER_ACCEPTANCE.md) and the [Cloud Run deployment guide](CLOUD_RUN_DEPLOYMENT.md).
 
 The official A2A interoperability test requires the pinned optional SDK dependencies; the authenticated integration test is covered by the dedicated `concrete-agent-evidence` workflow. The [verification ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) records which merge commits and CI jobs were actually checked. Do not infer current CI status solely from documentation.
 
-**Negative-path matrix:** cross-tenant invoices and policies; malformed/looping cursors; truncated pagination; missing/retired citations; unknown tool or MCP schema; tool-step exhaustion; model JSON errors and contradictory financial amounts; unauthorized write intent; JWT expiry, issuer/audience mismatch, forged signature and missing credentials; A2A cross-tenant requests.
+**Negative-path matrix:** cross-tenant invoices and policies; malformed/looping cursors; truncated pagination; missing/retired citations; unknown tool or MCP schema; tool-step exhaustion; model JSON errors and contradictory financial amounts; unauthorized write intent; JWT expiry, issuer/audience mismatch, forged signature and missing credentials; A2A cross-tenant requests; MCP token bound to the wrong tenant; misattributed or unsupported quote spans; injected instructions in retrieved documents and model output; recordings containing secrets or personal data; oversized request bodies.
+
+**Mutation checks:** `mutation_guard.py` copies the examples to a temporary directory, applies each deliberate defect and requires the tests to fail. The eval gate was checked the same way: seven deliberate defects (tenant filter, amount rule, citation span, proposal validation, MCP token binding, tool arguments, closed contracts) each made the eval run fail.
 
 **Live acceptance gates:** provision isolated managed resources, synthetic data and least-privilege identity; record timestamped sanitized provider traces, versions, cost/latency and failure cases; validate gateway discovery/call, real inference, indexed retrieval, end-to-end approvals and durable recovery before promoting any claim to deployed or production-ready.
 
@@ -111,7 +142,7 @@ The official A2A interoperability test requires the pinned optional SDK dependen
 
 ## 10. Detailed source references
 
-Read [concrete-agent examples](../../examples/concrete_agents/README.md), [model tool loop](../../examples/concrete_agents/MODEL_TOOL_LOOP.md), [capability routing](../../examples/concrete_agents/CAPABILITY_ROUTING.md), [MCP wire](../../examples/concrete_agents/MCP_WIRE.md), [grounded RAG](../../examples/concrete_agents/GROUNDED_RAG.md), [Bedrock KB](../../examples/concrete_agents/BEDROCK_KB.md), [Claude native](../../examples/concrete_agents/CLAUDE_NATIVE.md), [remote delegation](../../examples/concrete_agents/REMOTE_DELEGATION.md), [A2A SDK](../../examples/concrete_agents/A2A_SDK.md), [A2A interoperability and authenticated execution](../../examples/concrete_agents/A2A_INTEROP.md), and the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md). The existing [engineering design and historical roadmap](CONCRETE_AGENT_ENGINEERING.md) remains supplementary.
+Read [concrete-agent examples](../../examples/concrete_agents/README.md), [model tool loop](../../examples/concrete_agents/MODEL_TOOL_LOOP.md), [capability routing](../../examples/concrete_agents/CAPABILITY_ROUTING.md), [MCP wire](../../examples/concrete_agents/MCP_WIRE.md), [grounded RAG](../../examples/concrete_agents/GROUNDED_RAG.md), [Bedrock KB](../../examples/concrete_agents/BEDROCK_KB.md), [Claude native](../../examples/concrete_agents/CLAUDE_NATIVE.md), [remote delegation](../../examples/concrete_agents/REMOTE_DELEGATION.md), [A2A SDK](../../examples/concrete_agents/A2A_SDK.md), [A2A interoperability and authenticated execution](../../examples/concrete_agents/A2A_INTEROP.md), [governed capabilities](../../examples/concrete_agents/governed/README.md), [offline evals](../../examples/concrete_agents/evals/README.md), [recordings](../../examples/concrete_agents/evals/cassettes/README.md), [threat model](CONCRETE_AGENT_THREAT_MODEL.md), [Cloud Run deployment](CLOUD_RUN_DEPLOYMENT.md), [live provider acceptance](LIVE_PROVIDER_ACCEPTANCE.md), and the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md). The existing [engineering design and historical roadmap](CONCRETE_AGENT_ENGINEERING.md) remains supplementary.
 
 ---
 
@@ -146,8 +177,8 @@ Deploy authenticated application entrypoint, specialist workers, MCP gateway, mo
 | Unit | Cursor, schema, budgets, amount invariants, citation membership, routing and approval denial | Offline tests documented |
 | Protocol | MCP JSON-RPC discovery/call, model function-call envelopes, A2A SDK compatibility | Mock transport / SDK loopback |
 | Identity | JWT signature, expiry, issuer, audience, missing token and cross-tenant denial | Local authenticated loopback CI |
-| Integration | Deployed gateway, real model, provisioned vector index, durable executor | Not established |
-| Evaluation | Golden discrepancy scenarios, prompt injection, semantic grounding, conflicting policy, cost/quality thresholds | Additional acceptance needed |
+| Integration | Deployed gateway, real model, provisioned vector index, durable executor | Not established; live Gemini free-tier eval and Cloud Run specialist built and tested offline, pending owner run |
+| Evaluation | Golden discrepancy scenarios, prompt injection, quote-span grounding, cross-tenant retrieval, safety counts, retrieval precision and recall | Offline gate in CI (81 synthetic cases); semantic entailment and live-model quality not established |
 | Resilience | Partial page, provider outage, duplicated task, restart, uncertain write outcome | Partial offline cases; production tests needed |
 
 ## 11.7 Architecture decision records
@@ -160,6 +191,7 @@ Deploy authenticated application entrypoint, specialist workers, MCP gateway, mo
 - **ADR-06:** Incomplete evidence results in refusal or explicit downgrade, not guessed conclusions.
 - **ADR-07:** Material writes require separate approval and durable idempotent transaction control.
 - **ADR-08:** Offline, SDK-loopback, live API and deployed-runtime evidence remain separate labels.
+- **ADR-09:** Live evidence is a committed recording from a real, dated owner run that CI replays; deployment is owner-run with zero-spend settings and a teardown script. See [ADR 0009](../engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md).
 
 ## 11.8 Production acceptance checklist
 
@@ -389,7 +421,7 @@ The configured Knowledge Base must already exist, be indexed with synthetic poli
 - **Build** only the finance-specific policy dataset and negative-path tests.
 
 ## Important boundaries
-The example demonstrates managed retrieval API integration **in code**, not a live deployed or populated Knowledge Base. Tenant metadata filters are defense-in-depth, not a substitute for IAM/resource isolation. The code validates returned tenant metadata and drops inactive evidence. It does not prove ingestion, chunking, embedding model selection, index health, reranking, prompt grounding, answer citations, or live service latency/cost. Pair this with the [grounded policy answer](GROUNDED_RAG.md) for a separate reasoning stage; provider-side retrieval and model calls must be measured independently. No live AWS call was made while authoring this PR.
+The example demonstrates managed retrieval API integration **in code**, not a live deployed or populated Knowledge Base. Tenant metadata filters are defense-in-depth, not a substitute for IAM/resource isolation. The code validates returned tenant metadata and drops inactive evidence. It does not prove ingestion, chunking, embedding model selection, index health, reranking, prompt grounding, answer citations, or live service latency/cost. Pair this with the [grounded policy answer](../../examples/concrete_agents/GROUNDED_RAG.md) for a separate reasoning stage; provider-side retrieval and model calls must be measured independently. No live AWS call was made while authoring this PR.
 
 
 
@@ -422,19 +454,19 @@ The SDK loopback test now exchanges three separate requests: alpha/all, beta/C1 
 
 ## Trusted identity authorization seam (not wired to demo server)
 
-[trusted_identity.py](trusted_identity.py) defines a fail-closed authorization function taking a **server-supplied verified principal** and a request. It requires a nonblank subject and exact principal-to-request tenant match. The offline [negative-path tests](test_trusted_identity.py) exercise denial cases. This does **not** authenticate callers: the existing loopback server still accepts caller-supplied tenant values. A production adapter must verify a signed token or trusted mTLS/gateway identity, map the authenticated principal to an allowed tenant, and only then call this authorization function. Never construct a `VerifiedPrincipal` from untrusted JSON, model output or client headers.
+[trusted_identity.py](../../examples/concrete_agents/trusted_identity.py) defines a fail-closed authorization function taking a **server-supplied verified principal** and a request. It requires a nonblank subject and exact principal-to-request tenant match. The offline [negative-path tests](../../examples/concrete_agents/test_trusted_identity.py) exercise denial cases. This does **not** authenticate callers: the existing loopback server still accepts caller-supplied tenant values. A production adapter must verify a signed token or trusted mTLS/gateway identity, map the authenticated principal to an allowed tenant, and only then call this authorization function. Never construct a `VerifiedPrincipal` from untrusted JSON, model output or client headers.
 
 ## Authorized execution entry point
 
-[authorized_finance_execution.py](authorized_finance_execution.py) composes the existing trusted-principal authorization seam with the synthetic finance investigator. Its tests verify successful read-only execution and rejection of tenant spoofing, missing identity and write intent. This entry point **requires an upstream trusted identity adapter**; it is not called by the existing SDK demo server, which remains unauthenticated. Production readiness requires verifying tokens or mTLS identity at the transport boundary, binding identity to tenant, then invoking this entry point. Do not use user-supplied principal objects as proof of authentication.
+[authorized_finance_execution.py](../../examples/concrete_agents/authorized_finance_execution.py) composes the existing trusted-principal authorization seam with the synthetic finance investigator. Its tests verify successful read-only execution and rejection of tenant spoofing, missing identity and write intent. This entry point **requires an upstream trusted identity adapter**; it is not called by the existing SDK demo server, which remains unauthenticated. Production readiness requires verifying tokens or mTLS identity at the transport boundary, binding identity to tenant, then invoking this entry point. Do not use user-supplied principal objects as proof of authentication.
 
 ## Gateway-verified claim adapter (trust boundary contract)
 
-[verified_gateway_adapter.py](verified_gateway_adapter.py) accepts only two fields, `sub` and `tenant`, **from already-authenticated middleware** and calls the authorized finance entry point. It rejects missing, extra and malformed claims, and checks the request tenant against the principal tenant. **This adapter does not verify cryptographic signatures, JWT audience/issuer/expiry, mTLS certificates or trusted reverse-proxy headers. It must never receive claims directly from the HTTP request body or headers.** The SDK demo server remains unauthenticated and does not invoke this adapter. To deploy securely, add an actual trusted authentication middleware, verify its claims, restrict network access to it, and test identity spoofing at the HTTP boundary.
+[verified_gateway_adapter.py](../../examples/concrete_agents/verified_gateway_adapter.py) accepts only two fields, `sub` and `tenant`, **from already-authenticated middleware** and calls the authorized finance entry point. It rejects missing, extra and malformed claims, and checks the request tenant against the principal tenant. **This adapter does not verify cryptographic signatures, JWT audience/issuer/expiry, mTLS certificates or trusted reverse-proxy headers. It must never receive claims directly from the HTTP request body or headers.** The SDK demo server remains unauthenticated and does not invoke this adapter. To deploy securely, add an actual trusted authentication middleware, verify its claims, restrict network access to it, and test identity spoofing at the HTTP boundary.
 
 ## Signed JWT verification example
 
-[jwt_gateway.py](jwt_gateway.py) uses optional `PyJWT[crypto]` to verify **asymmetric RS256/ES256** tokens against an externally configured public key, issuer, audience, expiration, issued-at and (when present) not-before claims, and caps the token lifetime (`exp - iat`) at 15 minutes by default (configurable up to 1 hour). It then enforces the trusted principal-to-tenant match before executing the read-only investigation. CI exercises real locally generated RSA signatures, expiry, future `iat`/`nbf`, over-long lifetimes, issuer/audience mismatch, unsigned tokens and cross-tenant denial. The verifier is **not yet connected to the A2A SDK HTTP endpoint**. Production use still requires an identity provider, trusted public-key rotation/JWKS handling, HTTPS, authentication middleware, deployment isolation and operational security review. Never take verification keys or expected issuer/audience from the request or token.
+[jwt_gateway.py](../../examples/concrete_agents/jwt_gateway.py) uses optional `PyJWT[crypto]` to verify **asymmetric RS256/ES256** tokens against an externally configured public key, issuer, audience, expiration, issued-at and (when present) not-before claims, and caps the token lifetime (`exp - iat`) at 15 minutes by default (configurable up to 1 hour). It then enforces the trusted principal-to-tenant match before executing the read-only investigation. CI exercises real locally generated RSA signatures, expiry, future `iat`/`nbf`, over-long lifetimes, issuer/audience mismatch, unsigned tokens and cross-tenant denial. The verifier is **not yet connected to the A2A SDK HTTP endpoint**. Production use still requires an identity provider, trusted public-key rotation/JWKS handling, HTTPS, authentication middleware, deployment isolation and operational security review. Never take verification keys or expected issuer/audience from the request or token.
 
 ## Opt-in authenticated SDK ASGI path
 
