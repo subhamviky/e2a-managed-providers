@@ -80,7 +80,7 @@ log carries a `StarletteDeprecationWarning` from a2a-sdk 0.3.22, which has no
 effect on the run.
 
 **Time up.** The service was created at 10:07:12 UTC (revision 00001) and
-deleted at 10:19:28 UTC, about 12 minutes. Revisions 00001 and 00002, at 10:07,
+deleted by 10:19:33 UTC, about 12 minutes. Revisions 00001 and 00002, at 10:07,
 come from an earlier `deploy.sh` run that morning whose console output was not
 kept. Revisions 00003 and 00004 come from the run that served the smoke tests.
 That run makes a second revision when the reported service URL differs from the

@@ -1,8 +1,10 @@
 # Cloud Run deployment of the A2A finance specialist
 
-**Status: Pending owner run.** No deployment has been made. This page is the
-design and the evidence template for the owner's run. It is a hands-on example on
-synthetic data, **not a production deployment**.
+**Status: one owner run, 2026-12-21.** The specialist was deployed once to a
+Google Cloud free-trial project, passed all five smoke steps against the deployed
+service and was torn down after about 12 minutes. The redacted files are in
+[evidence/cloud-run-20261221](evidence/cloud-run-20261221/README.md). It is a
+hands-on example on synthetic data, **not a production deployment**.
 
 ## Design
 
@@ -25,26 +27,29 @@ synthetic data, **not a production deployment**.
 | Real image build; non-root; refuses to start; 401/401/401/413 | CI job `cloud-run-image` |
 | Mutation guard: HTTPS URL, private-key refusal, both body caps | `mutation_guard.py` |
 
-## Evidence template (fill from a real run; leave "NOT RUN" otherwise)
+## Evidence record (2026-12-21 owner run)
+
+Filled from the [redacted evidence](evidence/cloud-run-20261221/README.md). A field
+the files do not show says so.
 
 | Field | Record |
 | --- | --- |
-| Operator and date (UTC) | NOT RUN |
-| Git SHA deployed | NOT RUN |
-| Region / service / image digest | NOT RUN |
-| gcloud SDK version | NOT RUN |
-| Pre-flight output (hourly-billed resources found: none / list) | NOT RUN |
-| Deploy settings confirmed in `service.yaml` (minScale 0, maxScale 1, concurrency 8, CPU throttling) | NOT RUN |
-| Smoke: card without token → 401 | NOT RUN |
-| Smoke: card with forged token → 401 | NOT RUN |
-| Smoke: alpha with alpha token → alpha evidence, writes 0 | NOT RUN |
-| Smoke: beta with alpha token → rejected | NOT RUN |
-| Smoke: oversized body → 413 | NOT RUN |
-| Cold-start and request latency from `logs.txt` | NOT RUN |
-| Time the service was up (deploy → teardown) | NOT RUN |
-| Teardown output (all four resources deleted or absent) | NOT RUN |
+| Operator and date (UTC) | Subham Gupta, 2026-12-21 (`metadata.json`) |
+| Git SHA deployed | `81654e4` (merge of PR #101 on `main`) |
+| Region / service / image digest | `us-central1` / `concrete-a2a` / `sha256:d73dc1ea…bed30` |
+| gcloud SDK version | 595.0.0 (client annotation in `service.yaml`) |
+| Pre-flight output (hourly-billed resources found: none / list) | Not kept for the deploying run. It ran in a new project created for this deployment |
+| Deploy settings confirmed in `service.yaml` (minScale 0, maxScale 1, concurrency 8, CPU throttling) | Revision template: no `minScale` (default 0), `maxScale` 1, concurrency 8, CPU throttling on. A service-level `maxScale` of 3 also appears; `deploy.sh` does not set it and its origin is not determined |
+| Smoke: card without token → 401 | 401 (pass) |
+| Smoke: card with forged token → 401 | 401 (pass) |
+| Smoke: alpha with alpha token → alpha evidence, writes 0 | As expected (pass) |
+| Smoke: beta with alpha token → rejected | Rejected (pass) |
+| Smoke: oversized body → 413 | 413 (pass) |
+| Cold-start and request latency from `logs.txt` | Request latencies 2.4–17.3 ms, one unauthenticated request 442 ms (cause not known). Single samples; no cold start was measured |
+| Time the service was up (deploy → teardown) | 10:07:12 → 10:19:33 UTC (service deleted), about 12 minutes |
+| Teardown output (all four resources deleted or absent) | All four deleted (`teardown.log`) |
 | Billing report checked after teardown (cost shown) | NOT RUN |
-| Result: PASS / FAIL / NOT RUN | NOT RUN |
+| Result: PASS / FAIL / NOT RUN | PASS for the smoke steps (second attempt, 5 of 5). A first attempt ran 3 of 5 because the operator's shell lacked the A2A SDK; it is kept in the evidence |
 
 Attach only redacted files from `deploy/gcp/cloudrun/evidence/<stamp>/`. Never
 attach the private key, a token, the project number or IP addresses.
