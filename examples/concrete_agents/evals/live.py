@@ -144,6 +144,14 @@ def cost_estimate(prices: dict[str, Any], model: str, input_tokens: int | None,
     return f"${usd:.6f} at paid-tier list price. {prices['label']}"
 
 
+def provider_error(response: dict[str, Any]) -> str:
+    """HTTP status and Google's error status, e.g. "HTTP 400 INVALID_ARGUMENT". The message is left out."""
+    body = response.get("body")
+    error = body.get("error") if isinstance(body, dict) else None
+    code = error.get("status") if isinstance(error, dict) else None
+    return f"HTTP {response['status']}" + (f" {code}" if isinstance(code, str) else "")
+
+
 def summarize_live(results: list[dict[str, Any]], entries: list[dict[str, Any]],
                    prices: dict[str, Any], model: str, day: dt.date) -> dict[str, Any]:
     model_cases = [r for r in results if r["reference"] is not None]
@@ -340,10 +348,17 @@ def main(argv: list[str] | None = None, *, upstream: httpx.AsyncBaseTransport | 
         return f"{r['status']}: {detail}"
     unreached = [f"{r['id']}#{r['repeat']} ({why(r)})" for r in results
                  if r["reference"] is not None and (r["id"], r["repeat"]) not in reached]
+    # An HTTP error answer (for example 400 for an invalid key or 404 for an unknown model) is recorded and
+    # replays, but it is not a model answer: a run with any of them is not complete evidence.
+    provider_errors = [f"{e['meta']['case_id']}#{e['meta']['repeat']} ({provider_error(e['response'])})"
+                       for e in transport.entries if e["response"]["status"] >= 400]
     if stop or len(results) != expected:
         completion = f"incomplete: {stop or 'stopped early'} ({len(results)}/{expected} case runs)"
     elif unreached:
         completion = f"incomplete: {len(unreached)} model case runs have no recorded provider answer: {unreached}"
+    elif provider_errors:
+        completion = (f"incomplete: the provider answered {len(provider_errors)} requests with an HTTP error: "
+                      f"{provider_errors}")
     else:
         completion = "complete"
     summary = summarize_live(results, transport.entries, prices, args.model, now.date())
