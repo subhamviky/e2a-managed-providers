@@ -22,7 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = Path("examples/concrete_agents")
-COPIED = (PACKAGE, Path("e2a_managed"), Path("deploy/gcp/cloudrun"))
+COPIED = (PACKAGE, Path("e2a_managed"), Path("deploy/gcp/cloudrun"),
+          Path("docs/design/evidence"))       # reports that committed live cassettes must have
 TEST_COMMAND = (sys.executable, "-m", "unittest", "discover", "-s", str(PACKAGE),
                 "-p", "test_*.py")
 
