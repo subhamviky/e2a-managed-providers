@@ -1,0 +1,4 @@
+{"captured_by": "Subham Gupta", "captured_at": "2026-12-21T10:18:57Z",
+ "git_sha": "81654e4ed7fb5e7669b242762d74f163c923e2e6", "region": "us-central1", "service": "concrete-a2a",
+ "image": "us-central1-docker.pkg.dev/<PROJECT_ID>/concrete-a2a/concrete-a2a@sha256:d73dc1ead224c4e6b6e022e6f5f600da0987fdeb9ffc7f995e40da57036bed30", "deployed_at": "2026-12-21T10:15:03Z",
+ "note": "Hands-on example on synthetic data; not production. Redacted: project id/number, tokens, IPs."}

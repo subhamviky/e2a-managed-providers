@@ -1,0 +1,14 @@
+[10:19:28] deleting Cloud Run service concrete-a2a
+Deleting [concrete-a2a]...
+.done.
+Deleted service [concrete-a2a].
+[10:19:33] deleting Artifact Registry repository concrete-a2a and its images
+Delete request issued for: [concrete-a2a]
+Waiting for operation [projects/<PROJECT_ID>/locations/us-central1/operations/8d1ff55d-ce5f-4094-a86c-d36dba41908d] to complete...
+..done.
+Deleted repository [concrete-a2a].
+[10:19:40] deleting secret concrete-a2a-jwt-public-key
+Deleted secret [concrete-a2a-jwt-public-key].
+[10:19:45] deleting service account concrete-a2a-run@<PROJECT_ID>.iam.gserviceaccount.com
+deleted service account [concrete-a2a-run@<PROJECT_ID>.iam.gserviceaccount.com]
+[10:19:48] teardown complete. Remaining: the project itself (delete it when the trial ends).

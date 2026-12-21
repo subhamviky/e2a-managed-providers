@@ -1,0 +1,92 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  annotations:
+    run.googleapis.com/client-name: gcloud
+    run.googleapis.com/client-version: 595.0.0
+    run.googleapis.com/ingress: all
+    run.googleapis.com/ingress-status: all
+    run.googleapis.com/maxScale: '3'
+    run.googleapis.com/operation-id: 81242e74-e2dd-4004-a5c7-bdaab365152e
+    run.googleapis.com/urls: '["https://concrete-a2a-<PROJECT_NUMBER>.us-central1.run.app","https://concrete-a2a-mtftqrpcyq-uc.a.run.app"]'
+    serving.knative.dev/creator: <EMAIL>
+    serving.knative.dev/lastModifier: <EMAIL>
+  creationTimestamp: '2026-12-21T10:07:12.007558Z'
+  generation: 4
+  labels:
+    cloud.googleapis.com/location: us-central1
+  name: concrete-a2a
+  namespace: '<PROJECT_NUMBER>'
+  resourceVersion: AAZjIiFi5IM
+  selfLink: /apis/serving.knative.dev/v1/namespaces/<PROJECT_NUMBER>/services/concrete-a2a
+  uid: c4ce3179-2b72-4de5-abdb-ae07595e7e58
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/maxScale: '1'
+        run.googleapis.com/client-name: gcloud
+        run.googleapis.com/client-version: 595.0.0
+        run.googleapis.com/cpu-throttling: 'true'
+        run.googleapis.com/startup-cpu-boost: 'false'
+      labels:
+        client.knative.dev/nonce: ktlpvgeajj
+        run.googleapis.com/startupProbeType: Default
+    spec:
+      containerConcurrency: 8
+      containers:
+      - env:
+        - name: CONCRETE_A2A_PUBLIC_URL
+          value: https://concrete-a2a-mtftqrpcyq-uc.a.run.app
+        - name: CONCRETE_A2A_JWT_ISSUER
+          value: concrete-a2a-owner-local
+        - name: CONCRETE_A2A_JWT_AUDIENCE
+          value: https://concrete-a2a-mtftqrpcyq-uc.a.run.app
+        - name: CONCRETE_A2A_LIMIT_CONCURRENCY
+          value: '8'
+        - name: CONCRETE_A2A_JWT_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              key: latest
+              name: concrete-a2a-jwt-public-key
+        image: us-central1-docker.pkg.dev/<PROJECT_ID>/concrete-a2a/concrete-a2a@sha256:d73dc1ead224c4e6b6e022e6f5f600da0987fdeb9ffc7f995e40da57036bed30
+        ports:
+        - containerPort: 8080
+          name: http1
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+        startupProbe:
+          failureThreshold: 1
+          periodSeconds: 240
+          tcpSocket:
+            port: 8080
+          timeoutSeconds: 240
+      sandboxes: {}
+      serviceAccountName: concrete-a2a-run@<PROJECT_ID>.iam.gserviceaccount.com
+      timeoutSeconds: 30
+  traffic:
+  - latestRevision: true
+    percent: 100
+status:
+  address:
+    url: https://concrete-a2a-mtftqrpcyq-uc.a.run.app
+  conditions:
+  - lastTransitionTime: '2026-12-21T10:15:00.429498Z'
+    status: 'True'
+    type: Ready
+  - lastTransitionTime: '2026-12-21T10:14:54.215989Z'
+    status: 'True'
+    type: ConfigurationsReady
+  - lastTransitionTime: '2026-12-21T10:15:00.385991Z'
+    status: 'True'
+    type: RoutesReady
+  latestCreatedRevisionName: concrete-a2a-00004-tcx
+  latestReadyRevisionName: concrete-a2a-00004-tcx
+  observedGeneration: 4
+  traffic:
+  - latestRevision: true
+    percent: 100
+    revisionName: concrete-a2a-00004-tcx
+  url: https://concrete-a2a-mtftqrpcyq-uc.a.run.app
