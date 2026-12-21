@@ -64,6 +64,11 @@ def extractive_composer(question: str, docs: list[dict]) -> dict:
 class Embedding(BaseEmbeddingModel):
     vocabulary = ("invoice", "invoices", "settlement", "approval", "confidential")
 
+    def __init__(self, vocabulary: tuple[str, ...] | None = None):
+        # Evals pass a corpus vocabulary; the default keeps the five fixture words.
+        if vocabulary is not None:
+            self.vocabulary = tuple(vocabulary)
+
     def embed_query(self, text: str) -> list[float]:
         words = set(WORDS.findall(text.lower()))
         return [float(word in words) for word in self.vocabulary]
@@ -97,9 +102,10 @@ class PolicyIndex(BaseVectorIndex):
 
 
 class PolicyPipeline(BaseRAGPipeline):
-    def __init__(self, docs: list[dict] | None = None, composer: Composer | None = None):
+    def __init__(self, docs: list[dict] | None = None, composer: Composer | None = None,
+                 vocabulary: tuple[str, ...] | None = None):
         self.composer = composer or extractive_composer
-        self.embedding_model = Embedding()
+        self.embedding_model = Embedding(vocabulary)
         self.vector_index = PolicyIndex(DOCUMENTS if docs is None else docs, self.embedding_model)
 
     def _evaluate_answer(self, answer: str, config: dict | None = None, **kwargs: Any) -> float:

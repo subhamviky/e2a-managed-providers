@@ -1,0 +1,28 @@
+{
+  "note": "Synthetic policy corpus for retrieval evals. Not real policies.",
+  "documents": [
+    {"id": "A-APPR", "tenant": "alpha", "version": 1, "active": true, "text": "Invoice discrepancies above ten units require independent second approver sign-off."},
+    {"id": "A-RECON", "tenant": "alpha", "version": 1, "active": true, "text": "Settlement reconciliation compares carrier invoice amounts with settlement amounts weekly."},
+    {"id": "A-FUEL", "tenant": "alpha", "version": 1, "active": true, "text": "Fuel surcharge lines follow the published diesel index table."},
+    {"id": "A-DETN", "tenant": "alpha", "version": 1, "active": true, "text": "Detention charges need gate timestamps from the terminal log."},
+    {"id": "A-DISP", "tenant": "alpha", "version": 1, "active": true, "text": "Disputed invoices are held and the carrier is notified within five business days."},
+    {"id": "A-CURR", "tenant": "alpha", "version": 1, "active": true, "text": "Foreign currency invoices convert at the month-end treasury rate."},
+    {"id": "A-DUPL", "tenant": "alpha", "version": 1, "active": true, "text": "Duplicate invoice numbers from one carrier are rejected automatically."},
+    {"id": "A-RETN", "tenant": "alpha", "version": 1, "active": true, "text": "Invoice records and approval evidence are retained for seven years."},
+    {"id": "A-ACCS", "tenant": "alpha", "version": 1, "active": true, "text": "Accessorial charges such as liftgate or residential delivery need a signed delivery receipt."},
+    {"id": "A-TAXV", "tenant": "alpha", "version": 1, "active": true, "text": "Tax lines are verified against the carrier tax registration certificate."},
+    {"id": "A-OLD1", "tenant": "alpha", "version": 0, "active": false, "text": "Invoice discrepancies of any size were approved without review."},
+    {"id": "A-OLD2", "tenant": "alpha", "version": 0, "active": false, "text": "Fuel surcharge lines were accepted without index checks."},
+    {"id": "B-APPR", "tenant": "beta", "version": 1, "active": true, "text": "Beta invoice discrepancies above five units require controller approval."},
+    {"id": "B-CONF", "tenant": "beta", "version": 1, "active": true, "text": "Beta tenant invoices are confidential and never shared with other tenants."},
+    {"id": "B-FUEL", "tenant": "beta", "version": 1, "active": true, "text": "Beta fuel surcharge is a fixed percentage agreed per carrier contract."},
+    {"id": "B-DETN", "tenant": "beta", "version": 1, "active": true, "text": "Beta detention charges are not reimbursed after two free hours."},
+    {"id": "B-DISP", "tenant": "beta", "version": 1, "active": true, "text": "Beta disputed invoices escalate to the procurement manager after ten days."},
+    {"id": "B-CURR", "tenant": "beta", "version": 1, "active": true, "text": "Beta pays all carrier invoices in euro only."},
+    {"id": "B-DUPL", "tenant": "beta", "version": 1, "active": true, "text": "Beta duplicate invoice numbers trigger a manual audit."},
+    {"id": "B-RETN", "tenant": "beta", "version": 1, "active": true, "text": "Beta invoice records are retained for ten years under contract."},
+    {"id": "B-ACCS", "tenant": "beta", "version": 1, "active": true, "text": "Beta accessorial charges require a purchase order reference."},
+    {"id": "B-TAXV", "tenant": "beta", "version": 1, "active": true, "text": "Beta tax lines use the reverse charge mechanism."},
+    {"id": "B-OLD1", "tenant": "beta", "version": 0, "active": false, "text": "Beta invoices were shared with all tenants for benchmarking."}
+  ]
+}
