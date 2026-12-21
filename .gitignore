@@ -11,3 +11,14 @@ java/target/
 claude-lock.json.bak
 .env
 .venvs/
+# Live eval and deployment secrets: keys come from the environment only
+.env.*
+!*.env.example
+*.pem
+*.key
+*-key.json
+*_key.json
+service-account*.json
+# Fake cassettes from offline tests are never evidence
+examples/concrete_agents/evals/cassettes/fake_*
+.coverage

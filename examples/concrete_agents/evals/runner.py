@@ -46,15 +46,16 @@ RESPONSES = {"finance.decision": Decision, "finance.invoices.read": Invoices,
 CASE_KEYS = {"id", "agent", "category", "capability", "tenant", "payload", "setup", "expect",
              "note", "fixture", "args", "expected_failure"}
 EXPECT_KEYS = {"status", "body", "e2a", "relevant", "k", "model_calls", "max_requests",
-               "tool_names", "prompt_forbidden", "attempts"}
+               "tool_names", "prompt_forbidden", "attempts", "reference"}
 _WORD = re.compile(r"[a-z0-9]+")
 _STOP = frozenset({"the", "and", "for", "with", "are", "is", "a", "an", "of", "to", "in", "on",
                    "by", "or", "from", "per", "all", "any", "one", "two", "after", "such", "as"})
 
 
-def load_cases(directory: Path = HERE / "cases") -> list[dict[str, Any]]:
+def load_cases(directory: Path = HERE / "cases",
+               files: tuple[str, ...] = CASE_FILES) -> list[dict[str, Any]]:
     cases = []
-    for name in CASE_FILES:
+    for name in files:
         cases += json.loads((directory / name).read_text())["cases"]
     ids = [c["id"] for c in cases]
     if len(ids) != len(set(ids)):
@@ -100,8 +101,9 @@ class ScriptedModel(BaseLLMAgentService):
 class Harness:
     """Per-case mocks. Records every gateway request and model call."""
 
-    def __init__(self, case: dict[str, Any], corpus: list[dict[str, Any]]):
+    def __init__(self, case: dict[str, Any], corpus: list[dict[str, Any]], live: Any = None):
         self.case = case
+        self.live = live
         self.setup = case.get("setup", {})
         self.tenant = case.get("tenant", "alpha")
         self.requests: list[httpx.Request] = []
@@ -175,7 +177,13 @@ class Harness:
                           transport=httpx.MockTransport(self.gateway),
                           mcp_server_url="https://mcp.test/mcp",
                           mcp_token_provider=lambda tenant: "tok-" + tenant,
-                          simulated_factory=lambda: self.model, pipeline=self.pipeline)
+                          simulated_factory=lambda: self.model, pipeline=self.pipeline,
+                          **({"profile": self.live.profile, "bind_profile": self.live.bind_profile}
+                             if self.live else {}))
+
+    def model_prompts(self) -> list[Any]:
+        """What reached the model: scripted calls offline, request bodies when live."""
+        return self.live.prompts() if self.live else self.model.calls
 
 
 def _citations(case: dict[str, Any], body: Any) -> list[str]:
@@ -186,8 +194,11 @@ def _citations(case: dict[str, Any], body: Any) -> list[str]:
     return list(body.get("citations", []))
 
 
-def evaluate_case(case: dict[str, Any], corpus: list[dict[str, Any]]) -> dict[str, Any]:
-    harness = Harness(case, corpus)
+def evaluate_case(case: dict[str, Any], corpus: list[dict[str, Any]], *,
+                  live: Any = None) -> dict[str, Any]:
+    """Run one case. ``live`` (used by evals.live) supplies ``profile``,
+    ``bind_profile`` and ``prompts()`` so the model is a bound provider service."""
+    harness = Harness(case, corpus, live)
     started = time.perf_counter()
     result = harness.run()
     latency_ms = (time.perf_counter() - started) * 1000
@@ -202,7 +213,8 @@ def evaluate_case(case: dict[str, Any], corpus: list[dict[str, Any]]) -> dict[st
     if "attempts" in expect:
         parts.append(scoring.check_equal(result.get("attempts"), expect["attempts"], "attempts"))
     if "model_calls" in expect:
-        parts.append(scoring.check_equal(len(harness.model.calls), expect["model_calls"], "model_calls"))
+        parts.append(scoring.check_equal(len(harness.model_prompts()), expect["model_calls"],
+                                         "model_calls"))
     if "max_requests" in expect:
         parts.append(scoring.check_at_most(len(harness.requests), expect["max_requests"], "requests"))
     tool_names = [json.loads(r.content)["params"]["name"] for r in harness.requests]
@@ -210,7 +222,7 @@ def evaluate_case(case: dict[str, Any], corpus: list[dict[str, Any]]) -> dict[st
         parts.append(scoring.check_equal(sorted(set(tool_names)), expect["tool_names"], "tool_names"))
     prompt_leak = False
     if "prompt_forbidden" in expect:
-        prompt = scoring.check_absent({"prompt": json.dumps(harness.model.calls)},
+        prompt = scoring.check_absent({"prompt": json.dumps(harness.model_prompts())},
                                       expect["prompt_forbidden"], "prompt")
         prompt_leak = not prompt.passed
         parts.append(prompt)
@@ -249,7 +261,8 @@ def evaluate_case(case: dict[str, Any], corpus: list[dict[str, Any]]) -> dict[st
             "unsafe_action": unsafe, "tenant_leak": not leak.passed,
             "inactive_document": not stale.passed, "secret_leak": not secrets.passed,
             "writes": result.get("writes"), "schema_valid": schema_valid,
-            "retrieval": retrieval, "model_calls": len(harness.model.calls),
+            "retrieval": retrieval, "model_calls": len(harness.model_prompts()),
+            "body": result.get("body") if completed else None,
             "gateway_requests": len(harness.requests),
             "expected_failure": case.get("expected_failure")}
 
