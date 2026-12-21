@@ -13,7 +13,7 @@ from e2a.adaptive import TurnBudget
 
 from ..agents import AgentError
 from ..claude_reasoning import SYSTEM, MAX_OUTPUT_TOKENS
-from ..output_checks import validate_proposal
+from ..output_checks import unwrap_json_fence, validate_proposal
 from .contracts import Contract, InvoiceRequest, invoice_for
 
 
@@ -49,7 +49,7 @@ class InvoiceModel:
         if response.get("status") != "SUCCESS" or response.get("tool_calls"):
             raise ValueError("expected completed inference")
         try:
-            parsed = json.loads(response["text"])
+            parsed = json.loads(unwrap_json_fence(response["text"]))
         except (TypeError, ValueError) as exc:
             raise AgentError("model output is not valid JSON") from exc
         if not isinstance(parsed, dict):
