@@ -1,6 +1,6 @@
 # Agentic Platforms × E2A Family — Conceptual and Mechanism Map
 
-### How the agentic coding tools and managed agent platforms of AWS, Microsoft, Google, Anthropic and OpenAI correspond to P0, G2C, A2C and E2A, and what binds to what
+### How the agentic coding tools and managed agent platforms of AWS, Microsoft (with GitHub), Google, Anthropic, OpenAI and GitLab correspond to P0, G2C, A2C and E2A, and what binds to what
 
 *Every major provider now offers two halves: tools that build software with agents, and platforms that run agents in production. The E2A family has the same two halves: AI-DLC (P0, G2C, A2C, with `aidlc-change`) builds software, and E2A (with e2a-adapters and e2a-managed-providers) runs it. This document maps the two at two levels. The conceptual view shows, layer by layer, which provider capability plays the role each framework plays. The mechanism view says exactly what replaces, extends, adapts, composes with or leaves to the family, and what this repository implements. Every product fact carries its source and the date it was checked.*
 
@@ -10,7 +10,7 @@
 | Document type | Design Document, map of the provider design series (agentic platforms) |
 | Author | Subham Gupta, Principal Platform Architect |
 | Original design baseline | `subhamviky/e2a-framework` `v1.9.1`; `subhamviky/a2c-framework` `v1.6.0`; `subhamviky/e2a-managed-providers` `main` (profiles under `e2a_managed/providers/*/profiles`, cloud classes under `e2a_managed/clouds/*`); vendor sources checked on 20 November 2026 |
-| Date | 21 November 2026 (online evaluation, Sections 5.1, 5.3 and 12; first issue 20 November 2026) |
+| Date | 21 December 2026 (coding agents and the change gate, Section 4.1; B-4 built, Sections 11 and 12); 21 November 2026 (online evaluation, Sections 5.1, 5.3 and 12); first issue 20 November 2026 |
 | Status | Reference. Provider facts dated 20 November 2026; see Section 13 |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, any company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Comparisons between products, and between products and the E2A family, are the author's architectural reading of public documentation: not a statement by any provider, not a compatibility claim, and not an evaluation or ranking. "None found" means not found in the sources checked by the date stated. Facts come from public sources, some secondary (marked *To validate*); preview features may change or be withdrawn; the selection of providers is not exhaustive. Product facts change quickly in this field: check the provider's current documentation. The views are the author's own and do not represent any employer. Prepared with AI assistance and reviewed by the author. Provided "as is", without warranty; not legal, compliance, security or procurement advice. The full text is in [DISCLAIMER.md](../DISCLAIMER.md).
@@ -20,6 +20,8 @@
 P0, G2C and A2C operate at build time. E2A core provides runtime contracts and governance. The optional adaptive layer gathers authorized evidence, and deterministic commands and governed workflows retain execution authority. Provider platform observations below retain their stated baseline dates.
 
 Managed providers v0.2.7 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+
+**Build time and run time (21 December 2026).** Managed coding agents (Claude Code, OpenAI Codex, the GitHub Copilot coding agent, Gemini CLI, and GitLab Duo's agents and flows) work at build time: they change a repository. They integrate with the family through A2C, which writes the standing context they read and provides the `aidlc-verify` gate that checks their pull requests (Section 4.1). They do not integrate through this repository: e2a-managed-providers binds the platforms that *run* agents (Section 5). The A2C version with the generated context and the gate is in review and not yet released.
 
 ## 1. Introduction
 
@@ -107,7 +109,23 @@ The building-software half has no runtime seams, so cells carry a **relation** i
 **What this shows.**
 - **G2C has no counterpart.** The coding tools write free-form code guided by context and specs; none generates framework-bound classes from declarations with sealed methods. This is the family's most distinctive piece.
 - **The family enforces what the tools advise.** Steering files, instructions and `AGENTS.md` are context the agent should follow. A2C injects mandatory NFRs into every generation request, and E2A's conformance check fails a build that overrides a framework-owned method.
-- **They combine well.** A2C could write the standing context the tools read (`AGENTS.md`, Kiro steering, Copilot instructions, `CLAUDE.md`) from the request, so every coding tool sees the same rules AI-DLC enforces (Section 12, B-4). A developer can use any of these tools on an AI-DLC project; E2A's conformance check still runs in CI.
+- **They combine well.** A2C now writes the standing context the tools read (`AGENTS.md`, `CLAUDE.md`, Copilot instructions) from the request, so every coding tool sees the same rules AI-DLC enforces (Section 12, B-4; Kiro steering is not generated). A developer, or a managed coding agent, can work on an AI-DLC project; the `aidlc-verify` gate and E2A's conformance check still run in CI (Section 4.1).
+
+### 4.1 Managed coding agents on GitHub and GitLab: standing context and the change gate
+
+AI-DLC generates a service's scaffold once. After that, changes come from people, from `aidlc-change`, or from managed coding agents. This section narrows the map to the agents most teams meet on GitHub and GitLab, and says what the family adds to each. It is not a ranking, and the selection is not exhaustive.
+
+| Coding agent | Standing context it reads | How a change arrives | What the family adds |
+|---|---|---|---|
+| **Claude Code** (Anthropic) | `CLAUDE.md` (A2C's imports `AGENTS.md`), skills, hooks | Local or CI session; commits with a `Co-Authored-By` trailer; a pull or merge request | Generated `CLAUDE.md`; the gate on the pull request |
+| **OpenAI Codex** | `AGENTS.md` | A cloud task in its own sandbox, ending in a pull request | Generated `AGENTS.md`; the gate |
+| **GitHub Copilot coding agent** | `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`, `AGENTS.md` | A pull request authored by Copilot, the requester as co-author | Generated path-scoped instructions file; the gate |
+| **Gemini CLI** (Google) | `GEMINI.md`, or `AGENTS.md` when listed in `context.fileName` | Local session; the developer opens the request. For individuals it moved to Antigravity CLI in June 2026 (Section 8) | Generated `AGENTS.md`; the gate |
+| **GitLab Duo Agent Platform** (GitLab, GA in 18.8) | `AGENTS.md` (Chat from 18.7, flows from 18.8); custom rules in `.gitlab/duo/chat-rules.md` | Developer Flow, Code Review Flow and other flows; external agents (Claude Code and Codex agents with GitLab-managed credentials) ending in a merge request | Generated `AGENTS.md`; the gate as a GitLab CI job (A2C ships a template) |
+
+**What the family adds is one check that does not depend on the author.** Every pull or merge request runs `aidlc-verify`: path rules (generated records and dependency declarations need a maintainer's label; infrastructure needs another; secret files always fail), then compile, conformance compared with the merge base, a secret scan and the critic. The standing context is guidance; the gate enforces. A field trial on the payment reconciliation engine (21 December 2026, synthetic data) held one pull request for the label, passed one and failed one that added a dependency. That proves the gate's rules on one repository, not the quality of any agent's changes.
+
+**Not here.** None of these agents is bound in this repository: they do not run agents for a business process, so they have no runtime seam (Section 5). Kiro and Antigravity remain mapped in the tables above.
 
 ## 5. Mechanism map: running agents
 
@@ -239,7 +257,7 @@ No managed binding is implemented: this landscape has no provider account, so a 
 | Standard | State (checked 20 November 2026) | The E2A family |
 |---|---|---|
 | **MCP** | Founding project of the Agentic AI Foundation (Linux Foundation, December 2025) | MCP tools through `mcp_gateway_tool` (Implemented on three clouds) |
-| **AGENTS.md** | Founding project of the same foundation (OpenAI, August 2025); read by Codex and the Copilot coding agent | Not generated (B-4) |
+| **AGENTS.md** | Founding project of the same foundation (OpenAI, August 2025); read by Codex, the Copilot coding agent and GitLab Duo (checked 21 December 2026) | Generated by A2C (B-4; in review, not yet released) |
 | **A2A** | Linux Foundation project (Google, 2025) | Gap (B-3) |
 | **OpenTelemetry GenAI conventions** | Agent spans in Development status, not stable | E2A emits OpenTelemetry; span names not aligned yet (B-5) |
 
@@ -252,7 +270,7 @@ These are candidates, not commitments. Each would get its own design note first.
 | B-1 | A long-term memory port, bound to AgentCore Memory, Foundry memory, Memory Bank and Managed Agents memory | Every provider has it; E2A has short-term pruning only | COMPOSE: E2A keeps tenant scoping and redaction |
 | B-2 | An online-evaluation hook beside the offline release gate | Providers evaluate production traces; E2A's gate runs before release | **Port built** (E2A v1.9.0, `BaseOnlineEvaluator`); the managed bindings remain candidates (Section 5.3) |
 | B-3 | A2A for E2A agents (expose and call) | Foundry, ADK and Agent Platform support it | ADAPT at the edge, E2A governance inside |
-| B-4 | A2C writes the coding tools' standing context (`AGENTS.md`, Kiro steering, Copilot instructions, `CLAUDE.md`) from the request | The tools advise what AI-DLC enforces; one source keeps both aligned | Generation only |
+| B-4 | A2C writes the coding tools' standing context (`AGENTS.md`, Kiro steering, Copilot instructions, `CLAUDE.md`) from the request | The tools advise what AI-DLC enforces; one source keeps both aligned | **Built** for `AGENTS.md`, `CLAUDE.md` and Copilot instructions, with the `aidlc-verify` gate (A2C, in review, not yet released). Kiro steering not generated |
 | B-5 | Align E2A's spans with the OpenTelemetry GenAI agent conventions once stable | Managed tracing (Foundry, AgentCore, Agent Platform) reads them | EXTEND |
 | B-6 | Bind managed policy engines (AgentCore Policy, Foundry tool-call guardrails) as governance stages | Deterministic allow or deny at the gateway | COMPOSE |
 
@@ -266,6 +284,12 @@ These are candidates, not commitments. Each would get its own design note first.
 ## Sources
 
 Checked on 20 November 2026. "(secondary)" marks a source that is not the vendor's own; the facts it alone supports are marked *To validate* above.
+
+**GitLab** (read on 21 December 2026 from the documentation source in `gitlab-org/gitlab`, `doc/user/duo_agent_platform/`, which docs.gitlab.com publishes)
+- GitLab Duo Agent Platform (GA in 18.8): https://docs.gitlab.com/user/duo_agent_platform/
+- `AGENTS.md` support: https://docs.gitlab.com/user/duo_agent_platform/customize/agents_md/
+- Custom rules: https://docs.gitlab.com/user/duo_agent_platform/customize/custom_rules/
+- External agents (Claude Code, Codex): https://docs.gitlab.com/user/duo_agent_platform/agents/external/
 
 **AWS**
 - Kiro, first project (specs): https://kiro.dev/docs/getting-started/first-project/index
@@ -296,6 +320,7 @@ Checked on 20 November 2026. "(secondary)" marks a source that is not the vendor
 - Memory Bank: https://cloud.google.com/blog/products/ai-machine-learning/vertex-ai-memory-bank-in-public-preview
 - IAM for agents (Agent Identity, Model Armor): https://cloud.google.com/blog/products/identity-security/whats-new-in-iam-security-governance-and-runtime-defense
 - Agent Gateway overview: https://docs.cloud.google.com/gemini-enterprise-agent-platform/govern/gateways/agent-gateway-overview
+- Gemini CLI context files (`GEMINI.md`, `context.fileName`), checked 21 December 2026: https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md
 - Gemini CLI to Antigravity CLI: https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/
 - Antigravity implementation plan: https://www.antigravity.google/docs/implementation-plan
 - Antigravity 2.0 (secondary): https://techcrunch.com/2026/05/19/google-launches-antigravity-2-0-with-an-updated-desktop-app-and-cli-tool-at-io-2026/
