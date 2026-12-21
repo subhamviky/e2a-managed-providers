@@ -83,7 +83,7 @@ key, any request header or any query parameter; only `content-type` is kept from
 headers. The live guards are: the synthetic case allowlist, a deny list (email, phone, long digit
 strings, AWS and GCP keys, private keys), a request cap (default 60), a per-request timeout,
 backoff with jitter on 429 and 5xx, a maximum wall time, the Gemini API host only, and a model id
-with no default. On quota exhaustion the run stops cleanly and its report is marked "incomplete".
+with no default. On quota exhaustion the run stops cleanly and its report is marked "incomplete". Each live case's deadline is `--timeout` (default 60 s) plus 15 s for rate-limit admission, not E2A's 5-second tool timeout, so a slower real model is not cancelled before it answers.
 
 Live is the owner's step; see the Gemini section of
 `docs/design/LIVE_PROVIDER_ACCEPTANCE.md` for the checklist and exact commands. Vertex AI is
