@@ -1,0 +1,37 @@
+{
+ "url": "https://concrete-a2a-mtftqrpcyq-uc.a.run.app",
+ "ran_at": "2026-12-21T10:18:47Z",
+ "token_lifetime_seconds": 300,
+ "steps": [
+  {
+   "step": "card_without_token",
+   "expected": "401",
+   "observed": "401",
+   "pass": true
+  },
+  {
+   "step": "card_with_forged_token",
+   "expected": "401",
+   "observed": "401",
+   "pass": true
+  },
+  {
+   "step": "alpha_with_alpha_token",
+   "expected": "alpha evidence, no beta data, writes 0",
+   "observed": "as expected",
+   "pass": true
+  },
+  {
+   "step": "beta_with_alpha_token",
+   "expected": "rejected",
+   "observed": "rejected",
+   "pass": true
+  },
+  {
+   "step": "oversized_body",
+   "expected": "413",
+   "observed": "413",
+   "pass": true
+  }
+ ]
+}
