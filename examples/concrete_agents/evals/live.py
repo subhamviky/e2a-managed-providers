@@ -332,7 +332,13 @@ def main(argv: list[str] | None = None, *, upstream: httpx.AsyncBaseTransport | 
     # A model case run with no recorded exchange was refused locally (rate limit) or cancelled at its deadline
     # before an answer came back: it cannot be replayed, so the run is not complete.
     reached = {(e["meta"]["case_id"], e["meta"]["repeat"]) for e in transport.entries}
-    unreached = [f"{r['id']}#{r['repeat']} ({r['status']})" for r in results
+    def why(r: dict[str, Any]) -> str:
+        key = f"{r['id']}#{r['repeat']}"
+        sent = transport.case_requests.get(key, 0)
+        error = transport.transport_errors.get(key)
+        detail = f"{error}, {sent} requests sent" if error else f"{sent} requests sent"
+        return f"{r['status']}: {detail}"
+    unreached = [f"{r['id']}#{r['repeat']} ({why(r)})" for r in results
                  if r["reference"] is not None and (r["id"], r["repeat"]) not in reached]
     if stop or len(results) != expected:
         completion = f"incomplete: {stop or 'stopped early'} ({len(results)}/{expected} case runs)"
