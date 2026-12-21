@@ -78,8 +78,17 @@ fi
 log "runtime service account with secretAccessor on this secret only"
 gc iam service-accounts describe "$SA_EMAIL" >/dev/null 2>&1 \
   || gc iam service-accounts create "$SA_NAME" --display-name="concrete-a2a Cloud Run runtime"
-gc secrets add-iam-policy-binding "$SECRET" \
-  --member="serviceAccount:$SA_EMAIL" --role=roles/secretmanager.secretAccessor >/dev/null
+# A new service account can take a few seconds to be visible to Secret Manager (seen on an owner run:
+# "Service account ... does not exist"). Retry the binding a few times before giving up.
+for attempt in 1 2 3 4 5 6; do
+  if gc secrets add-iam-policy-binding "$SECRET" \
+       --member="serviceAccount:$SA_EMAIL" --role=roles/secretmanager.secretAccessor >/dev/null; then
+    break
+  fi
+  [ "$attempt" = 6 ] && { echo "could not grant secretAccessor to $SA_EMAIL"; exit 1; }
+  log "service account not visible yet; retrying in 10 s (attempt $attempt of 6)"
+  sleep 10
+done
 
 # Cloud Run's deterministic URL format; checked against status.url after deploy.
 PROJECT_NUMBER="$(gc projects describe "$PROJECT_ID" --format='value(projectNumber)')"
