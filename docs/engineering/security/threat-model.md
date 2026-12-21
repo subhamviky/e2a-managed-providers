@@ -10,5 +10,9 @@
 | M4 | **Denial of service**: quota exhaustion | retries are bounded; consumers degrade to deterministic fallbacks; live runs stop on a 429 | consuming projects |
 | M5 | **Supply chain**: provider SDK vulnerabilities and retired models | SDKs pinned; model lifecycle test fails past a retirement date | CI |
 | M6 | **Misuse of a profile**: binding a feature the provider lacks | CI step 'every profile binds and provides its features' | CI |
+| M7 | **Information disclosure**: a key or personal data saved in a live-model recording (concrete-agent examples) | the recorder refuses non-Gemini hosts, the key anywhere in the file, and deny-pattern matches in request and response bodies; it keeps only the content-type response header | `evals/cassette.py`, `evals/test_live.py` |
+| M8 | **Elevation of privilege**: the hosted A2A specialist reachable without identity (concrete-agent examples) | refuses to start without an HTTPS public URL, a public key, issuer and audience; JWT required on every request; body limit; owner-run teardown | `a2a_cloud_run.py`, `test_a2a_cloud_run`, CI job `cloud-run-image` |
+
+The concrete-agent examples have their own risk list: [concrete agent threat model](../../design/CONCRETE_AGENT_THREAT_MODEL.md) (13 risks, each mapped to controls and eval cases).
 
 Residual: dependency and supply-chain risk is managed by pinning tags and running CI, not by signing or an SBOM policy; a consuming project must run the conformance kit to benefit from the safety order; there is no penetration test.
