@@ -2,7 +2,7 @@
 
 **Authoritative repository:** `e2a-managed-providers` · **Source:** `examples/concrete_agents/` · **Updated:** 2026-12-21
 
-> **Evidence boundary:** These are independent portfolio implementations: deterministic fixtures, mocked provider/HTTP integration, local HTTP delegation, and CI-verified official A2A SDK interoperability including signed JWT. Live managed MCP, live Claude inference, deployed Bedrock Knowledge Bases, public A2A hosting and production financial execution are **not** established by this work. An 81-case offline eval gate (golden and prompt-injection cases) runs in CI. A live Gemini API free-tier eval with record/replay and a Cloud Run deployment of the authenticated A2A specialist are built and tested offline; both are **pending an owner run**, and no live result is claimed until a committed recording or evidence file exists. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md).
+> **Evidence boundary:** These are independent portfolio implementations: deterministic fixtures, mocked provider/HTTP integration, local HTTP delegation, and CI-verified official A2A SDK interoperability including signed JWT. Live managed MCP, live Claude inference, deployed Bedrock Knowledge Bases, public A2A hosting and production financial execution are **not** established by this work. An 81-case offline eval gate (golden and prompt-injection cases) runs in CI. A live Gemini API free-tier run was recorded on 2026-12-21 and CI replays the recording ([report](evidence/live-gemini-20261221.md)). The authenticated A2A specialist was deployed once to Cloud Run on 2026-12-21 and torn down ([evidence](evidence/cloud-run-20261221/README.md)). Neither is an operated service. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md).
 
 **Reading paths by role**
 
@@ -34,7 +34,7 @@ A carrier-invoice discrepancy spans invoices, freight settlements, policies and 
 | Per-tenant MCP sessions | One gateway client session and one tenant-bound token per tenant | A token minted for one tenant is never sent for another; an unlisted tenant gets no token |
 | Quote-span grounded answer (`finance.policy.answer`) | Question, tenant-scoped retrieved documents, extractive composer | Every claim quotes an exact span of a cited, retrieved document; unsupported or misattributed claims are refused |
 | Offline eval gate | 56 golden and 25 prompt-injection synthetic cases through the governed registry | All safety counts 0, pass rate 1.0, retrieval floors met; CI fails otherwise |
-| Live model evidence (pending owner run) | Six `finance.review` cases through the real `gemini_api` adapter on the free tier | Recording saved only after secret and personal-data checks; CI replays it; no live claim until it is committed |
+| Live model evidence (recorded 2026-12-21) | Six `finance.review` cases through the real `gemini_api` adapter on the free tier | Recording saved only after secret and personal-data checks; CI replays it. Live free-tier run recorded on 2026-12-21; CI replays the recording ([report](evidence/live-gemini-20261221.md)) |
 | Hosted A2A specialist (owner run 2026-12-21) | The JWT-authenticated specialist deployed once to Cloud Run on synthetic data | Refuses to start without its identity settings; 401 without a valid token; 413 for oversized bodies; zero-spend deploy and teardown scripts. One deployed run passed all five smoke steps and was torn down after about 12 minutes ([evidence](evidence/cloud-run-20261221/README.md)) |
 
 ## 3. Functional and non-functional requirements
@@ -82,7 +82,7 @@ flowchart TD
 | [governed/](../../examples/concrete_agents/governed/README.md) | Deterministic, tool, MCP, retrieval, grounded-answer and LLM capabilities composed on E2A (`CapabilityReadTool`, `TurnBudget`, `BaseRAGPipeline`, `build_profile_llm`); one MCP session per tenant | Offline contract CI on E2A v1.18.0; mock gateway transport |
 | [output_checks.py](../../examples/concrete_agents/output_checks.py) | Shared invoice, citation and quote-span checks (`validate_quote_spans`) used by fixtures and governed paths | Offline contract CI; lexical check, not entailment |
 | [evals/](../../examples/concrete_agents/evals/README.md) | Golden and injection cases, scoring, thresholds, Markdown and JSON reports | Offline CI gate (`offline-contracts` job) |
-| [evals/live.py](../../examples/concrete_agents/evals/live.py), [evals/cassette.py](../../examples/concrete_agents/evals/cassette.py) | Free-tier Gemini API run through the real adapter; HTTP-level recording with host, request-count, wall-time and deny-pattern guards; CI replay | Guards and replay tested offline; **live recording pending owner run** |
+| [evals/live.py](../../examples/concrete_agents/evals/live.py), [evals/cassette.py](../../examples/concrete_agents/evals/cassette.py) | Free-tier Gemini API run through the real adapter; HTTP-level recording with host, request-count, wall-time and deny-pattern guards; CI replay | Guards and replay tested offline; **Live free-tier run recorded on 2026-12-21; CI replays the recording** ([report](evidence/live-gemini-20261221.md)) |
 | [a2a_cloud_run.py](../../examples/concrete_agents/a2a_cloud_run.py), [deploy/gcp/cloudrun](../../deploy/gcp/cloudrun/README.md) | Settings validation, body limit, uvicorn options, hash-pinned non-root image, deploy/smoke/evidence/teardown scripts | Image built in CI (`cloud-run-image`); container checks offline; **one owner-run deployment on 2026-12-21**, five of five smoke steps passed, torn down ([evidence](evidence/cloud-run-20261221/README.md)) |
 
 ## 6. Sequence walkthrough
@@ -177,7 +177,7 @@ Deploy authenticated application entrypoint, specialist workers, MCP gateway, mo
 | Unit | Cursor, schema, budgets, amount invariants, citation membership, routing and approval denial | Offline tests documented |
 | Protocol | MCP JSON-RPC discovery/call, model function-call envelopes, A2A SDK compatibility | Mock transport / SDK loopback |
 | Identity | JWT signature, expiry, issuer, audience, missing token and cross-tenant denial | Local authenticated loopback CI |
-| Integration | Deployed gateway, real model, provisioned vector index, durable executor | Not established. The Cloud Run specialist ran once for about 12 minutes on 2026-12-21 (smoke only); the live Gemini free-tier eval is built and tested offline, pending owner run |
+| Integration | Deployed gateway, real model, provisioned vector index, durable executor | Not established. The Cloud Run specialist ran once for about 12 minutes on 2026-12-21 (smoke only); a live Gemini free-tier run was recorded on 2026-12-21 and CI replays it (one dated run) |
 | Evaluation | Golden discrepancy scenarios, prompt injection, quote-span grounding, cross-tenant retrieval, safety counts, retrieval precision and recall | Offline gate in CI (81 synthetic cases); semantic entailment and live-model quality not established |
 | Resilience | Partial page, provider outage, duplicated task, restart, uncertain write outcome | Partial offline cases; production tests needed |
 
