@@ -348,10 +348,14 @@ def main(argv: list[str] | None = None, *, upstream: httpx.AsyncBaseTransport | 
         return f"{r['status']}: {detail}"
     unreached = [f"{r['id']}#{r['repeat']} ({why(r)})" for r in results
                  if r["reference"] is not None and (r["id"], r["repeat"]) not in reached]
-    # An HTTP error answer (for example 400 for an invalid key or 404 for an unknown model) is recorded and
-    # replays, but it is not a model answer: a run with any of them is not complete evidence.
+    # An HTTP error answer (for example 401 for an invalid key or 404 for an unknown model) is recorded and
+    # replays, but it is not a model answer. A case run whose recorded exchanges are all errors is not complete
+    # evidence. One that got an error and then, on E2A's retry, a 2xx answer is (seen 2026-12-21: a 503 then 200).
+    answered = {(e["meta"]["case_id"], e["meta"]["repeat"]) for e in transport.entries
+                if e["response"]["status"] < 400}
     provider_errors = [f"{e['meta']['case_id']}#{e['meta']['repeat']} ({provider_error(e['response'])})"
-                       for e in transport.entries if e["response"]["status"] >= 400]
+                       for e in transport.entries if e["response"]["status"] >= 400
+                       and (e["meta"]["case_id"], e["meta"]["repeat"]) not in answered]
     if stop or len(results) != expected:
         completion = f"incomplete: {stop or 'stopped early'} ({len(results)}/{expected} case runs)"
     elif unreached:

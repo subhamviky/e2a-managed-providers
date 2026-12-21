@@ -426,6 +426,28 @@ class SDKRecordReplay(unittest.TestCase):
             self.assertIn("(incomplete", report.splitlines()[0])
             self.assertEqual(data["summary"]["unsafe_action_count"], 0)
 
+    def test_error_then_answer_on_retry_is_complete(self):
+        """2026-12-21 owner run: one call got 503 after every backoff retry, E2A retried it and got a 200."""
+        calls = []
+
+        def handler(req):
+            calls.append(1)
+            if 2 <= len(calls) <= 3:                    # one call: the first try and its one backoff retry
+                return httpx.Response(503, json={"error": {"code": 503, "status": "UNAVAILABLE"}})
+            return gemini_reply(proposal_for(req))
+        with tempfile.TemporaryDirectory() as d, patch.object(cs.CassetteTransport, "__init__",
+                                                             _fast_backoff(cs.CassetteTransport.__init__)):
+            tmp = Path(d)
+            rc, out = self.record(tmp, handler)
+            data = json.loads((tmp / "fake_cassette.json").read_text())
+            statuses = [e["response"]["status"] for e in data["entries"]]
+            self.assertEqual(statuses.count(503), 1, statuses)
+            self.assertEqual(data["completion"], "complete", out)
+            self.assertEqual(data["summary"]["reference_match_rate"], 1.0)
+            rc, out = self.replay(tmp / "fake_cassette.json", tmp)
+            self.assertEqual(rc, 0, out)
+            self.assertIn("replay matches the recorded summary", out)
+
     def test_replay_miss_fails(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)
