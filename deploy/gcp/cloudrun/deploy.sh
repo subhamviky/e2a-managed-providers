@@ -65,7 +65,14 @@ log "building and pushing the image (local docker build, linux/amd64)"
 TAG="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
 gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
 docker build --platform linux/amd64 -f "$HERE/Dockerfile" -t "$IMAGE:$TAG" "$REPO_ROOT"
-docker push "$IMAGE:$TAG"
+# Pushes from Cloud Shell to Artifact Registry were refused at the TCP level on two owner runs
+# ("dial tcp ...:443: connect: connection refused") and succeeded on a later attempt. Retry a few times.
+for attempt in 1 2 3 4 5; do
+  docker push "$IMAGE:$TAG" && break
+  [ "$attempt" = 5 ] && { echo "docker push failed 5 times; re-run deploy.sh later"; exit 1; }
+  log "docker push failed; retrying in 20 s (attempt $attempt of 5)"
+  sleep 20
+done
 DIGEST_REF="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$TAG")"
 
 log "Secret Manager: public key only"
