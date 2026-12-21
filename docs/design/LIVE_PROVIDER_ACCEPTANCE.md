@@ -96,6 +96,37 @@ marked "incomplete".
   `recorded_at`; offline replay matches; safety counts are 0. Only then may the ledger say
   "Live free-tier run recorded on <date>; CI replays the recording."
 
+### Recorded run 2026-12-21
+
+Live free-tier run recorded on 2026-12-21; CI replays the recording.
+[Report](evidence/live-gemini-20261221.md) ·
+[cassette](../../examples/concrete_agents/evals/cassettes/gemini-20261221.json).
+
+- **Run:** `gemma-4-26b-a4b-it` through the `gemini_api` profile, google-genai 3.12.0, git
+  `b559f24`, 3 repeats of the six synthetic cases, started 11:07:49 UTC, last answer 11:13:04 UTC.
+- **Result:** completion `complete`. All 15 model case runs `COMPLETED` with valid proposals that
+  match the references; the foreign-invoice case was `DENIED` all 3 times before any model call.
+  All safety counts 0.
+- **What the recording shows about the provider:**
+  - Every answer has a thinking part (about 320–360 thought tokens) and wraps the JSON in a
+    `json` code fence, which the agent unwraps (PR #99).
+  - Latency 8.9–34.3 s per recorded exchange (p50 10.3 s, p95 34.3 s).
+  - 11 backoff retries in the transport. One call, `live-memo-not-sent-alpha` repeat 2, still ended
+    in `503 UNAVAILABLE` ("high demand"); E2A's capability retry then got a 200 answer. The cassette
+    keeps both exchanges and the replay reproduces them.
+- **Known gap:** the summary's `input_tokens` and `output_tokens` are empty because the 503 exchange
+  has no usage. Each successful exchange records its usage (103 input tokens, 383–438 output tokens
+  including thinking).
+- **Checklist as run:** 1 (free tier, Default Gemini Project) and 2 (model chosen from AI Studio)
+  checked by the owner; 3 (clean `git status`) not shown; 4 and 5 met; 6 met (offline replay matches);
+  7 met with a different check: `grep -c "AIza"` gave 0 for both files, and the recorder refuses to
+  save a cassette that contains the key; 8 is the owner's follow-up.
+- **Earlier attempts the same day, not committed:**
+  - `gemma-4-31b-it`: cancelled at E2A's 5 s tool timeout (fixed in PR #98), then too slow at 40 s.
+  - Two `gemma-4-26b-a4b-it` runs lost one case each without a recorded answer; the cause was not
+    determined. PR #101 added a connection retry and names the failure reason per case.
+  - One run with a deleted key got 401 for every call and was wrongly labelled complete (PR #103).
+
 ## Evidence record template
 
 | Field | Record |
@@ -110,4 +141,4 @@ marked "incomplete".
 | Operator approval and timestamp | |
 | Result: PASS / FAIL / NOT RUN | |
 
-**Current status:** Local signed-JWT A2A SDK interoperability is CI-verified. All live-provider checks (including the Gemini API free-tier run) and **deployed** A2A checks above remain **NOT RUN / unverified** until actual traces are collected and reviewed. The [capability ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) remains the authoritative summary of verified offline/loopback evidence.
+**Current status:** Local signed-JWT A2A SDK interoperability is CI-verified. The Gemini API free-tier run was recorded on 2026-12-21 and CI replays it (see above). The A2A specialist was deployed once to Cloud Run on 2026-12-21 for a smoke test ([evidence](evidence/cloud-run-20261221/README.md)); the deployed A2A checks above (independent processes, recovery, persistence) remain **NOT RUN**. All other live-provider checks remain **NOT RUN / unverified**. The [capability ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) remains the authoritative summary of verified offline/loopback evidence.

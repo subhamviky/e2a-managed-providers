@@ -36,7 +36,7 @@ Hands-on concrete agents built on E2A and these provider bindings: a carrier-inv
 | Commerce, billing or payments platform architecture | [data contracts, task lifecycle and failures](docs/design/CONCRETE_AGENTS_DESIGN.md#111-data-contracts-and-trust-boundaries) → the [finance reference applications](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/docs/PORTFOLIO_ARCHITECTURE_AND_NAVIGATION.md) |
 | A read-only visual tour | [concrete agents tour](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/concrete-agents) (explains the examples; does not run them) |
 
-Live evidence: an 81-case offline eval gate runs in CI. A live Gemini API free-tier eval and the Cloud Run deployment are built and tested offline and are **pending an owner run**.
+Live evidence: an 81-case offline eval gate runs in CI. A live Gemini API free-tier run was recorded on 2026-12-21 and CI replays the recording ([report](docs/design/evidence/live-gemini-20261221.md)). The authenticated A2A specialist was deployed once to Cloud Run on 2026-12-21 and torn down ([evidence](docs/design/evidence/cloud-run-20261221/README.md)).
 
 **Design documents:** how each provider's managed services fit E2A (replaced, extended or left
 to E2A), with HLD, LLD and diagrams, in [docs/design](docs/design/README.md).
