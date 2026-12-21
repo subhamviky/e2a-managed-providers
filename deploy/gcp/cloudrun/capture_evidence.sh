@@ -11,11 +11,9 @@ OUT="$EVIDENCE_DIR/$STAMP"
 mkdir -p "$OUT"
 PROJECT_NUMBER="$(gc projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 
-redact() {  # project id/number, bearer tokens, IP addresses
+redact() {  # project id/number, then redact.sed: bearer tokens, IP addresses, e-mail addresses
   sed -E -e "s/${PROJECT_ID}/<PROJECT_ID>/g" -e "s/${PROJECT_NUMBER}/<PROJECT_NUMBER>/g" \
-    -e 's/[Bb]earer [A-Za-z0-9._~+\/=-]+/Bearer [REDACTED]/g' \
-    -e 's/\b([0-9]{1,3}\.){3}[0-9]{1,3}\b/<IP>/g' \
-    -e 's/\b([0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b/<IP>/g'
+    -f "$HERE/redact.sed"
 }
 
 gc run services describe "$SERVICE" --region "$REGION" --format=yaml | redact > "$OUT/service.yaml"
@@ -35,7 +33,9 @@ cat > "$OUT/metadata.json" <<JSON
  "image": "$(echo "$IMAGE" | redact)", "deployed_at": "${DEPLOYED_AT:-unknown}",
  "note": "Hands-on example on synthetic data; not production. Redacted: project id/number, tokens, IPs."}
 JSON
-if grep -rqs -e "$PROJECT_ID" -e "BEGIN .*PRIVATE KEY" "$OUT"; then
+ACCOUNT="$(gcloud config get-value account 2>/dev/null || true)"
+if grep -rqsE -e "$PROJECT_ID" -e "BEGIN .*PRIVATE KEY" -e "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}" \
+     ${ACCOUNT:+-e "$ACCOUNT"} "$OUT"; then
   echo "redaction check failed: review $OUT before sharing"; exit 1
 fi
 log "evidence written to $OUT (gitignored). Review it before copying anything into the repo."

@@ -201,6 +201,26 @@ class DeployFiles(unittest.TestCase):
             self.assertIn(step, teardown)
         self.assertEqual(teardown.count("describe"), 4)   # every delete is guarded: idempotent
 
+    def test_redaction_rules(self):
+        sample = ("serving.knative.dev/creator: owner.name+x@example.com\n"
+                  "serviceAccountName: concrete-a2a-run@<PROJECT_ID>.iam.gserviceaccount.com\n"
+                  "Authorization: Bearer eyJ.abc-def_ghi\n"
+                  "INFO:     203.0.113.7:55106 - \"POST / HTTP/1.1\" 413\n"
+                  "TIMESTAMP: 2026-12-21T10:18:47.598171Z [10:19:28] fe80:0:0:0:1:2:3:4\n")
+        out = subprocess.run(["sed", "-E", "-f", str(DEPLOY / "redact.sed")], input=sample,
+                             capture_output=True, text=True, check=True).stdout
+        self.assertIn("creator: <EMAIL>", out)
+        self.assertNotIn("example.com", out)
+        self.assertIn("concrete-a2a-run@<PROJECT_ID>.iam.gserviceaccount.com", out)
+        self.assertIn("Bearer [REDACTED]", out)
+        self.assertNotIn("eyJ", out)
+        self.assertIn("<IP>:55106", out)
+        self.assertNotIn("203.0.113.7", out)
+        self.assertIn("2026-12-21T10:18:47.598171Z [10:19:28]", out)   # times are kept
+        self.assertNotIn("fe80", out)
+        capture = (DEPLOY / "capture_evidence.sh").read_text()
+        self.assertIn('-f "$HERE/redact.sed"', capture)
+
     def test_keys_and_evidence_are_ignored(self):
         inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=REPO,
                                 capture_output=True, text=True)
