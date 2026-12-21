@@ -102,6 +102,7 @@ None beyond the core's Section 5 while E2A uses `generateContent`. With remote M
 | Interactions API transport, safety-code mapping, daily-quota classification | Documented: follow-ups |
 | Managed agents, remote MCP, File Search | Documented (managed agents in preview) |
 | Live behaviour, quotas, latency | The `gemini_api` profile ran live on 25 November 2026 (see below); the Interactions API, managed agents, remote MCP and File Search did not |
+| Concrete-agent live eval through this profile, recorded for CI replay | Built and replay-tested offline; **pending owner run** ([evals/live.py](../../../examples/concrete_agents/evals/live.py), [runbook](../LIVE_PROVIDER_ACCEPTANCE.md), [ADR 0009](../../engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md)). An offline run of it found that back-to-back calls reach the profile's 8 requests a minute and E2A's throttle then refuses calls with a deadline error; the eval pauses between calls (`--pause-seconds`) and accepts `--max-rpm` |
 
 **Live use of the `gemini_api` profile (25 November 2026).** Used by the GenAI assistant on Cloud Run with `gemini-3.5-flash-lite` and a key from a project without billing. The account's free limits for that model were 15 requests and 250,000 tokens per minute and 500 requests per day, which the profile's defaults (8, 200,000 and 200) stay under; set `LLM_MAX_RPM`, `LLM_MAX_TPM` and `GEMINI_MAX_REQUESTS_PER_DAY` from the AI Studio rate-limit page (for example 12, 200,000 and 400, leaving a margin). What it showed:
 

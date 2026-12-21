@@ -19,7 +19,26 @@ For a read-only walkthrough of configuration-based provider selection behind the
 > procurement advice. Use of any provider's service is governed solely by that provider's terms.
 > Full text: [docs/design/DISCLAIMER.md](docs/design/DISCLAIMER.md).
 
-**Model-directed tool execution (optional):** [real function-call loop and offline tests](examples/concrete_agents/MODEL_TOOL_LOOP.md); live API requires explicit credentials and is not yet verified.\n\n**Concrete agent examples:** [run five synthetic scenarios with CLI](examples/concrete_agents/README.md) · [design and evidence roadmap](docs/design/CONCRETE_AGENT_ENGINEERING.md). These are offline fixtures, not live managed agents.\n\n**Concrete agents — consolidated design:** [business case, use cases, HLD, LLD, security, testing and evidence](docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](docs/design/CONCRETE_AGENTS_DESIGN.pdf).\n\n**Design documents:** how each provider's managed services fit E2A (replaced, extended or left
+**Model-directed tool execution (optional):** [real function-call loop and offline tests](examples/concrete_agents/MODEL_TOOL_LOOP.md); live API requires explicit credentials and is not yet verified.
+
+**Concrete agent examples:** [run five synthetic scenarios with CLI](examples/concrete_agents/README.md) · [design and evidence roadmap](docs/design/CONCRETE_AGENT_ENGINEERING.md). These are offline fixtures, not live managed agents.
+
+**Concrete agents — consolidated design:** [business case, use cases, HLD, LLD, security, testing and evidence](docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](docs/design/CONCRETE_AGENTS_DESIGN.pdf).
+
+## Concrete agents: start here
+
+Hands-on concrete agents built on E2A and these provider bindings: a carrier-invoice discrepancy investigation with tool, MCP, retrieval, model, A2A and deterministic approval steps. Synthetic data; not production code.
+
+| If you are looking at | Read |
+| --- | --- |
+| Customer-facing applied AI, forward deployed engineering, solutions architecture | [business case, use cases and requirements](docs/design/CONCRETE_AGENTS_DESIGN.md) → [offline evals](examples/concrete_agents/evals/README.md) → [threat model](docs/design/CONCRETE_AGENT_THREAT_MODEL.md) → [evidence ledger](docs/design/CONCRETE_AGENT_EVIDENCE_LEDGER.md) |
+| Agentic AI platform architecture | [ownership and implementation map](docs/design/CONCRETE_AGENTS_DESIGN.md#4-high-level-design-and-ownership) → [governed capabilities on E2A](examples/concrete_agents/governed/README.md) → [Cloud Run deployment](docs/design/CLOUD_RUN_DEPLOYMENT.md) → [ADR 0009](docs/engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md) |
+| Commerce, billing or payments platform architecture | [data contracts, task lifecycle and failures](docs/design/CONCRETE_AGENTS_DESIGN.md#111-data-contracts-and-trust-boundaries) → the [finance reference applications](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/docs/PORTFOLIO_ARCHITECTURE_AND_NAVIGATION.md) |
+| A read-only visual tour | [concrete agents tour](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/concrete-agents) (explains the examples; does not run them) |
+
+Live evidence: an 81-case offline eval gate runs in CI. A live Gemini API free-tier eval and the Cloud Run deployment are built and tested offline and are **pending an owner run**.
+
+**Design documents:** how each provider's managed services fit E2A (replaced, extended or left
 to E2A), with HLD, LLD and diagrams, in [docs/design](docs/design/README.md).
 
 The three projects of the Order-to-Cash landscape

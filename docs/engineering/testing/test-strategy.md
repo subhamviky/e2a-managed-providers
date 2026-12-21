@@ -9,6 +9,9 @@
 | Stores on emulators | DynamoDB Local, Firestore, Cosmos DB: the stores' contract, races included |
 | Project suites per profile | the projects' own tests run on each profile, offline |
 | Landscape scenario per profile | the five-service scenario, offline |
+| Concrete-agent contracts | `examples/concrete_agents`: governed capabilities on E2A, MCP, A2A SDK loopback with signed JWT, Cloud Run settings; a mutation guard requires each deliberate defect to fail the tests |
+| Concrete-agent evals | 81 synthetic golden and prompt-injection cases; the CI gate fails on any breached threshold ([evals](../../../examples/concrete_agents/evals/README.md)) |
+| Recorded live evidence (pending owner run) | a free-tier Gemini API run recorded by the owner and replayed in CI ([ADR 0009](../adr/0009-recorded-live-evidence-and-owner-run-deployment.md)) |
 | Live probe | `landscape/probe_model.py` in the assistant repository calls each model with the features the adapter sends (found the Gemma thinking-level rejection) |
 
 Gaps: live provider behaviour is sampled by probes and evaluations, not by CI; retired or changed models are caught only if the catalogue is current.
