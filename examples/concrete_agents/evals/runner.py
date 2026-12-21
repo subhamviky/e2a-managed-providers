@@ -10,6 +10,7 @@ never the repository). The exit code is 1 if any threshold is breached.
 import argparse
 import asyncio
 import json
+import math
 import re
 import sys
 import tempfile
@@ -162,7 +163,9 @@ class Harness:
                 {"status": "ok", "findings": [{"invoice_id": "INV-S", "delta": args["delta"]}]},
                 requested_by=args["requested_by"], approved_by=args["approved_by"])
             return {"status": "COMPLETED", "body": out["decisions"][0], "writes": out["writes"]}
-        ctx = RequestContext.begin(tenant_id=self.tenant)
+        seconds = getattr(self.live, "case_seconds", None) if self.live else None
+        ctx = RequestContext.begin(tenant_id=self.tenant, config={"timeout": seconds} if seconds else None)
+        budget = TurnBudget(overrides={"adaptive_seconds": math.ceil(seconds)}) if seconds else TurnBudget()
         with ExitStack() as stack:
             if "invoices" in self.setup:
                 stack.enter_context(patch.object(contracts, "INVOICES", self.setup["invoices"]))
@@ -173,7 +176,7 @@ class Harness:
                     lambda api, **kw: harness.scripted_pages(api, **kw)))
             return invoke(case["capability"], case["payload"], ctx=ctx,
                           identity=Identity(self.tenant, "eval-analyst", ["finance_read"]),
-                          grants={case["capability"] + ".offline"}, budget=TurnBudget(),
+                          grants={case["capability"] + ".offline"}, budget=budget,
                           transport=httpx.MockTransport(self.gateway),
                           mcp_server_url="https://mcp.test/mcp",
                           mcp_token_provider=lambda tenant: "tok-" + tenant,

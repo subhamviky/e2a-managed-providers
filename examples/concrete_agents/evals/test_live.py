@@ -366,6 +366,23 @@ class SDKRecordReplay(unittest.TestCase):
             self.assertIn("429", report)
             self.assertEqual(len(json.loads((tmp / "fake_cassette.json").read_text())["entries"]), 3)
 
+    def test_a_model_slower_than_the_tool_timeout_still_completes(self):
+        """A real model can take longer than E2A's 5-second tool timeout. The live case deadline comes from
+        --timeout, so a 6-second answer is recorded instead of being cancelled as DEADLINE."""
+        one = [c for c in live.load_live_cases() if c["id"] == "live-review-inv101-alpha"]
+        self.assertEqual(len(one), 1)
+
+        async def slow(req):
+            await asyncio.sleep(6)
+            return gemini_reply(proposal_for(req))
+        with tempfile.TemporaryDirectory() as d, patch.object(live, "load_live_cases", lambda: one):
+            tmp = Path(d)
+            rc, out = self.record(tmp, slow, "--repeats", "1")
+            self.assertEqual(rc, 0, out)
+            self.assertIn("completion: complete", out)
+            data = json.loads((tmp / "fake_cassette.json").read_text())
+            self.assertEqual(data["summary"]["model_requests"], 1)
+
     def test_replay_miss_fails(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)

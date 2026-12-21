@@ -44,6 +44,7 @@ CASSETTE_DIR = HERE / "cassettes"
 EVIDENCE_DIR = REPO / "docs" / "design" / "evidence"
 KEY_ENV = "GEMINI_API_KEY"
 MODEL_ENV = "GEMINI_EVAL_MODEL"
+ADMISSION_HEADROOM_SECONDS = 15.0   # wait for the free-tier rate limiter, on top of --timeout
 PROFILE = "gemini_api"
 OFFLINE_KEY = "offline-replay-key"
 LIVE_CASE_IDS = frozenset({
@@ -83,8 +84,11 @@ class LiveBinding:
 
     profile = PROFILE
 
-    def __init__(self, service: Any, transport: CassetteTransport):
+    def __init__(self, service: Any, transport: CassetteTransport, *, case_seconds: float | None = None):
         self.service, self.transport, self._mark = service, transport, 0
+        # A live case needs room for one provider call (--timeout) plus rate-limit admission. Without this the case
+        # inherits E2A's 5-second tool timeout and a slower real model is cancelled before it answers.
+        self.case_seconds = case_seconds
 
     def bind_profile(self, name: str) -> Any:
         if name != PROFILE:
@@ -322,18 +326,18 @@ def main(argv: list[str] | None = None, *, upstream: httpx.AsyncBaseTransport | 
                                   max_wall_seconds=args.max_wall_seconds)
     service = build_service(args.model, transport, key, live=True, timeout=args.timeout,
                             max_rpm=args.max_rpm)
-    results, stop = run_cases(cases, LiveBinding(service, transport), args.repeats,
-                              pause_seconds=args.pause_seconds)
+    binding = LiveBinding(service, transport, case_seconds=args.timeout + ADMISSION_HEADROOM_SECONDS)
+    results, stop = run_cases(cases, binding, args.repeats, pause_seconds=args.pause_seconds)
     expected = args.repeats * len(cases)
-    # A model case run with no exchange was refused locally (rate limit or deadline):
-    # it cannot be replayed, so the run is not complete.
+    # A model case run with no recorded exchange was refused locally (rate limit) or cancelled at its deadline
+    # before an answer came back: it cannot be replayed, so the run is not complete.
     reached = {(e["meta"]["case_id"], e["meta"]["repeat"]) for e in transport.entries}
     unreached = [f"{r['id']}#{r['repeat']} ({r['status']})" for r in results
                  if r["reference"] is not None and (r["id"], r["repeat"]) not in reached]
     if stop or len(results) != expected:
         completion = f"incomplete: {stop or 'stopped early'} ({len(results)}/{expected} case runs)"
     elif unreached:
-        completion = f"incomplete: {len(unreached)} model case runs did not reach the provider: {unreached}"
+        completion = f"incomplete: {len(unreached)} model case runs have no recorded provider answer: {unreached}"
     else:
         completion = "complete"
     summary = summarize_live(results, transport.entries, prices, args.model, now.date())
