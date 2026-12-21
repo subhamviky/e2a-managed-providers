@@ -133,6 +133,13 @@ class CassetteTransport(httpx.AsyncBaseTransport):
         # FAILED result, so the runner reads this flag; later requests are refused.
         self.stopped: str | None = None
         self.misses: list[str] = []
+        # Per case ("<case_id>#<repeat>"): network requests sent, and the exception class that escaped the
+        # transport, if any. The report names them, so a lost case says why instead of only "FAILED".
+        self.case_requests: dict[str, int] = defaultdict(int)
+        self.transport_errors: dict[str, str] = {}
+
+    def _case_key(self) -> str:
+        return f"{self.context.get('case_id')}#{self.context.get('repeat')}"
 
     # ---------------------------------------------------------------- replay
     def _replay(self, request: httpx.Request, fp: str) -> httpx.Response:
@@ -165,8 +172,17 @@ class CassetteTransport(httpx.AsyncBaseTransport):
             if self.clock() - self.started > self.max_wall_seconds:
                 raise GuardViolation("max wall time reached")
             self.network_requests += 1
-            response = await self.upstream.handle_async_request(request)
-            await response.aread()
+            self.case_requests[self._case_key()] += 1
+            try:
+                response = await self.upstream.handle_async_request(request)
+                await response.aread()
+            except httpx.TransportError as exc:
+                # A refused or dropped connection (seen from Cloud Shell) is retried like a 5xx answer.
+                if attempt >= self.max_retries:
+                    raise
+                attempt += 1
+                await self.sleep(self.backoff_seconds * (2 ** (attempt - 1)) * (0.5 + self.rng.random()))
+                continue
             if response.status_code not in RETRY_STATUSES or attempt >= self.max_retries:
                 if response.status_code == 429:
                     raise QuotaExhausted("Gemini API kept answering 429 (free-tier quota)")
@@ -188,6 +204,10 @@ class CassetteTransport(httpx.AsyncBaseTransport):
             response, retries = await self._forward(request)
         except (GuardViolation, QuotaExhausted) as exc:
             self.stopped = str(exc)
+            self.transport_errors[self._case_key()] = type(exc).__name__
+            raise
+        except Exception as exc:
+            self.transport_errors[self._case_key()] = type(exc).__name__
             raise
         body_bytes = response.content
         try:

@@ -149,6 +149,33 @@ class LiveGuards(unittest.TestCase):
             self.assertTrue(2.0 * 2 ** i * 0.5 <= delay < 2.0 * 2 ** i * 1.5, delay)
         self.assertEqual(t.entries[0]["meta"]["retries"], 2)
 
+    def test_dropped_connection_is_retried_like_a_5xx(self):
+        outcomes = iter(["refused", "ok"])
+
+        def handler(req):
+            if next(outcomes) == "refused":
+                raise httpx.ConnectError("connection refused", request=req)
+            return ok()
+        t, sleeps = live_transport(handler, backoff_seconds=2.0)
+        t.context = {"case_id": "c1", "repeat": 1}
+        self.assertEqual(send(t, request({"a": 1})).status_code, 200)
+        self.assertEqual(len(sleeps), 1)
+        self.assertEqual(t.entries[0]["meta"]["retries"], 1)
+        self.assertEqual(t.transport_errors, {})
+
+    def test_connection_failing_every_retry_is_named_not_recorded(self):
+        def handler(req):
+            raise httpx.ConnectError("connection refused", request=req)
+        t, _ = live_transport(handler, max_retries=3)
+        t.context = {"case_id": "c1", "repeat": 2}
+        with self.assertRaises(httpx.ConnectError):
+            send(t, request({"a": 1}))
+        self.assertEqual(t.network_requests, 4)
+        self.assertEqual(t.entries, [])
+        self.assertEqual(t.transport_errors, {"c1#2": "ConnectError"})
+        self.assertEqual(t.case_requests["c1#2"], 4)
+        self.assertIsNone(t.stopped)          # one case fails; the run goes on
+
     def test_quota_exhaustion_stops_cleanly(self):
         t, sleeps = live_transport(lambda r: httpx.Response(429, json={}), max_retries=3)
         with self.assertRaises(cs.QuotaExhausted):
