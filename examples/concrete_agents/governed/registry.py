@@ -32,15 +32,19 @@ def spec(name: str, request: type[BaseModel], response: type[BaseModel],
 def invoke(capability: str, payload: dict[str, Any], *, ctx: RequestContext,
            identity: Identity, grants: set[str], budget: TurnBudget,
            transport: httpx.AsyncBaseTransport | None,
-           mcp_server_url: str, mcp_token_provider: Callable[[], str],
+           mcp_server_url: str | None = None,
+           mcp_token_provider: Callable[[str], str] | None = None,
+           mcp_gateway: PolicyGateway | None = None,
            simulated_factory: Callable[[], BaseLLMAgentService],
            pipeline: PolicyPipeline | None = None,
            profile: str | None = "simulated") -> dict[str, Any]:
     if not isinstance(budget, TurnBudget):
         return dict(status="DENIED", correlation_id=ctx.correlation_id, writes=0)
+    # A host keeps one PolicyGateway (one session per tenant) across requests
+    # by passing mcp_gateway; otherwise one is built for this request.
     try:
-        gateway = PolicyGateway(transport, server_url=mcp_server_url,
-                                token_provider=mcp_token_provider)
+        gateway = mcp_gateway if isinstance(mcp_gateway, PolicyGateway) else PolicyGateway(
+            transport, server_url=mcp_server_url, token_provider=mcp_token_provider)
     except ValueError:
         return dict(status="DENIED", correlation_id=ctx.correlation_id, writes=0)
     registry = CapabilityRegistry([
