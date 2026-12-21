@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = Path("examples/concrete_agents")
-COPIED = (PACKAGE, Path("e2a_managed"))
+COPIED = (PACKAGE, Path("e2a_managed"), Path("deploy/gcp/cloudrun"))
 TEST_COMMAND = (sys.executable, "-m", "unittest", "discover", "-s", str(PACKAGE),
                 "-p", "test_*.py")
 
@@ -152,6 +152,19 @@ MUTATIONS = (
     Mutation("jwt_gateway lifetime cap bounds", "jwt_gateway.py",
              "or not 1 <= max_lifetime_seconds <= MAX_LIFETIME_CEILING_SECONDS):",
              "or not 1 <= max_lifetime_seconds):"),
+    # Cloud Run entry point: fail-closed settings and the request body cap.
+    Mutation("a2a_cloud_run HTTPS public URL", "a2a_cloud_run.py",
+             'if not public_url.startswith("https://") or not validate_endpoint(public_url):',
+             "if not validate_endpoint(public_url):"),
+    Mutation("a2a_cloud_run private key refused", "a2a_cloud_run.py",
+             '    if "PRIVATE KEY" in key:\n',
+             "    if False:\n"),
+    Mutation("a2a_cloud_run declared body length cap", "a2a_cloud_run.py",
+             "if not value.isdigit() or int(value) > max_bytes:",
+             "if not value.isdigit():"),
+    Mutation("a2a_cloud_run streamed body cap", "a2a_cloud_run.py",
+             "            if size > max_bytes:\n",
+             "            if False:\n"),
 )
 
 

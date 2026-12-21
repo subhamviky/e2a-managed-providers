@@ -15,8 +15,11 @@ from examples.concrete_agents.endpoint_validation import validate_endpoint
 
 async def investigate(base_url: str, *, tenant: str = "alpha", carrier: str | None = None,
                       bearer_token: str | None = None) -> dict:
-    if not validate_endpoint(base_url, allow_https=False):
-        raise ValueError("This unauthenticated demo client only supports a plain loopback HTTP origin")
+    # Without a token only the loopback demo origin is allowed; an authenticated
+    # call may also reach an HTTPS origin (for example a deployed Cloud Run URL).
+    if not validate_endpoint(base_url, allow_https=bearer_token is not None):
+        raise ValueError("unauthenticated calls only support a plain loopback HTTP origin; "
+                         "an HTTPS origin requires a bearer token")
     if not is_allowed_tenant(tenant):
         raise ValueError("unknown synthetic tenant")
     import httpx

@@ -1,0 +1,15 @@
+# Build context allowlist for deploy/gcp/cloudrun/Dockerfile (BuildKit reads
+# <Dockerfile>.dockerignore). Everything else, keys and evidence included, is excluded.
+*
+!deploy/gcp/cloudrun/requirements.txt
+!examples/concrete_agents/a2a_cloud_run.py
+!examples/concrete_agents/a2a_sdk_specialist.py
+!examples/concrete_agents/a2a_asgi_auth.py
+!examples/concrete_agents/jwt_gateway.py
+!examples/concrete_agents/verified_gateway_adapter.py
+!examples/concrete_agents/authorized_finance_execution.py
+!examples/concrete_agents/trusted_identity.py
+!examples/concrete_agents/capability_routing.py
+!examples/concrete_agents/agents.py
+!examples/concrete_agents/tenants.py
+!examples/concrete_agents/endpoint_validation.py

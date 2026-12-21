@@ -1,4 +1,7 @@
 __pycache__/
+# Cloud Run owner-run: local private key, deployment.env and captured evidence
+deploy/gcp/cloudrun/.local/
+deploy/gcp/cloudrun/evidence/
 *.egg-info/
 .venv/
 .pytest_cache/

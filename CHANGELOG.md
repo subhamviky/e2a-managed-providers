@@ -8,6 +8,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 - Build the A2A SDK client with `ClientFactory` instead of the deprecated `A2AClient`; `response` is now the reply `Message` (or `Task`) itself rather than the JSON-RPC envelope.
 - Cap gateway JWT lifetime (`exp - iat`) at 15 minutes by default (configurable up to 1 hour) and test PyJWT's `nbf`/`iat` rejection.
 - Add five read-only [governed finance examples](examples/concrete_agents/governed/README.md) using E2A v1.18.0 and synthetic tests.
+- Add an opt-in Cloud Run entry point for the JWT-authenticated A2A specialist (`a2a_cloud_run.py`), a hash-pinned non-root image, owner-run deploy/smoke/evidence/teardown scripts and [CLOUD_RUN_DEPLOYMENT.md](docs/design/CLOUD_RUN_DEPLOYMENT.md); the SDK client accepts an HTTPS origin only with a bearer token.
 - `finance.decision` completes for an invoice with no discrepancy (`status: no_discrepancy`) instead of failing; decisions carry `requested_by`.
 - The governed review capability accepts an E2A provider `profile` (default `simulated`); non-JSON model output raises `AgentError`; proposal check messages say "model output".
 - The governed RAG capability is described as tenant-scoped retrieval with citations; it does not generate answers.

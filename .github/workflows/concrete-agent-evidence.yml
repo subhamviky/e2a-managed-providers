@@ -4,10 +4,12 @@ on:
     branches: [main]
     paths:
       - 'examples/concrete_agents/**'
+      - 'deploy/gcp/cloudrun/**'
       - '.github/workflows/concrete-agent-evidence.yml'
   pull_request:
     paths:
       - 'examples/concrete_agents/**'
+      - 'deploy/gcp/cloudrun/**'
       - '.github/workflows/concrete-agent-evidence.yml'
   workflow_dispatch:
 
@@ -89,4 +91,32 @@ jobs:
           assert paths, 'No SDK server routes created'
           PY
       - name: Run SDK client/server loopback interoperability test
-        run: python -m unittest examples.concrete_agents.test_a2a_sdk_specialist examples.concrete_agents.test_a2a_sdk_interop examples.concrete_agents.test_a2a_authenticated_interop -v
+        run: python -m unittest examples.concrete_agents.test_a2a_sdk_specialist examples.concrete_agents.test_a2a_sdk_interop examples.concrete_agents.test_a2a_authenticated_interop examples.concrete_agents.test_a2a_cloud_run -v
+
+  cloud-run-image:
+    name: Build the Cloud Run image and check it fails closed (no push, no cloud)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build from the hash-pinned requirements
+        run: docker build --platform linux/amd64 -f deploy/gcp/cloudrun/Dockerfile -t concrete-a2a:ci .
+      - name: Runs as non-root and refuses to start without settings
+        run: |
+          test "$(docker run --rm --entrypoint id concrete-a2a:ci -u)" = "10001"
+          if docker run --rm concrete-a2a:ci > out.txt 2>&1; then cat out.txt; exit 1; fi
+          grep -q "refusing to start" out.txt && cat out.txt
+      - name: Agent Card and calls require a JWT; oversized bodies are refused
+        run: |
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out k.pem 2>/dev/null
+          openssl pkey -in k.pem -pubout -out k.pub.pem
+          docker run -d --name a2a -p 127.0.0.1:18080:8080 \
+            -e CONCRETE_A2A_PUBLIC_URL=https://a2a.example.test \
+            -e CONCRETE_A2A_JWT_ISSUER=ci -e CONCRETE_A2A_JWT_AUDIENCE=https://a2a.example.test \
+            -e CONCRETE_A2A_JWT_PUBLIC_KEY="$(cat k.pub.pem)" concrete-a2a:ci
+          for i in $(seq 1 30); do curl -s -o /dev/null 127.0.0.1:18080 && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:18080/.well-known/agent-card.json)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer forged' 127.0.0.1:18080/.well-known/agent-card.json)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:18080/healthz)" = 401
+          head -c 16385 /dev/zero > big.bin
+          test "$(curl -s -o /dev/null -w '%{http_code}' --data-binary @big.bin 127.0.0.1:18080/)" = 413
+          docker rm -f a2a
