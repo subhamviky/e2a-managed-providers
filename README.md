@@ -6,7 +6,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the
-vendor-neutral E2A contracts, chosen by configuration.
+vendor-neutral E2A contracts, chosen by configuration. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
 
 For a read-only walkthrough of configuration-based provider selection behind the E2A model contract, see the [Agent Framework Studio](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/framework-studio). It does not call providers.
 
@@ -24,6 +24,29 @@ For a read-only walkthrough of configuration-based provider selection behind the
 **Concrete agent examples:** [run five synthetic scenarios with CLI](examples/concrete_agents/README.md) · [design and evidence roadmap](docs/design/CONCRETE_AGENT_ENGINEERING.md). These are offline fixtures, not live managed agents.
 
 **Concrete agents — consolidated design:** [business case, use cases, HLD, LLD, security, testing and evidence](docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](docs/design/CONCRETE_AGENTS_DESIGN.pdf).
+
+## Challenges handled at a glance
+
+**e2a-managed-providers binds frontier models and managed AI services to E2A's vendor-neutral contracts, chosen by configuration.** E2A owns the cross-cutting controls ([E2A's table](https://github.com/subhamviky/e2a-framework#challenges-handled-at-a-glance)); this package handles what differs between providers. Detail: [Evidence](#evidence), [what stays neutral and what is vendor](#supported-e2a-versions), [Retries](#retries), and [what is not proven](docs/CHALLENGES.md).
+
+| Challenge | How it is handled | Proof |
+|---|---|---|
+| **Distributed-system (deterministic)** | | |
+| Lock-in to one provider or cloud | A profile per provider, `extends` its cloud profile; switching is configuration; the deployment's release gate checks the profile before deploying | [profiles](tests/test_profiles_and_bindings.py), [release](tests/test_iac_release_conformance.py) |
+| Retry storms across SDK and framework | One retry authority: E2A retries by error class (`llm_sdk_max_retries` = 0); an account or spend limit fails at once and is not retried | [contract](tests/test_llm_contract.py), [adapters](tests/test_llm_adapters.py) |
+| Stores that behave differently per cloud | DynamoDB, Firestore and Cosmos stores each pass E2A's store contract on emulators | [stores](tests/test_stores_contract.py) |
+| Cross-tenant retrieval | Vector search and knowledge bases filter by tenant (S3 Vectors, Bedrock KB, Vertex, OGX) | [AWS](tests/test_aws_services.py), [GCP, Azure, Meta](tests/test_azure_gcp_meta_services.py) |
+| Retired models in production | A model lifecycle table; the release pipeline refuses a retired model | [lifecycle](tests/test_lifecycle.py) |
+| Secrets in profiles | The release gate refuses literal secrets; keys come from the environment | [release](tests/test_iac_release_conformance.py) |
+| **AI-specific (probabilistic)** | | |
+| Providers that answer differently | Every adapter, through the provider's real SDK on a replayed wire, passes E2A's model contract: text, tools, structured output, stream, refusal, DLP, throttle, truncation | [contract](tests/test_llm_contract.py) |
+| Refusals and content filters | Mapped to E2A's `ModelRefusal` (a Foundry output block too); a refusal route on Claude profiles | [adapters](tests/test_llm_adapters.py) |
+| Injection and unsafe content | Bedrock Guardrails, Prompt Shields, Model Armor behind E2A's `ManagedGuardrailStage`; an outage fails closed | [guardrails](tests/test_guardrails_e2a.py), [AWS](tests/test_aws_services.py) |
+| A feature the model lacks | Declared per adapter; a missing one fails at startup, not mid-request | [profiles](tests/test_profiles_and_bindings.py) |
+| Managed agent runtimes reaching writes | `DelegatedRuntime`: read tools only; a material tool can never be given to a runtime | [delegated](tests/test_delegated_runtimes.py) |
+| Free-tier cost | The `gemini_api` daily budget stops calls before they leave the process | [gemini](tests/test_gemini_api.py) |
+
+All account-free and in CI; one profile (`gemini_api`) has also run live with synthetic data.
 
 ## Concrete agents: start here
 
