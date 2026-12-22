@@ -2,7 +2,9 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
-## [Unreleased]
+## v0.3.0
+
+The A2A client's `response` is now the reply `Message` (or `Task`), not the JSON-RPC envelope: callers that read `response["result"]` must read the reply directly. E2A pins unchanged (v1.18.0).
 
 - Give each tenant its own governed MCP gateway session and a token requested for that tenant; `registry.invoke` accepts a long-lived `mcp_gateway`.
 - Build the A2A SDK client with `ClientFactory` instead of the deprecated `A2AClient`; `response` is now the reply `Message` (or `Task`) itself rather than the JSON-RPC envelope.
