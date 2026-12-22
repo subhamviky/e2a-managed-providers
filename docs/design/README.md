@@ -55,7 +55,7 @@ java -jar plantuml.jar -tpng -o ../images diagrams/<name>.puml
 
 ## Release compatibility and evidence
 
-Managed providers v0.2.7 pins E2A v1.18.0 core and adapter sources. The
+Managed providers v0.3.0 pins E2A v1.18.0 core and adapter sources. The
 published adapter package at that source tag is v1.13.0. Its offline Gemini
 compatibility job uses orchestration v0.4.1, which pins the same core. v0.2.6
 with orchestration v0.3.1 remains the pair for E2A v1.16.0.
