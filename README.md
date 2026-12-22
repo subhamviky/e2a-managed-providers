@@ -36,6 +36,8 @@ Hands-on concrete agents built on E2A and these provider bindings: a carrier-inv
 | Commerce, billing or payments platform architecture | [data contracts, task lifecycle and failures](docs/design/CONCRETE_AGENTS_DESIGN.md#111-data-contracts-and-trust-boundaries) → the [finance reference applications](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/docs/PORTFOLIO_ARCHITECTURE_AND_NAVIGATION.md) |
 | A read-only visual tour | [concrete agents tour](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/concrete-agents) (explains the examples; does not run them) |
 
+Managed coding agents (Claude Code, OpenAI Codex, the GitHub Copilot coding agent, Gemini CLI, GitLab Duo) work at build time and integrate with the family through A2C's standing context and `aidlc-verify` gate, not through this repository, which binds the platforms that run agents. See the [platform map, Section 4.1](docs/design/platforms/AGENTIC_PLATFORM_MAP.md#41-managed-coding-agents-on-github-and-gitlab-standing-context-and-the-change-gate).
+
 Live evidence: an 81-case offline eval gate runs in CI. A live Gemini API free-tier run was recorded on 2026-12-21 and CI replays the recording ([report](docs/design/evidence/live-gemini-20261221.md)). The authenticated A2A specialist was deployed once to Cloud Run on 2026-12-21 and torn down ([evidence](docs/design/evidence/cloud-run-20261221/README.md)).
 
 **Design documents:** how each provider's managed services fit E2A (replaced, extended or left
