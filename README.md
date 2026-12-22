@@ -165,7 +165,7 @@ Everything below runs with no account (in CI on every push):
 
 ### Supported E2A versions
 
-Managed providers v0.2.7 pins the Python core and adapters to the E2A v1.18.0 Git tag.
+Managed providers v0.3.0 pins the Python core and adapters to the E2A v1.18.0 Git tag (unchanged from v0.2.7).
 Use the same Git source in consumer manifests, including the adapters subdirectory.
 Consumers on an earlier E2A release should keep their compatible provider tag.
 

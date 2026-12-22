@@ -19,7 +19,7 @@
 
 The current release has six distinct profile paths, including the direct Gemini API profile. The meta_llama_aws name aliases ogx_aws. The matrix is a dated technology comparison. Confirm live service availability independently and use the design index for compatible application pins.
 
-Managed providers v0.2.7 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Introduction
 

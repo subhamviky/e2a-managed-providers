@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "e2a-managed-providers"
-version = "0.2.7"
+version = "0.3.0"
 description = "Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the vendor-neutral E2A contracts, selected by configuration."
 requires-python = ">=3.12"
 license = "Apache-2.0"

@@ -19,7 +19,7 @@
 
 The google_vertex profile binds Vertex Gemini and its Google Cloud services. A Claude-on-Google binding remains a documented design. Verify model access and the selected authentication and inference path independently before adopting it.
 
-Managed providers v0.2.7 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

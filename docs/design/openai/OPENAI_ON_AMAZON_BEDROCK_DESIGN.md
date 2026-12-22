@@ -19,7 +19,7 @@
 
 The shipped AWS provider profiles target Claude and OGX. The OpenAI-on-Bedrock architecture below is documented. Confirm model support and the actual Bedrock request contract before binding an implementation.
 
-Managed providers v0.2.7 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
