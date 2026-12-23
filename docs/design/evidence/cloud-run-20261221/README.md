@@ -89,10 +89,28 @@ predicted one, to update the Agent Card URL and token audience.
 **Teardown (10:19:28–10:19:48 UTC).** It deleted the service, the Artifact
 Registry repository and its images, the secret and the service account.
 
+**Billing (checked 2026-12-23).** The owner exported the billing report for
+21–23 December 2026, grouped by SKU, with one project selected
+([`billing-2026-12-21_2026-12-23.csv`](billing-2026-12-21_2026-12-23.csv), in INR):
+
+| Service | SKU | Usage | Usage cost | Unrounded subtotal |
+|---|---|---|---|---|
+| Cloud Run | Services CPU (request-based) | 19 s | ₹0.04 | ₹0.000000 |
+| Cloud Run | Services memory (request-based) | 9.5 GiB·s | ₹0.00 | ₹0.000000 |
+| Cloud Run | Requests | 14 | ₹0.00 | ₹0.000000 |
+| Artifact Registry | Storage | 0 GiB·month | ₹0.00 | ₹0.000240 |
+| Artifact Registry | Inter-region egress, intercontinental | 0 GiB | ₹0.00 | ₹0.000033 |
+| Secret Manager | Secret access operations | 9 | ₹0.00 | ₹0.000000 |
+| **Total** | | | **₹0.04** | **₹0.000273 (₹0.00 rounded)** |
+
+The ₹0.04 of Cloud Run CPU is cancelled by the report's "other savings" column;
+the export does not say whether that is a free-tier allowance or trial credit.
+The export names no project, so the project selection rests on the owner's
+filter; its SKUs match the resources the deployment created.
+
 ## Not shown by these files
 
 - The pre-flight output of the deploying run was not kept.
-- The billing report has not been checked after teardown.
 - The project still exists until the operator deletes it.
 - Nothing about production identity, monitoring, durable tasks, scale or
   availability. There was one instance, one operator and synthetic data.

@@ -48,7 +48,7 @@ the files do not show says so.
 | Cold-start and request latency from `logs.txt` | Request latencies 2.4–17.3 ms, one unauthenticated request 442 ms (cause not known). Single samples; no cold start was measured |
 | Time the service was up (deploy → teardown) | 10:07:12 → 10:19:33 UTC (service deleted), about 12 minutes |
 | Teardown output (all four resources deleted or absent) | All four deleted (`teardown.log`) |
-| Billing report checked after teardown (cost shown) | NOT RUN |
+| Billing report checked after teardown (cost shown) | Checked 2026-12-23 from the owner's billing export, 21–23 Dec 2026, by SKU, one project selected ([CSV](evidence/cloud-run-20261221/billing-2026-12-21_2026-12-23.csv)). Usage cost ₹0.04 (Cloud Run CPU, 19 s); after the report's savings column, ₹0.000273, shown as ₹0.00 |
 | Result: PASS / FAIL / NOT RUN | PASS for the smoke steps (second attempt, 5 of 5). A first attempt ran 3 of 5 because the operator's shell lacked the A2A SDK; it is kept in the evidence |
 
 Attach only redacted files from `deploy/gcp/cloudrun/evidence/<stamp>/`. Never
