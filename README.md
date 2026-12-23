@@ -25,6 +25,8 @@ For a read-only walkthrough of configuration-based provider selection behind the
 
 **Concrete agents — consolidated design:** [business case, use cases, HLD, LLD, security, testing and evidence](docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](docs/design/CONCRETE_AGENTS_DESIGN.pdf).
 
+<!-- design-docs-link -->**Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)<!-- /design-docs-link -->
+
 ## Challenges handled at a glance
 
 **e2a-managed-providers binds frontier models and managed AI services to E2A's vendor-neutral contracts, chosen by configuration.** E2A owns the cross-cutting controls ([E2A's table](https://github.com/subhamviky/e2a-framework#challenges-handled-at-a-glance)); this package handles what differs between providers. Detail: [Evidence](#evidence), [what stays neutral and what is vendor](#supported-e2a-versions), [Retries](#retries), and [what is not proven](docs/CHALLENGES.md).
@@ -263,3 +265,36 @@ Provider services, APIs, models, features, regions and availability may change o
 ## Verification and evidence
 
 [Concrete agent verification ledger](docs/design/CONCRETE_AGENT_EVIDENCE_LEDGER.md) summarizes CI-verified examples, local A2A SDK interoperability, ownership boundaries and remaining live managed-service acceptance gates.
+
+<!-- design-docs:begin -->
+## Design documents
+
+Each design document is Markdown here, with a PDF copy to view or download where one exists.
+
+| Document | Read | PDF |
+|---|---|---|
+| **Core and maps:** Managed providers core design | [Markdown](docs/design/core/E2A_MANAGED_PROVIDERS_CORE_DESIGN.md) | [View](docs/design/core/E2A_Managed_Providers_Core_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/core/E2A_Managed_Providers_Core_Design.pdf) |
+| **Core and maps:** Models × clouds matrix | [Markdown](docs/design/matrix/MODEL_CLOUD_MATRIX.md) | [View](docs/design/matrix/Model_Cloud_Matrix.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/matrix/Model_Cloud_Matrix.pdf) |
+| **Core and maps:** Agentic platforms × E2A family map | [Markdown](docs/design/platforms/AGENTIC_PLATFORM_MAP.md) | [View](docs/design/platforms/Agentic_Platform_Map.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/platforms/Agentic_Platform_Map.pdf) |
+| **Anthropic:** Claude operated by Anthropic | [Markdown](docs/design/anthropic/ANTHROPIC_OPERATED_CLAUDE_DESIGN.md) | [View](docs/design/anthropic/Anthropic_Operated_Claude_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/anthropic/Anthropic_Operated_Claude_Design.pdf) |
+| **Anthropic:** Claude on Amazon Bedrock | [Markdown](docs/design/anthropic/CLAUDE_ON_AMAZON_BEDROCK_DESIGN.md) | [View](docs/design/anthropic/Claude_on_Amazon_Bedrock_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/anthropic/Claude_on_Amazon_Bedrock_Design.pdf) |
+| **Anthropic:** Claude in Microsoft Foundry | [Markdown](docs/design/anthropic/CLAUDE_IN_MICROSOFT_FOUNDRY_DESIGN.md) | [View](docs/design/anthropic/Claude_in_Microsoft_Foundry_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/anthropic/Claude_in_Microsoft_Foundry_Design.pdf) |
+| **Anthropic:** Claude on Google Cloud | [Markdown](docs/design/anthropic/CLAUDE_ON_GOOGLE_CLOUD_DESIGN.md) | [View](docs/design/anthropic/Claude_on_Google_Cloud_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/anthropic/Claude_on_Google_Cloud_Design.pdf) |
+| **OpenAI:** OpenAI API | [Markdown](docs/design/openai/OPENAI_API_DESIGN.md) | [View](docs/design/openai/OpenAI_API_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/openai/OpenAI_API_Design.pdf) |
+| **OpenAI:** OpenAI in Microsoft Foundry | [Markdown](docs/design/openai/OPENAI_IN_MICROSOFT_FOUNDRY_DESIGN.md) | [View](docs/design/openai/OpenAI_in_Microsoft_Foundry_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/openai/OpenAI_in_Microsoft_Foundry_Design.pdf) |
+| **OpenAI:** OpenAI on Amazon Bedrock | [Markdown](docs/design/openai/OPENAI_ON_AMAZON_BEDROCK_DESIGN.md) | [View](docs/design/openai/OpenAI_on_Amazon_Bedrock_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/openai/OpenAI_on_Amazon_Bedrock_Design.pdf) |
+| **OpenAI:** OpenAI on Google Cloud | [Markdown](docs/design/openai/OPENAI_ON_GOOGLE_CLOUD_DESIGN.md) | [View](docs/design/openai/OpenAI_on_Google_Cloud_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/openai/OpenAI_on_Google_Cloud_Design.pdf) |
+| **Google Gemini:** Gemini Developer API | [Markdown](docs/design/gemini/GEMINI_API_DESIGN.md) | [View](docs/design/gemini/Gemini_API_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/gemini/Gemini_API_Design.pdf) |
+| **Google Gemini:** Gemini on Google Cloud | [Markdown](docs/design/gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | [View](docs/design/gemini/Gemini_on_Google_Cloud_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/gemini/Gemini_on_Google_Cloud_Design.pdf) |
+| **Meta Llama:** Llama on cloud AI platforms | [Markdown](docs/design/meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md) | [View](docs/design/meta/Llama_on_Cloud_Platforms_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/meta/Llama_on_Cloud_Platforms_Design.pdf) |
+| **Meta Llama:** OGX and self-hosted Llama | [Markdown](docs/design/meta/OGX_SELF_HOSTED_LLAMA_DESIGN.md) | [View](docs/design/meta/OGX_Self_Hosted_Llama_Design.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/meta/OGX_Self_Hosted_Llama_Design.pdf) |
+| **Concrete agents:** Concrete agents: business case to verification | [Markdown](docs/design/CONCRETE_AGENTS_DESIGN.md) | [View](docs/design/CONCRETE_AGENTS_DESIGN.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/design/CONCRETE_AGENTS_DESIGN.pdf) |
+| **Concrete agents:** Concrete agent engineering | [Markdown](docs/design/CONCRETE_AGENT_ENGINEERING.md) | — |
+| **Concrete agents:** Threat model | [Markdown](docs/design/CONCRETE_AGENT_THREAT_MODEL.md) | — |
+| **Concrete agents:** Capability and verification ledger | [Markdown](docs/design/CONCRETE_AGENT_EVIDENCE_LEDGER.md) | — |
+| **Concrete agents:** Cloud Run deployment | [Markdown](docs/design/CLOUD_RUN_DEPLOYMENT.md) | — |
+| **Concrete agents:** Live provider acceptance | [Markdown](docs/design/LIVE_PROVIDER_ACCEPTANCE.md) | — |
+| **Records:** Engineering records (ADRs, security, operations) | [Folder](docs/engineering/) | [View](docs/engineering/E2A_Managed_Providers_Engineering_Records.pdf) · [Download](https://github.com/subhamviky/e2a-managed-providers/raw/main/docs/engineering/E2A_Managed_Providers_Engineering_Records.pdf) |
+
+Every design document across the portfolio, in one table: [design document index](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md).
+<!-- design-docs:end -->
