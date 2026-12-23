@@ -25,7 +25,11 @@ For a read-only walkthrough of configuration-based provider selection behind the
 
 **Concrete agents — consolidated design:** [business case, use cases, HLD, LLD, security, testing and evidence](docs/design/CONCRETE_AGENTS_DESIGN.md) · [PDF](docs/design/CONCRETE_AGENTS_DESIGN.pdf).
 
-<!-- design-docs-link -->**Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)<!-- /design-docs-link -->
+<!-- design-docs-link -->
+
+**Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)
+
+<!-- /design-docs-link -->
 
 ## Challenges handled at a glance
 
