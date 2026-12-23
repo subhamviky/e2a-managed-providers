@@ -18,6 +18,7 @@ terraform). Nothing in the server changes.
 """
 import abc
 import itertools
+import json
 from typing import Any, Dict, FrozenSet, Optional
 
 import httpx
@@ -27,6 +28,42 @@ from . import config_keys  # noqa: F401
 from .capabilities import Capability
 
 _ids = itertools.count(1)
+
+# JSON-RPC errors that say the tool never ran: parse error, invalid request, unknown method, invalid params
+_NEVER_RAN = frozenset({-32700, -32600, -32601, -32602})
+
+
+def _message(resp: httpx.Response, request_id: Any) -> Dict[str, Any]:
+    """The JSON-RPC answer in an HTTP response, sent as JSON or as an event stream (Streamable
+    HTTP allows both); {} when there is none."""
+    try:
+        if "text/event-stream" not in resp.headers.get("content-type", "").lower():
+            data = resp.json()
+            return data if isinstance(data, dict) else {}
+        for event in resp.text.replace("\r\n", "\n").split("\n\n"):
+            text = "\n".join(line[5:].strip() for line in event.split("\n") if line.startswith("data:"))
+            data = json.loads(text) if text else None
+            # a stream may carry notifications before the answer
+            if isinstance(data, dict) and data.get("id") == request_id and ("result" in data or "error" in data):
+                return data
+    except ValueError:                         # empty, HTML or cut off
+        pass
+    return {}
+
+
+def _typed_result(resp: httpx.Response, request_id: Any) -> Dict[str, Any]:
+    """E2A's typed outcome of one tools/call (core design, Section 6). Success needs a 2xx answer that
+    holds a result. A 4xx, or an error that says the tool never ran, is NOT_COMMITTED. Everything else
+    is UNKNOWN: the request was sent, so the effect may exist and must be reconciled."""
+    data = _message(resp, request_id)
+    result, error = data.get("result"), data.get("error")
+    if resp.is_success and error is None and isinstance(result, dict):
+        return {"status": resp.status_code, "physical_success": not result.get("isError", False), "result": result}
+    code = error.get("code") if isinstance(error, dict) else None
+    definitive = resp.is_client_error or code in _NEVER_RAN
+    return {"status": resp.status_code, "physical_success": False,
+            "error": error if error is not None else f"HTTP {resp.status_code} without a JSON-RPC result",
+            "outcome": PhysicalOutcome.NOT_COMMITTED if definitive else PhysicalOutcome.UNKNOWN}
 
 
 class ManagedMCPGatewayTool(MCPToolService):
@@ -69,14 +106,7 @@ class ManagedMCPGatewayTool(MCPToolService):
             headers["Idempotency-Key"] = kwargs["idempotency_key"]
         async with httpx.AsyncClient(transport=self.transport, timeout=timeout) as client:
             resp = await client.post(endpoint, json=body, headers=headers)
-        data = resp.json() if resp.content else {}
-        if "error" in data or resp.status_code >= 400:
-            definitive = 400 <= resp.status_code < 500 or "error" in data
-            return {"status": resp.status_code, "physical_success": False, "error": data.get("error"),
-                    "outcome": PhysicalOutcome.NOT_COMMITTED if definitive else PhysicalOutcome.UNKNOWN}
-        result = data.get("result", {})
-        return {"status": resp.status_code, "physical_success": not result.get("isError", False),
-                "result": result}
+        return _typed_result(resp, body.get("id"))
 
 
 class BearerGatewayTool(ManagedMCPGatewayTool):

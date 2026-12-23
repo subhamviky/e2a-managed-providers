@@ -305,6 +305,7 @@ Since E2A v1.7.4, `e2a_adapters.ingress` reads the verified claims where each cl
 | Managed agent loop too long | `delegated_max_turns` | `DelegatedTurnLimit` |
 | Material tool offered to a managed runtime | `bind_tool` | `MaterialToolRefused` |
 | Tool 4xx on a material call | Definitive | `NOT_COMMITTED` |
+| MCP gateway answer without a JSON-RPC result (redirect, empty body, HTML page, 5xx, internal error) | The request was sent, so the effect may exist; reconciled. An error that says the tool never ran is definitive | `UNKNOWN`, or `NOT_COMMITTED` when it never ran |
 | Timeout after a material request was sent | Never repeated blindly; reconciled | `UNKNOWN` → `RECOVERY_REQUIRED` → reconciliation |
 | Stale resume or decision | Checkpoint compare-and-set | refused |
 | Identity not verified, foreign tenant | `identity_at_ingress` | `IdentityRefused` → 401 / 403 |
