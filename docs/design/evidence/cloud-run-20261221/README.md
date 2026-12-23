@@ -118,6 +118,6 @@ not be complete in either export.
 ## Not shown by these files
 
 - The pre-flight output of the deploying run was not kept.
-- The project still exists until the operator deletes it.
+- The deployment project was deleted by the owner on 2026-12-21, after teardown (owner's statement; no deletion record is kept here).
 - Nothing about production identity, monitoring, durable tasks, scale or
   availability. There was one instance, one operator and synthetic data.
