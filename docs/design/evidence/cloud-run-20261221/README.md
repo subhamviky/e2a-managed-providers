@@ -105,8 +105,10 @@ Registry repository and its images, the secret and the service account.
 
 The ₹0.04 of Cloud Run CPU is cancelled by the report's "other savings" column;
 the export does not say whether that is a free-tier allowance or trial credit.
-The export names no project, so the project selection rests on the owner's
-filter; its SKUs match the resources the deployment created.
+The owner found no option in the report to exclude credits, so ₹0.04 (usage
+cost, before savings) is the cost before any credit. The export names no
+project; the owner confirmed that the one project selected was the deployment
+project, and its SKUs match the resources the deployment created.
 
 ## Not shown by these files
 
