@@ -8,9 +8,10 @@
 
 | Reader | Start with | Then |
 | --- | --- | --- |
-| Customer-facing applied AI, forward deployed engineer, solutions architect | §1 business case, §2 use cases, §3 requirements | §6 sequence, the [offline evals](../../examples/concrete_agents/evals/README.md), the [threat model](CONCRETE_AGENT_THREAT_MODEL.md), the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) |
-| Agentic AI platform architect | §4 ownership, §5 implementation map, §9 decisions | [governed capabilities on E2A](../../examples/concrete_agents/governed/README.md), §11 operational blueprint, [Cloud Run deployment](CLOUD_RUN_DEPLOYMENT.md), [ADR 0009](../engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md) |
-| Commerce, billing or payments platform architect | §1 business case, §7 trust boundaries, §11.1–11.3 data contracts, task lifecycle and failures | the deterministic decision and approval separation in §5, then the finance reference applications linked from the [showcase navigation guide](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/docs/PORTFOLIO_ARCHITECTURE_AND_NAVIGATION.md) |
+| Applied AI architect, specialist solutions architect | §1 business case, §3 requirements, §7 trust boundaries, §11.1 data contracts | how the agent meets the system of record through the deterministic approval separation in §5, then the [provider design documents](README.md) and the [models × clouds matrix](matrix/MODEL_CLOUD_MATRIX.md) |
+| Forward deployed engineer, applied AI engineer | §1 business case, §2 use cases, §3 requirements | §6 sequence, the [offline evals](../../examples/concrete_agents/evals/README.md), the [threat model](CONCRETE_AGENT_THREAT_MODEL.md), the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) |
+| Platform architect, first choice: agentic AI platforms | §4 ownership, §5 implementation map, §9 decisions | [governed capabilities on E2A](../../examples/concrete_agents/governed/README.md), §11 operational blueprint, [Cloud Run deployment](CLOUD_RUN_DEPLOYMENT.md), [ADR 0009](../engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md) |
+| Platform architect, also: charging, billing and settlement platforms | §1 business case, §7 trust boundaries, §11.1–11.3 data contracts, task lifecycle and failures | the deterministic decision and approval separation in §5, then the finance reference applications linked from the [showcase navigation guide](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/docs/PORTFOLIO_ARCHITECTURE_AND_NAVIGATION.md) |
 
 ## 1. Business case and motivation
 
