@@ -89,26 +89,31 @@ predicted one, to update the Agent Card URL and token audience.
 **Teardown (10:19:28–10:19:48 UTC).** It deleted the service, the Artifact
 Registry repository and its images, the secret and the service account.
 
-**Billing (checked 2026-12-23).** The owner exported the billing report for
-21–23 December 2026, grouped by SKU, with one project selected
-([`billing-2026-12-21_2026-12-23.csv`](billing-2026-12-21_2026-12-23.csv), in INR):
+**Billing (checked 2026-12-23).** The owner exported the billing report twice
+for 21–23 December 2026, grouped by SKU, with the deployment project selected
+(confirmed by the owner; the exports name no project, and their SKUs match the
+resources the deployment created). Amounts are in INR.
 
-| Service | SKU | Usage | Usage cost | Unrounded subtotal |
+- [`billing-2026-12-21_2026-12-23-no-promotions.csv`](billing-2026-12-21_2026-12-23-no-promotions.csv):
+  the report's credit filter with promotional credits (the free-trial credit) and
+  negotiated savings not selected. This is the cost before the trial credit.
+- [`billing-2026-12-21_2026-12-23-all-credits.csv`](billing-2026-12-21_2026-12-23-all-credits.csv):
+  the default view, with every credit applied.
+
+| Service | SKU | Usage | Before trial credit (unrounded) | All credits applied (unrounded) |
 |---|---|---|---|---|
-| Cloud Run | Services CPU (request-based) | 19 s | ₹0.04 | ₹0.000000 |
-| Cloud Run | Services memory (request-based) | 9.5 GiB·s | ₹0.00 | ₹0.000000 |
-| Cloud Run | Requests | 14 | ₹0.00 | ₹0.000000 |
-| Artifact Registry | Storage | 0 GiB·month | ₹0.00 | ₹0.000240 |
-| Artifact Registry | Inter-region egress, intercontinental | 0 GiB | ₹0.00 | ₹0.000033 |
-| Secret Manager | Secret access operations | 9 | ₹0.00 | ₹0.000000 |
-| **Total** | | | **₹0.04** | **₹0.000273 (₹0.00 rounded)** |
+| Cloud Run | Services CPU (request-based) | 19 s | ₹0.042152 | ₹0.000000 |
+| Cloud Run | Services memory (request-based) | 9.5 GiB·s | ₹0.002195 | ₹0.000000 |
+| Cloud Run | Requests | 14 | ₹0.000000 | ₹0.000000 |
+| Artifact Registry | Storage | 0 GiB·month | ₹0.000246 | ₹0.000240 |
+| Artifact Registry | Inter-region egress, intercontinental | 0 GiB | ₹0.000034 | ₹0.000033 |
+| Secret Manager | Secret access operations | 9 | ₹0.000000 | ₹0.000000 |
+| **Total** | | | **₹0.044627 (₹0.04)** | **₹0.000273 (₹0.00)** |
 
-The ₹0.04 of Cloud Run CPU is cancelled by the report's "other savings" column;
-the export does not say whether that is a free-tier allowance or trial credit.
-The owner found no option in the report to exclude credits, so ₹0.04 (usage
-cost, before savings) is the cost before any credit. The export names no
-project; the owner confirmed that the one project selected was the deployment
-project, and its SKUs match the resources the deployment created.
+With promotional credits not selected, the "other savings" column is zero, so
+the Cloud Run offset in the default view came from the trial credit, not a
+free-tier allowance. Billing data can lag by a day, so usage on 23 December may
+not be complete in either export.
 
 ## Not shown by these files
 

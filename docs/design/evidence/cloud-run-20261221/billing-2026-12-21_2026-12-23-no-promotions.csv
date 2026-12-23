@@ -1,0 +1,10 @@
+Service description,Service ID,SKU description,SKU ID,Usage amount,Usage unit,Usage cost (₹),Negotiated savings (₹),Savings programmes (₹),Other savings (₹),Unrounded subtotal (₹),Subtotal (₹),Percent change in subtotal compared to previous period
+Cloud Run,152E-C115-5142,Services CPU (Request-based billing),4856-B847-F1EB,19,second,0.04,0.00,0.00,0.00,0.042152,0.04,New
+Cloud Run,152E-C115-5142,Services Memory (Request-based billing),02A2-9231-36A6,9.5,gibibyte second,0.00,0.00,0.00,0.00,0.002195,0.00,New
+Artifact Registry,149C-F9EC-3994,Artifact Registry Storage,8502-299A-ABAF,0,gibibyte month,0.00,0.00,0.00,0.00,0.000246,0.00,New
+Artifact Registry,149C-F9EC-3994,Artifact Registry Network Inter Region Egress Intercontinental (Excl Oceania),F867-73D9-ACCD,0,gibibyte,0.00,0.00,0.00,0.00,0.000034,0.00,New
+Cloud Run,152E-C115-5142,Requests,2DA5-55D3-E679,14,count,0.00,0.00,0.00,0.00,0.000000,0.00,New
+Secret Manager,EE82-7A5E-871C,Secret access operations,EBA7-264F-2D2C,9,count,0.00,0.00,0.00,0.00,0.000000,0.00,New
+,,,,,,,,,Subtotal,0.044627,0.04
+,,,,,,,,,Tax,0.000000,0.00
+,,,,,,,,,Filtered total,0.044627,0.04
