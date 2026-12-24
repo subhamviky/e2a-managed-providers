@@ -20,10 +20,10 @@ Mapping decisions
 """
 from typing import Any, AsyncIterator, Dict, FrozenSet, List
 
-from e2a import resolve_config
+from e2a import ModelRefusal, resolve_config
 
 from ...capabilities import Capability as C
-from ...codec import gemini_to_result, messages_to_gemini, tools_to_gemini
+from ...codec import ProviderResponseError, as_dict, gemini_to_result, messages_to_gemini, tools_to_gemini
 from ...managed_llm import ManagedLLMService
 from ...managed_rag import ManagedEmbeddingModel
 
@@ -126,9 +126,23 @@ class VertexGeminiLLMService(ManagedLLMService):
         return gemini_to_result(response)
 
     async def _stream(self, client, request) -> AsyncIterator[str]:
+        finished = False
         async for chunk in await client.aio.models.generate_content_stream(**request):
-            if chunk.text:
-                yield chunk.text
+            raw = as_dict(chunk)
+            if not raw.get("candidates") and not (raw.get("prompt_feedback") or {}).get("block_reason"):
+                continue                              # a usage-only chunk carries no answer state
+            # The codec decides (EMP-005): an abnormal finish raises, a policy
+            # finish is a refusal; thought summaries are not yielded as text.
+            parsed = gemini_to_result(raw)
+            finish = (raw["candidates"][0].get("finish_reason") if raw.get("candidates") else None)
+            finished = finished or finish is not None
+            if parsed["text"] and (parsed.get("metadata") or {}).get("stop_reason") != "refusal":
+                yield parsed["text"]
+            if (parsed.get("metadata") or {}).get("stop_reason") == "refusal":
+                raise ModelRefusal(self.provider, str(request.get("model", "")), parsed.get("text", ""),
+                                   str((parsed.get("metadata") or {}).get("refusal_category") or ""))
+        if not finished:
+            raise ProviderResponseError(self.provider, "stream_ended_without_finish_reason")
 
 
 class VertexGeminiEmbeddingModel(ManagedEmbeddingModel):

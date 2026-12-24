@@ -21,6 +21,41 @@ llm_service (this replaces the earlier DelegatedAgent, which overrode a protecte
 Each runtime here implements `_run_session(messages, config, tenant_id, session, kwargs)` and
 its client.
 """
-from e2a import DelegatedRuntime, DelegatedTurnLimit, MaterialToolRefused
+from typing import Any, Dict, Optional
+
+from e2a import DelegatedRuntime, DelegatedTurnLimit, MaterialToolRefused, ModelRefusal
+
+from .codec import ProviderResponseError, result
 
 __all__ = ["DelegatedRuntime", "DelegatedTurnLimit", "MaterialToolRefused"]
+
+
+def delegated_result(provider: str, data: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
+    """The canonical result of a delegated runtime's {text, usage, stop_reason} reply.
+    An error object, a failed/cancelled/terminated stop, or a reply with no text
+    field at all raises instead of returning empty text as a success (EMP-005);
+    a refusal stop is E2A's typed ModelRefusal."""
+    if not isinstance(data, dict):
+        raise ProviderResponseError(provider, "malformed_response", type(data).__name__)
+    error = data.get("error") or data.get("errorMessage") or data.get("error_message")
+    if error:
+        if isinstance(error, dict):
+            detail = ": ".join(str(x) for x in (error.get("code") or error.get("status"),
+                                                error.get("message")) if x)
+            raise ProviderResponseError(provider, error.get("status") or error.get("code") or "error", detail)
+        raise ProviderResponseError(provider, "error", str(error))
+    stop = data.get("stop_reason")
+    if stop is None and data.get("status") in ("failed", "cancelled", "canceled", "terminated", "error",
+                                               "refusal", "incomplete", "in_progress", "running"):
+        stop = data["status"]
+    stop = stop or "end_turn"
+    if stop == "refusal":
+        raise ModelRefusal(provider, "", str(data.get("text") or "the delegated agent refused"), "refusal")
+    if stop not in ("end_turn", "max_tokens", "completed", "success", "SUCCESS"):
+        raise ProviderResponseError(provider, stop)
+    if "text" not in data:
+        raise ProviderResponseError(provider, "malformed_response", "no text field")
+    usage = data.get("usage") or {}
+    return result(data.get("text") or "", input_tokens=usage.get("input_tokens", 0),
+                  output_tokens=usage.get("output_tokens", 0),
+                  stop_reason="max_tokens" if stop == "max_tokens" else "end_turn", request_id=request_id)

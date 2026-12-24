@@ -23,7 +23,7 @@ from e2a import resolve_config
 from ...capabilities import Capability as C
 from ...guardrails import ManagedGuardrailStage, Verdict
 from ...iac import TerraformInfraProvisioner
-from ...managed_rag import ManagedReranker, ManagedVectorIndex
+from ...managed_rag import ManagedReranker, ManagedVectorIndex, VectorIndexWriteError
 from ...mcp_gateway import ManagedMCPGatewayTool
 from ...observability import ManagedObservability
 from ...release import ManagedReleasePipeline
@@ -79,19 +79,42 @@ class AzureAISearchIndex(_AzureRest, ManagedVectorIndex):
             resp.raise_for_status()
             return resp.json() if resp.content else {}
 
+    def _index(self, docs, names=None):
+        """One indexing batch. Azure answers 207 with a per-document result list:
+        a document with status false was refused although the call succeeded, so
+        it is raised with its chunk id, never counted as written (EMP-006)."""
+        resp = self._post("index", {"value": docs})
+        failed, detail = [], ""
+        for item in resp.get("value") or []:
+            if item.get("status") is False or int(item.get("statusCode") or 0) >= 400:
+                failed.append((names or {}).get(item.get("key"), item.get("key")))
+                detail = detail or str(item.get("errorMessage") or item.get("statusCode") or "")
+        if failed:
+            raise VectorIndexWriteError("Azure AI Search", [str(f) for f in failed], detail)
+
     def upsert(self, namespace, chunks, vectors):
         docs = [{"@search.action": "mergeOrUpload", "id": _key(f"{namespace}/{c['metadata']['chunk_id']}"),
                  "namespace": namespace, "doc_id": c["metadata"].get("doc_id"), "chunk_id": c["metadata"]["chunk_id"],
                  "text": c["text"], "metadata": json.dumps(c["metadata"]), "embedding": list(v)}
                 for c, v in zip(chunks, vectors)]
+        names = {d["id"]: d["chunk_id"] for d in docs}
         for i in range(0, len(docs), 1000):
-            self._post("index", {"value": docs[i:i + 1000]})
+            self._index(docs[i:i + 1000], names)
 
     def delete(self, namespace, doc_id):
-        hits = self._post("search", {"search": "*", "filter": f"namespace eq '{namespace}' and doc_id eq '{doc_id}'",
-                                     "select": "id", "top": 1000}).get("value", [])
-        if hits:
-            self._post("index", {"value": [{"@search.action": "delete", "id": h["id"]} for h in hits]})
+        # Page until nothing is left (EMP-008): one search returns at most 1000
+        # ids, so a longer document needs repeated rounds. The round limit
+        # stops a service that keeps returning the same ids from looping here.
+        esc = lambda v: str(v).replace("'", "''")     # OData string literal
+        for _ in range(100):
+            hits = self._post("search", {"search": "*",
+                                         "filter": f"namespace eq '{esc(namespace)}' and doc_id eq '{esc(doc_id)}'",
+                                         "select": "id", "top": 1000}).get("value", [])
+            if not hits:
+                return
+            self._index([{"@search.action": "delete", "id": h["id"]} for h in hits])
+        raise VectorIndexWriteError("Azure AI Search", [str(doc_id)],
+                                    "still present after 100 delete rounds of 1000")
 
     def search(self, namespace, query_text, query_vector, top_k):
         body = {"search": query_text, "filter": f"namespace eq '{namespace}'", "top": int(top_k),

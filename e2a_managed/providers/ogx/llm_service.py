@@ -24,14 +24,16 @@ OpenAI-compatible moderation endpoint configured on the server, switched on per 
 (`ogx_guardrails`). E2A's always-on stage on AWS is Bedrock Guardrails (the profile binds it).
 """
 import re
+import time
 from typing import Any, AsyncIterator, Dict, FrozenSet, List, Optional
 
-from e2a import BasePromptRegistry, resolve_config
+from e2a import BasePromptRegistry, ModelRefusal, resolve_config
 
 from ...capabilities import Capability as C
-from ...codec import as_dict, messages_to_openai_chat, openai_chat_to_result, tools_to_openai_chat
+from ...codec import (ProviderResponseError, as_dict, messages_to_openai_chat, openai_chat_to_result,
+                      tools_to_openai_chat)
 from ...managed_llm import ManagedLLMService
-from ...managed_rag import ManagedEmbeddingModel, ManagedVectorIndex
+from ...managed_rag import ManagedEmbeddingModel, ManagedVectorIndex, VectorIndexWriteError
 from ..openai_azure.delegated_runtime import ResponsesAgentRuntime
 
 TENANT_HEADER = "x-tenant-id"
@@ -103,7 +105,15 @@ class OGXLLMService(ManagedLLMService):
     async def _stream(self, client, request) -> AsyncIterator[str]:
         stream = await client.chat.completions.create(**request, stream=True)
         async for chunk in stream:
-            for choice in as_dict(chunk).get("choices") or []:
+            raw = as_dict(chunk)
+            if raw.get("error"):
+                error = raw["error"] if isinstance(raw["error"], dict) else {}
+                raise ProviderResponseError(self.provider, error.get("code") or "error",
+                                            str(error.get("message") or ""))
+            for choice in raw.get("choices") or []:
+                if choice.get("finish_reason") == "content_filter":
+                    raise ModelRefusal(self.provider, str(request.get("model", "")),
+                                       "blocked by the provider's content filter", "content_filter")
                 text = (choice.get("delta") or {}).get("content")
                 if text:
                     yield text
@@ -179,6 +189,32 @@ class OGXVectorIndex(ManagedVectorIndex):
             self.client.vector_stores.files.delete(file_id, vector_store_id=store, extra_headers=headers)
             self.client.files.delete(file_id, extra_headers=headers)
 
+    def _await_file(self, store: str, namespace: str, attached: Any, chunk_id: str) -> None:
+        """An attached file indexes asynchronously: `in_progress` is not indexed
+        yet, and `failed`/`cancelled` never will be. Wait for the final status
+        (bounded by ogx_vector_file_timeout) and raise with the chunk id, so the
+        document lands in failed_keys instead of counting as indexed (EMP-006)."""
+        headers = tenant_headers(namespace)
+        timeout = float(resolve_config("ogx_vector_file_timeout", self.config))
+        interval = float(resolve_config("ogx_vector_file_poll_interval", self.config))
+        deadline = time.monotonic() + timeout
+        status = getattr(attached, "status", None)
+        checked = status is not None
+        while status in ("in_progress", "queued", "processing") or not checked:
+            if status is not None and time.monotonic() >= deadline:
+                raise VectorIndexWriteError("OGX vector store", [chunk_id],
+                                            f"still {status} after {timeout:g}s")
+            if status is not None:
+                time.sleep(min(interval, max(0.0, deadline - time.monotonic())))
+            attached = self.client.vector_stores.files.retrieve(
+                attached.id, vector_store_id=store, extra_headers=headers)
+            status, checked = getattr(attached, "status", None), True
+        if status != "completed":
+            error = getattr(attached, "last_error", None)
+            detail = getattr(error, "message", None) or (error.get("message") if isinstance(error, dict) else None)
+            raise VectorIndexWriteError("OGX vector store", [chunk_id],
+                                        f"file status {status}" + (f": {detail}" if detail else ""))
+
     def upsert(self, namespace, chunks, vectors):
         store = self._store(namespace, create=True)
         headers = tenant_headers(namespace)
@@ -189,8 +225,9 @@ class OGXVectorIndex(ManagedVectorIndex):
             meta = {k: str(v) for k, v in c["metadata"].items()}
             uploaded = self.client.files.create(file=(f"{meta['chunk_id']}.txt", c["text"].encode("utf-8")),
                                                 purpose="assistants", extra_headers=headers)
-            self.client.vector_stores.files.create(vector_store_id=store, file_id=uploaded.id, attributes=meta,
-                                                   extra_headers=headers)
+            attached = self.client.vector_stores.files.create(vector_store_id=store, file_id=uploaded.id,
+                                                              attributes=meta, extra_headers=headers)
+            self._await_file(store, namespace, attached, meta["chunk_id"])
 
     def delete(self, namespace, doc_id):
         store = self._store(namespace, create=False)

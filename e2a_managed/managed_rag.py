@@ -26,6 +26,18 @@ from e2a import BaseEmbeddingModel, BaseIndexingPipeline, BaseRAGPipeline, BaseR
 from . import config_keys  # noqa: F401
 from .capabilities import Capability
 
+
+class VectorIndexWriteError(RuntimeError):
+    """The search service refused some documents of a write (EMP-006): the HTTP
+    call succeeded but individual documents failed, so the write must not be
+    reported as indexed. `failed_keys` names the refused chunk/document keys."""
+
+    def __init__(self, service: str, failed_keys: List[str], detail: str = "") -> None:
+        self.service, self.failed_keys = service, list(failed_keys)
+        super().__init__(f"{service} refused {len(self.failed_keys)} document(s): "
+                         f"{', '.join(self.failed_keys)}" + (f" ({detail})" if detail else ""))
+
+
 _WORD = re.compile(r"[a-z0-9]+")
 _STOP = set("a an and are as at be by can do does for from has have how i if in is it its of on or our the "
             "their this to we what when which who why will with within".split())
@@ -147,7 +159,11 @@ def lexical_groundedness(answer: str, retrieved: List[dict]) -> float:
 
 
 class ParagraphIndexingPipeline(BaseIndexingPipeline):
-    """Write side: one chunk per paragraph, chunk id = '<doc>#<n>', upserted idempotently."""
+    """Write side: one chunk per paragraph, chunk id = '<doc>#<n>'. Re-ingesting
+    a document replaces it: its old chunks are deleted before the new ones are
+    written, so a shorter new version leaves nothing stale behind (EMP-007).
+    If the write then fails, the document is in failed_keys and a retry
+    re-ingests it whole."""
     namespace_prefix = "rag"
 
     def __init__(self, embedding_model: BaseEmbeddingModel, vector_index: BaseVectorIndex,
@@ -155,6 +171,13 @@ class ParagraphIndexingPipeline(BaseIndexingPipeline):
         self.embedding_model, self.vector_index = embedding_model, vector_index
         if namespace_prefix:
             self.namespace_prefix = namespace_prefix
+
+    def _write_index(self, chunks, vectors, config=None, tenant_id=None, **kwargs):
+        namespace = f"{self.namespace_prefix}_{tenant_id}"
+        for doc_id in dict.fromkeys((c.get("metadata") or {}).get("doc_id") for c in chunks):
+            if doc_id is not None:
+                self.vector_index.delete(namespace, doc_id)
+        super()._write_index(chunks, vectors, config, tenant_id=tenant_id, **kwargs)
 
     def _chunk_documents(self, document, config=None, **kwargs):
         paragraphs = [p.strip() for p in document["text"].split("\n\n") if p.strip()]
