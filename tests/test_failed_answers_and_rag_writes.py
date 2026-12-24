@@ -1,10 +1,13 @@
 """EMP-005/006/007/008/010: a failed answer or a refused document is never a success."""
 import io
 import json
+import math
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
+import yaml
 from e2a import ModelRefusal
 
 from e2a_managed.clouds.aws.bedrock import AgentCoreRuntime, S3VectorsIndex
@@ -541,3 +544,38 @@ def test_release_gate_with_rag_eval_still_passes():
     report = ManagedReleasePipeline({}, profile=None, rag_eval=lambda config: 0.9).run_pipeline(
         {"faithfulness_threshold": 0.5}, skip_tests=True)
     assert report["status"] == "SUCCESS", report.get("error")
+
+
+def test_release_gate_without_rag_eval_is_incomplete_and_rolls_nothing_out():
+    report = ManagedReleasePipeline({}, profile=None).run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
+    assert report["status"] == "FAILED" and report["error"].startswith("INCOMPLETE")
+    assert "release_rag_eval_required" in report["error"]
+    assert "rag_eval_score" not in report and "deployment_metadata" not in report
+
+
+@pytest.mark.parametrize("where", ["project", "run", "call", "environment"])
+def test_a_project_can_opt_out_and_the_report_invents_no_score(where, monkeypatch):
+    if where == "environment":
+        monkeypatch.setenv("RELEASE_RAG_EVAL_REQUIRED", "false")
+    off = {"release_rag_eval_required": False}
+    report = ManagedReleasePipeline(off if where == "project" else {}, profile=None).run_pipeline(
+        {"faithfulness_threshold": 0.5, **(off if where == "run" else {})}, skip_tests=True,
+        **(off if where == "call" else {}))
+    assert report["status"] == "SUCCESS", report.get("error")
+    assert report["deployment_metadata"]["rag_evaluation"] == "NOT_EVALUATED"
+    assert math.isnan(report["rag_eval_score"])
+
+
+def test_an_opt_out_does_not_switch_off_an_evaluation_that_is_bound():
+    pipeline = ManagedReleasePipeline({"release_rag_eval_required": False}, profile=None, rag_eval=lambda config: 0.4)
+    assert pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)["status"] == "FAILED"
+    pipeline.rag_eval = lambda config: 0.9
+    report = pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
+    assert report["rag_eval_score"] == 0.9 and report["deployment_metadata"]["rag_evaluation"] == "EVALUATED"
+
+
+@pytest.mark.parametrize("cloud", ["aws", "azure", "gcp"])
+def test_the_deploy_workflows_require_the_evaluation_unless_asked_to_skip_it(cloud):
+    text = (Path(__file__).parents[1] / f".github/workflows/deploy-{cloud}.yml").read_text()
+    assert yaml.load(text, yaml.BaseLoader)["on"]["workflow_dispatch"]["inputs"]["skip_rag_eval"]["default"] == "false"
+    assert "RELEASE_RAG_EVAL_REQUIRED: ${{ !inputs.skip_rag_eval }}" in text

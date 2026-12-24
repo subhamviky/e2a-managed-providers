@@ -60,6 +60,8 @@ MANAGED_KEYS = [
               "(a retired model fails the release)"),
     ConfigKey("llm_sdk_timeout", "LLM_SDK_TIMEOUT", 60.0, float, _COMMON,
               "ManagedLLMService — SDK HTTP timeout; the E2A deadline still bounds every call"),
+    ConfigKey("release_rag_eval_required", "RELEASE_RAG_EVAL_REQUIRED", True, _bool, _COMMON,
+              "ManagedReleasePipeline — False: a project with nothing to evaluate releases without a rag_eval function"),
     ConfigKey("fallback_model_id", "LLM_FALLBACK_MODEL_ID", None, str, _COMMON,
               "ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1)"),
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
