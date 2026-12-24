@@ -2,8 +2,9 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
-## Unreleased
+## v0.3.1
 
+- **Pin E2A core and adapters v1.20.0**, the version the whole family now shares, so this package installs together with A2C and orchestration v0.4.2. No provider behavior change from the pin itself.
 - **The managed MCP gateway tool no longer reports a posting as done or not done without proof (EMP-001). Behaviour change.** A redirect or an empty answer counted as `COMMITTED`, a 5xx with a JSON-RPC error counted as `NOT_COMMITTED` although the posting may have happened, and an event-stream answer or an HTML error page raised an untyped exception. Now only a 2xx answer that holds a JSON-RPC result is a success. A 4xx, or a JSON-RPC error that says the tool never ran (-32700, -32600, -32601, -32602), is `NOT_COMMITTED`. Everything else is `UNKNOWN` and must be reconciled, as Section 6 of the core design says. Event-stream answers are read. This applies to the AgentCore, API Management, IAP and bearer gateway tools. `tests/test_mcp_gateway.py` covers 21 answers.
 
 ## v0.3.0
