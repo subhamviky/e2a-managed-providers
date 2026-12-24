@@ -201,8 +201,9 @@ Everything below runs with no account (in CI on every push):
 
 ### Supported E2A versions
 
-Managed providers v0.3.3 pins the Python core and adapters to the E2A v1.20.2 Git tag, the version A2C v1.14.4
-and orchestration v0.4.4 pin too, so the family installs together. v0.3.2 remains the pin for E2A v1.20.1.
+Managed providers v0.4.0 pins the Python core and adapters to the E2A v1.20.2 Git tag, the version A2C v1.14.4
+and orchestration v0.4.4 pin too, so the family installs together. v0.3.3 pins the same
+versions, and v0.3.2 remains the pin for E2A v1.20.1.
 Use the same Git source in consumer manifests, including the adapters subdirectory.
 Consumers on an earlier E2A release should keep their compatible provider tag.
 

@@ -10,7 +10,6 @@ itself; function tools come back to the caller. This runtime:
 The same class drives OpenAI on Azure and OGX's OpenAI-compatible Responses API
 (the ogx profile binds a subclass that changes the client and adds OGX's tenant header).
 """
-import json
 from typing import Any, Dict, List
 
 from ...codec import messages_to_openai_responses, openai_responses_to_result, tools_to_openai_responses
@@ -20,6 +19,7 @@ from .llm_service import azure_openai_credential, azure_v1_base_url, mcp_tools
 
 class ResponsesAgentRuntime(DelegatedRuntime):
     provider = "openai_responses_agent"
+    include = ("reasoning.encrypted_content",)    # nothing is stored: the reasoning travels with the calls
 
     def _build_client(self, config, kwargs):
         from openai import AsyncOpenAI
@@ -53,6 +53,8 @@ class ResponsesAgentRuntime(DelegatedRuntime):
                 req["tools"] = tools
             if effort:
                 req["reasoning"] = {"effort": effort}
+                if self.include:
+                    req["include"] = list(self.include)
             req.update(self._request_extras(cfg, tenant_id))
             out = openai_responses_to_result(await client.responses.create(**req))
             used_in += out["metadata"]["input_tokens"]
@@ -61,8 +63,8 @@ class ResponsesAgentRuntime(DelegatedRuntime):
             if not calls:
                 out["metadata"].update(input_tokens=used_in, output_tokens=used_out, tokens_used=used_in + used_out)
                 return out
-            for call in calls:                          # replay the calls, then their outputs
-                items.append({"type": "function_call", "call_id": call["id"], "name": call["name"],
-                              "arguments": json.dumps(call["arguments"])})
+            # replay the calls with the reasoning that led to them, then their outputs
+            items += messages_to_openai_responses([{"role": "assistant", "tool_calls": calls}])[1]
+            for call in calls:
                 items.append({"type": "function_call_output", "call_id": call["id"],
                               "output": await self.run_tool(call["name"], call["arguments"], tenant_id, cfg, session)})

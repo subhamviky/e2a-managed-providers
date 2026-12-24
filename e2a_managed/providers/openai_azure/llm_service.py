@@ -112,6 +112,8 @@ class OpenAIResponsesLLMService(ManagedLLMService):
         effort = self._effort(self._param("reasoning_effort", config, kwargs))
         if effort:
             req["reasoning"] = {"effort": effort}
+            if not req["store"]:            # nothing is stored, so the reasoning travels with the tool calls
+                req["include"] = ["reasoning.encrypted_content"]
         if kwargs.get("response_schema"):
             req["text"] = {"format": {"type": "json_schema", "name": "e2a_output",
                                       "schema": kwargs["response_schema"], "strict": False}}

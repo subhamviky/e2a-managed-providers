@@ -38,6 +38,10 @@ CASES = {
     "result": (answer(result=OK), "COMMITTED"),
     "result in an event stream": (stream({"id": "ID", "result": OK}), "COMMITTED"),
     "result after a notification": (stream(PROGRESS, {"id": "ID", "result": OK}), "COMMITTED"),
+    "complete": (answer(result={"resultType": "complete", **OK}), "COMMITTED"),
+    "waits for an answer (EMP-044)": (answer(result={"resultType": "input_required", "requestState": "s"}), "NOT_COMMITTED"),
+    "a task that still runs": (answer(result={"resultType": "task", "taskId": "1"}), "UNKNOWN"),
+    "a type nobody knows": (answer(result={"resultType": None}), "UNKNOWN"),
     "tool error": (answer(result={"isError": True, "content": []}), "NOT_COMMITTED"),
     "4xx with an error": (error(400, -32603), "NOT_COMMITTED"),
     "4xx with a page": (raw(403, text="<html>no</html>"), "NOT_COMMITTED"),
@@ -73,7 +77,8 @@ def test_the_outcome_is_typed_from_the_answer(respond, outcome):
     out = asyncio.run(gateway(respond, sent).execute({"amount": 20}, {}, tenant_id="t1", idempotency_key="k"))
     assert out["outcome"].value == outcome and out["physical_success"] is (outcome == "COMMITTED")
     assert len(sent) == 1
-    assert ("result" in out) != ("error" in out)
+    refused_by_tool = bool((out.get("result") or {}).get("isError"))
+    assert ("error" in out) is not (out["physical_success"] or refused_by_tool)
 
 
 class Post(BaseAgent):

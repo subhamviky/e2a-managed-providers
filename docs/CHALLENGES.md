@@ -47,6 +47,12 @@
   `BaseReranker`), not from a client-side fusion, which was removed with E2A v1.6.1.
   OpenSearch Serverless would give native hybrid at higher cost.
 
+* **A shared S3 Vectors index has one key space for all tenants**, so the key holds the namespace
+  (`<namespace>/<chunk id>`). An index filled before v0.4.0 must be filled anew.
+* **Reasoning models want their reasoning back with a tool result**: Gemini thought signatures,
+  Claude thinking blocks, OpenAI encrypted reasoning items. The first tool call of a result carries
+  them as `provider_data`; an application sends `tool_calls` back unchanged and never reads it.
+
 ## Design tensions
 
 * **Double ownership.** Retries, quotas, caching and screening exist on both sides. The

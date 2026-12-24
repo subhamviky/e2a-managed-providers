@@ -140,6 +140,8 @@ class MCPWireGateway:
         result = self._rpc("tools/call", {"name": name, "arguments": arguments})
         if result.get("isError"):
             raise AgentError("MCP tool returned an error")
+        if result.get("resultType", "complete") != "complete":
+            raise AgentError("MCP tool did not complete")          # input_required, or a task that still runs
         return result
 
 def configured_gateway() -> MCPWireGateway:

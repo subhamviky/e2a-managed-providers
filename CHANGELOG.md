@@ -2,6 +2,14 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.4.0
+
+E2A pins unchanged (core v1.20.2, adapters 1.13.1).
+
+- **S3 Vectors: two tenants can store the same document id (EMP-002). Behaviour change: fill a new index.** The key of a vector was the chunk id alone, so in a shared index the second tenant replaced the first tenant's passage. The key is now `<namespace>/<chunk id>`. Search results keep the chunk id without the namespace. An index filled with an earlier version still holds the old keys: create a new index, ingest the documents again, set `vector_index_name` to it, then delete the old index. Ingesting into the old index would leave both copies of a passage. An index per tenant was not affected, but its keys change too.
+- **Reasoning goes back to the model with a tool result (EMP-021, EMP-022).** Gemini 3 needs the thought signature of a function call returned, Claude needs its thinking blocks, and OpenAI needs its reasoning items when nothing is stored. The adapters dropped them. The first tool call of a result now carries them as opaque `provider_data`. **Send the `tool_calls` of a result back unchanged**, also after storing them as JSON. The data holds no answer text, another provider ignores it, and it is left out when the calls were changed. OpenAI requests with a reasoning effort and `store: false` now ask for `reasoning.encrypted_content`.
+- **The managed MCP gateway tool reads `resultType` (EMP-044). Behaviour change.** Since MCP revision 2026-07-28 a tool can answer `input_required`, which counted as a finished posting. It is now `NOT_COMMITTED`, with the answer in `result`. Any other type that is not `complete`, such as a task that still runs, is `UNKNOWN` and must be reconciled. An answer without a type is complete, as before.
+
 ## v0.3.3
 
 - **Pin E2A core v1.20.2 and adapters 1.13.1.** The DynamoDB and Firestore stores of the profiles now recognise their own write after a lost answer. It installs together with A2C v1.14.4 and orchestration v0.4.4. No provider code change.
