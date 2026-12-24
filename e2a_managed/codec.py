@@ -27,6 +27,16 @@ from typing import Any, Dict, List, Optional, Tuple
 Msg = Dict[str, Any]
 
 
+class ProviderResponseError(RuntimeError):
+    """The provider ended the answer in a failed, cancelled or unfinished state
+    (EMP-005). Raised instead of returning the partial text as a success, so E2A
+    reports the call FAILED; a policy stop is a refusal result, not this error."""
+
+    def __init__(self, provider: str, status: Any, detail: str = "") -> None:
+        self.provider, self.status = provider, status
+        super().__init__(f"{provider} response ended as {status}" + (f": {detail}" if detail else ""))
+
+
 def as_dict(obj: Any) -> Dict[str, Any]:
     if obj is None:
         return {}
@@ -152,6 +162,8 @@ def messages_to_anthropic(messages: List[Msg], cache_system: bool = False) -> Tu
 
 def anthropic_to_result(message: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
     m = as_dict(message)
+    if m.get("stop_reason") == "pause_turn":       # the server-side loop paused: not a finished answer
+        raise ProviderResponseError("anthropic", "pause_turn")
     text, calls, turn = [], [], []
     for block in m.get("content") or []:
         if block.get("type") == "text":
@@ -201,6 +213,23 @@ def messages_to_openai_responses(messages: List[Msg]) -> Tuple[Optional[str], Li
 
 def openai_responses_to_result(response: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
     r = as_dict(response)
+    status = r.get("status")
+    incomplete_reason = (r.get("incomplete_details") or {}).get("reason")
+    if status == "incomplete" and incomplete_reason == "content_filter":
+        out = result("blocked by the provider's content filter", stop_reason="refusal",
+                     request_id=request_id, model=r.get("model"))
+        out["metadata"]["refusal_category"] = "content_filter"
+        return out
+    if status not in (None, "completed") and not (status == "incomplete"
+                                                  and incomplete_reason == "max_output_tokens"):
+        # failed / cancelled / still running / incomplete for another reason: the
+        # partial output is not an answer (EMP-005). A missing status is left
+        # alone: some OpenAI-compatible servers omit it on a finished response.
+        error = r.get("error") if isinstance(r.get("error"), dict) else {}
+        detail = (": ".join(str(x) for x in (error.get("code"), error.get("message")) if x)
+                  or (str(r["error"]) if r.get("error") else "")
+                  or (str(incomplete_reason) if status == "incomplete" else ""))
+        raise ProviderResponseError("openai", status, detail)
     text, calls, turn = [], [], []
     for item in r.get("output") or []:
         kind = item.get("type")
@@ -253,16 +282,26 @@ def messages_to_openai_chat(messages: List[Msg]) -> List[Msg]:
 
 def openai_chat_to_result(completion: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
     c = as_dict(completion)
-    choice = (c.get("choices") or [{}])[0]
+    if c.get("error"):
+        error = c["error"] if isinstance(c["error"], dict) else {}
+        raise ProviderResponseError("openai", error.get("code") or "error", str(error.get("message") or ""))
+    if not c.get("choices"):
+        raise ProviderResponseError("openai", "no_choices")
+    choice = c["choices"][0]
     msg = choice.get("message") or {}
     calls = [{"id": t.get("id"), "name": t["function"]["name"], "arguments": _args(t["function"].get("arguments"))}
              for t in msg.get("tool_calls") or []]
     usage = c.get("usage") or {}
     finish = choice.get("finish_reason")
-    stop = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens",
+    stop = {"stop": "end_turn", "tool_calls": "tool_use", "function_call": "tool_use", "length": "max_tokens",
             "content_filter": "refusal"}.get(finish, finish)
-    if msg.get("refusal"):
-        return result(msg["refusal"], stop_reason="refusal", request_id=request_id, model=c.get("model"))
+    if finish is not None and stop == finish:        # an end state we do not know is not a success
+        raise ProviderResponseError("openai", finish)
+    if msg.get("refusal") or stop == "refusal":
+        out = result(msg.get("refusal") or "blocked by the provider's content filter", stop_reason="refusal",
+                     request_id=request_id, model=c.get("model"))
+        out["metadata"]["refusal_category"] = "content_filter" if stop == "refusal" else ""
+        return out
     return result(msg.get("content") or "", calls, input_tokens=usage.get("prompt_tokens", 0),
                   output_tokens=usage.get("completion_tokens", 0), stop_reason=stop, request_id=request_id,
                   model=c.get("model"))
@@ -323,9 +362,23 @@ def messages_to_gemini(messages: List[Msg]) -> Tuple[Optional[str], List[Msg]]:
     return system or None, contents
 
 
+# Gemini finishes that are a policy decline (a refusal E2A routes), as opposed to
+# a failed generation (MALFORMED_FUNCTION_CALL, OTHER, ...), which raises.
+_GEMINI_REFUSAL_FINISHES = frozenset({"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII",
+                                      "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION"})
+
+
 def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
     r = as_dict(response)
-    cand = (r.get("candidates") or [{}])[0]
+    block_reason = (r.get("prompt_feedback") or {}).get("block_reason")
+    if not r.get("candidates"):
+        if block_reason:                              # the prompt itself was refused
+            out = result("blocked by the provider's content filter", stop_reason="refusal",
+                         request_id=request_id or r.get("response_id"), model=r.get("model_version"))
+            out["metadata"]["refusal_category"] = str(block_reason).lower()
+            return out
+        raise ProviderResponseError("google", "no_candidates")
+    cand = r["candidates"][0]
     text, calls, turn = [], [], []
     for i, part in enumerate(((cand.get("content") or {}).get("parts")) or []):
         if part.get("thought"):
@@ -342,18 +395,26 @@ def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[st
             calls.append({"id": call_id, "name": fc["name"],
                           "arguments": _args(fc.get("args"))})
             turn.append({"call": call_id, **signature, **({"native_id": True} if fc.get("id") else {})})
-    _keep_turn("google", turn, calls)
     usage = r.get("usage_metadata") or {}
     finish = cand.get("finish_reason")
-    stop = "tool_use" if calls else {"STOP": "end_turn", "MAX_TOKENS": "max_tokens", "SAFETY": "refusal",
-                                     "PROHIBITED_CONTENT": "refusal", "BLOCKLIST": "refusal"}.get(finish, finish)
-    if (r.get("prompt_feedback") or {}).get("block_reason"):
-        stop = "refusal"
+    finish = getattr(finish, "name", finish)          # an SDK enum that was not dumped to JSON
+    if finish is not None and finish not in ("STOP", "MAX_TOKENS") and finish not in _GEMINI_REFUSAL_FINISHES \
+            and not block_reason:
+        # MALFORMED_FUNCTION_CALL / OTHER / UNEXPECTED_TOOL_CALL / ...: a failed
+        # or cut-off generation, never a success with the partial text (EMP-005).
+        raise ProviderResponseError("google", finish, str(cand.get("finish_message") or ""))
+    _keep_turn("google", turn, calls)
+    refusal = finish in _GEMINI_REFUSAL_FINISHES or bool(block_reason)
+    stop = "refusal" if refusal else "tool_use" if calls else \
+        {"STOP": "end_turn", "MAX_TOKENS": "max_tokens"}.get(finish, finish)
     inputs = usage.get("prompt_token_count")
     outputs = usage.get("candidates_token_count")
     total_output = (outputs or 0) + (usage.get("thoughts_token_count") or 0)
-    out = result("".join(text), calls, input_tokens=inputs or 0, output_tokens=total_output,
+    out = result("".join(text) or ("blocked by the provider's content filter" if refusal else ""),
+                 [] if refusal else calls, input_tokens=inputs or 0, output_tokens=total_output,
                  stop_reason=stop, request_id=request_id or r.get("response_id"), model=r.get("model_version"))
+    if refusal:
+        out["metadata"]["refusal_category"] = str(block_reason or finish).lower()
     # Preserve legacy metadata. Missing usage must remain distinguishable from zero.
     if inputs is not None and outputs is not None:
         out["usage"] = {"input_tokens": inputs, "output_tokens": total_output}

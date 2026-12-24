@@ -2,6 +2,12 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## Unreleased
+
+- **A failed or cut-off model answer is no longer a success (EMP-005). Behaviour change.** An OpenAI Responses answer that ends `failed`/`cancelled`/unfinished, a Gemini finish such as `MALFORMED_FUNCTION_CALL`/`OTHER`, a stream that ends on `response.failed`/`response.incomplete` or without its terminal event, a terminated or broken-off Claude Managed Agents session, and an AgentCore / Vertex Agent Engine error object now raise `ProviderResponseError` (the call ends FAILED) instead of returning empty or partial text as SUCCESS. A content-filter stop (OpenAI `incomplete`/`content_filter`, Gemini `RECITATION`/`SPII` and the other policy finishes, a blocked Gemini prompt) is a refusal, routed like any other `ModelRefusal`. `max_output_tokens`/`MAX_TOKENS` truncation is unchanged.
+- **Documents the search service refused are no longer reported as indexed (EMP-006, EMP-007, EMP-008). Behaviour change.** Azure AI Search per-document results are read on upsert and delete: a refused document raises `VectorIndexWriteError` naming its chunk id, so it lands in `failed_keys`. An OGX vector-store file is awaited to its final status (bounded by `ogx_vector_file_timeout`); `failed`/`cancelled` raises the same way. Re-ingesting a document through `ParagraphIndexingPipeline` deletes its old chunks first, so a shorter new version leaves no stale paragraph searchable; if the write then fails, the document is in `failed_keys` and a retry re-ingests it whole. Azure delete pages until nothing is left (a document over 1,000 chunks is fully removed), and Vertex delete honours `vertex_delete_ids` for documents another process indexed.
+- **The release gate no longer passes a RAG evaluation that never ran (EMP-010). Behaviour change.** With no `rag_eval` bound, `ManagedReleasePipeline` raises `RagEvalNotConfigured` and the pipeline ends FAILED instead of recording a score of 1.0, a PASSED gate and SUCCESS. Bind `rag_eval=` to run the gate; the deploy workflows, which bound none, now fail at this stage until an evaluation is wired in.
+
 ## v0.4.1
 
 - **Pin E2A core v1.22.0 and adapters 1.14.0.** No provider code change. The new Core and adapters change behaviour; with a cloud profile, note these points:

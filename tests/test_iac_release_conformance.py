@@ -27,7 +27,7 @@ def test_landing_zone_manifest_and_tfvars(profile, tmp_path):
 @pytest.mark.parametrize("profile", PROFILES)
 def test_release_gate_checks_the_profile_before_deploying(profile):
     b = bindings_from_profile(profile)
-    pipeline = type(b.release_pipeline)({}, profile=profile)
+    pipeline = type(b.release_pipeline)({}, profile=profile, rag_eval=lambda config: 0.9)
     report = pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
     assert report["status"] == "SUCCESS", report.get("error")
     assert report["deployment_metadata"]["profile"] == profile

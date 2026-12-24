@@ -21,8 +21,8 @@ import httpx
 from e2a import GCPInfraProvisioner, resolve_config
 
 from ...capabilities import Capability as C
-from ...codec import result
-from ...delegated import DelegatedRuntime
+from ...codec import ProviderResponseError
+from ...delegated import DelegatedRuntime, delegated_result
 from ...guardrails import ManagedGuardrailStage, Verdict
 from ...iac import TerraformInfraProvisioner
 from ...managed_rag import ManagedReranker, ManagedVectorIndex, content_words
@@ -103,12 +103,25 @@ class VertexVectorSearchIndex(_GoogleRest, ManagedVectorIndex):
                 f"{namespace}/{c['metadata']['chunk_id']}")
 
     def delete(self, namespace, doc_id):
-        """removeDatapoints takes ids only. Ids written by this process are remembered; for
-        documents indexed elsewhere the paragraph-chunker ids '<doc>#0..N' are removed
-        (removing an absent id is a no-op). A project with its own chunk ids passes them
-        in config['vertex_delete_ids'] or re-ingests into a fresh index."""
-        ids = sorted(self._written.get((namespace, doc_id), set())) or \
-            [f"{namespace}/{doc_id}#{i}" for i in range(int((self.config.get("profile_settings") or {}).get("vertex_max_chunks_per_doc") or self.config.get("vertex_max_chunks_per_doc") or 256))]
+        """removeDatapoints takes ids only. Ids written by this process are remembered.
+        For documents indexed elsewhere, config `vertex_delete_ids` names their chunk
+        ids (or full datapoint ids; a {doc_id: [ids]} mapping scopes them per
+        document) and exactly those are removed (EMP-008). Without either, the
+        paragraph-chunker ids '<doc>#0..N' are removed (removing an absent id is a
+        no-op), N = vertex_max_chunks_per_doc."""
+        configured = self.config.get("vertex_delete_ids")
+        if configured is None:
+            configured = (self.config.get("profile_settings") or {}).get("vertex_delete_ids")
+        if configured is None:
+            configured = resolve_config("vertex_delete_ids", self.config)
+        if isinstance(configured, dict):
+            configured = configured.get(doc_id) or configured.get(str(doc_id)) or []
+        ids = set(self._written.get((namespace, doc_id), set()))
+        ids |= {str(c) if str(c).startswith(f"{namespace}/") else f"{namespace}/{c}" for c in configured or []}
+        if not ids:
+            limit = int(resolve_config("vertex_max_chunks_per_doc", self.config) or 256)
+            ids = {f"{namespace}/{doc_id}#{i}" for i in range(limit)}
+        ids = sorted(ids)
         for i in range(0, len(ids), 1000):
             self._post(self._api(resolve_config("vertex_index", self.config), "removeDatapoints"),
                        {"datapoint_ids": ids[i:i + 1000]})
@@ -206,10 +219,11 @@ class VertexAgentEngineRuntime(_GoogleRest, DelegatedRuntime):
         resp = await asyncio.to_thread(self._post, f"https://{location}-aiplatform.googleapis.com/v1/{engine}:query",
                                        {"class_method": "query",
                                         "input": {"messages": messages, "tenant_id": tenant_id}})
-        out = resp.get("output") or {}
-        usage = out.get("usage") or {}
-        return result(out.get("text", ""), input_tokens=usage.get("input_tokens", 0),
-                      output_tokens=usage.get("output_tokens", 0), stop_reason="end_turn")
+        if resp.get("error"):
+            return delegated_result(self.provider, resp)          # raises on the error object (EMP-005)
+        if not isinstance(resp.get("output"), dict):
+            raise ProviderResponseError(self.provider, "malformed_response", "no output object")
+        return delegated_result(self.provider, resp["output"])
 
 
 class IAPGatewayTool(ManagedMCPGatewayTool):
