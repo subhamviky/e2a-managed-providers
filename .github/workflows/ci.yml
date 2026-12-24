@@ -22,8 +22,8 @@ jobs:
       - name: Resolve optional Gemini and adaptive extras against released E2A sources
         run: |
           python -m pip install pytest pytest-asyncio '.[gemini-api]' \
-            'e2a-orchestration[adaptive] @ git+https://github.com/subhamviky/e2a-orchestration.git@v0.4.1' \
-            'e2a-adapters[gcp] @ git+https://github.com/subhamviky/e2a-framework.git@v1.18.0#subdirectory=adapters'
+            'e2a-orchestration[adaptive] @ git+https://github.com/subhamviky/e2a-orchestration.git@v0.4.2' \
+            'e2a-adapters[gcp] @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.0#subdirectory=adapters'
           python -m pip check
           python -I -c 'import e2a_managed, e2a_adapters, e2a_orchestration.adaptive.agents'
           python -I -m pytest -q integration/test_adaptive_gemini.py
@@ -34,6 +34,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: The version has a release tag
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || echo "::warning::v$version has no release tag yet"
       - run: pip install -e ".[dev]"      # the extras alone: nothing installed by name here
       - name: Start DynamoDB Local and the Firestore and Cosmos DB emulators (the profile-bound stores' contract, races included)
         run: |
