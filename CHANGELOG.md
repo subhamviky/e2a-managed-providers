@@ -2,6 +2,10 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.3.2
+
+- **Pin E2A core and adapters v1.20.1**, which closes two cases of a repeated posting. It installs together with A2C v1.14.3 and orchestration v0.4.3. No provider code change.
+
 ## v0.3.1
 
 - **Pin E2A core and adapters v1.20.0**, the version the whole family now shares, so this package installs together with A2C and orchestration v0.4.2. No provider behavior change from the pin itself.
