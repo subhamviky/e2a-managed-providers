@@ -1,5 +1,9 @@
 # Concrete Agents — Business, Architecture, Implementation and Verification
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 **Authoritative repository:** `e2a-managed-providers` · **Source:** `examples/concrete_agents/` · **Updated:** 2026-12-21
 
 > **Evidence boundary:** These are independent portfolio implementations: deterministic fixtures, mocked provider/HTTP integration, local HTTP delegation, and CI-verified official A2A SDK interoperability including signed JWT. Live managed MCP, live Claude inference, deployed Bedrock Knowledge Bases, public A2A hosting and production financial execution are **not** established by this work. An 81-case offline eval gate (golden and prompt-injection cases) runs in CI. A live Gemini API free-tier run was recorded on 2026-12-21 and CI replays the recording ([report](evidence/live-gemini-20261221.md)). The authenticated A2A specialist was deployed once to Cloud Run on 2026-12-21 and torn down ([evidence](evidence/cloud-run-20261221/README.md)). Neither is an operated service. See the [evidence ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md).

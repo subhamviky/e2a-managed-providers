@@ -1,5 +1,9 @@
 # Concrete agent engineering: design and implementation
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ## Purpose
 
 **Current evidence:** [Verified capability ledger](CONCRETE_AGENT_EVIDENCE_LEDGER.md) documents CI results, links and remaining live/deployment gates. The historical implementation plan below is retained for design context, not as a list of unfinished PRs.

@@ -1,5 +1,9 @@
 # Google Gemini — design documents
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Gemini API](https://subhamviky.github.io/e2a-docs/providers/gemini_api/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, Google, Amazon / AWS, Microsoft or any other company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: they were checked on the date shown, against the sources listed in the last section; check them again before use. Provided "as is", without warranty; not legal, compliance, security or procurement advice. Full text: [DISCLAIMER.md](../DISCLAIMER.md).
 
 Google operates Gemini on both routes, but the routes differ in identity (an API key, or Google Cloud IAM), terms, and the services around the model. Hence two documents. Use from AWS or Azure is a section of the Google Cloud document, because the platform, model and terms are the same; only identity and network change. Each document records only what differs from the [core design](../core/E2A_MANAGED_PROVIDERS_CORE_DESIGN.md).

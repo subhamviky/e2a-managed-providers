@@ -1,5 +1,9 @@
 # OpenAI on Amazon Bedrock — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [OpenAI on Azure](https://subhamviky.github.io/e2a-docs/providers/openai_azure/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### OpenAI models operated by AWS: Bedrock Runtime and Mantle (Responses API), and Bedrock Managed Agents
 
 *This document places OpenAI models within E2A when AWS operates them in Amazon Bedrock. Both Bedrock endpoints offer OpenAI's Responses and Chat Completions APIs, so E2A's Responses wire carries over. Several hosted features of the OpenAI API are not available on Bedrock, and AWS's own services take their place. It records only what differs from the core design.*

@@ -1,5 +1,9 @@
 # Gemini on Google Cloud — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Gemini on Google Cloud](https://subhamviky.github.io/e2a-docs/providers/google_vertex/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### Gemini on Gemini Enterprise Agent Platform (formerly Vertex AI), from Google Cloud and from AWS or Azure
 
 *This document places Gemini within E2A when it is called through Google Cloud's Gemini Enterprise Agent Platform, the evolution of Vertex AI. Google operates the service under Google Cloud terms. Identity is Google Cloud IAM, and Google's own services (Vector Search, Ranking, Model Armor, Agent Runtime) are composed around the model. This is the implemented profile `google_vertex`. Section 4 covers the same platform called from AWS or Azure through workload identity federation. It records only what differs from the core design.*

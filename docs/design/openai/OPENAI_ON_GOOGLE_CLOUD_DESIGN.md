@@ -1,5 +1,9 @@
 # OpenAI on Google Cloud — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [OpenAI on Azure](https://subhamviky.github.io/e2a-docs/providers/openai_azure/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### OpenAI frontier models in Google Cloud (private preview), and gpt-oss as a managed open model
 
 *This document places OpenAI models within E2A on Google Cloud's Gemini Enterprise Agent Platform (formerly Vertex AI). There are two offerings. OpenAI's frontier models run within Google Cloud's security perimeter through an OpenAI-compatible Responses endpoint; this is a private preview, granted on request. gpt-oss-120b, an open-weight model, is a generally available managed API. It records only what differs from the core design.*

@@ -1,5 +1,9 @@
 # Claude on Google Cloud (Google Managed) — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Claude on Bedrock](https://subhamviky.github.io/e2a-docs/providers/anthropic_bedrock/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### Claude served by Google in Gemini Enterprise Agent Platform
 
 *This document places Claude within E2A when Google operates Claude as part of Google Cloud's Agent Platform (formerly Vertex AI). Identity, billing, quotas, endpoints and logging are Google Cloud's. The Anthropic-operated offering on Google Cloud is covered in the "Claude operated by Anthropic" document. Like Bedrock, this offering has no Claude Managed Agents, MCP connector or server-side fallback. It records only what differs from the core design.*

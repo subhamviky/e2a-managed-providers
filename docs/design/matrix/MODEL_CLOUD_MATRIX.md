@@ -1,5 +1,9 @@
 # Models × Clouds — Combination Matrix
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### Which frontier model families run on which cloud, how an E2A service reaches each one, and what each cloud adds around the model
 
 *This document is the map across the provider design series. E2A keeps two choices independent: the model family, chosen by binding a model service, and the cloud, chosen by binding a cloud capability pack. This document shows every combination of the four model families with the three clouds, the provider's own API and self-hosting, with each combination's hosting pattern, status, profile and governing document. It also covers calling a model in another cloud, and the managed services each cloud contributes around the model. It replaces the E2A Multi-Cloud AI Ecosystem Reference, which had grown out of date; Section 7 records where each of its parts now lives.*

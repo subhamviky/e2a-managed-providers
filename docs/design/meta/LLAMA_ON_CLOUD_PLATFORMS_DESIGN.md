@@ -1,5 +1,9 @@
 # Llama on Cloud AI Platforms — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### Meta Llama models operated by AWS, Google Cloud and Microsoft: Amazon Bedrock, Gemini Enterprise Agent Platform, Microsoft Foundry
 
 *This document places Meta's Llama models within E2A when a cloud operates them as a managed API. On all three platforms the current Llama models are generally available but are being wound down, with published end-of-life dates. The design therefore treats Llama as a model behind E2A's existing cloud bindings, routed by configuration and protected by a lifecycle check, rather than as a separate stack. It records only what differs from the core design.*

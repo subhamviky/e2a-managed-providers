@@ -1,5 +1,9 @@
 # Gemini Developer API — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Gemini API](https://subhamviky.github.io/e2a-docs/providers/gemini_api/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### Gemini operated by Google through the Gemini Developer API: the Interactions API, managed agents, remote MCP and File Search
 
 *This document places Gemini within E2A when the E2A service calls the Gemini Developer API with an API key. Google operates the service. The Interactions API is now Google's recommended interface; `generateContent` remains fully supported as the legacy one. It records only what differs from the core design. The enterprise route, Gemini on Google Cloud, is a separate document.*

@@ -1,5 +1,9 @@
 # OGX (formerly Llama Stack) and Self-Hosted Llama — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Llama on OGX](https://subhamviky.github.io/e2a-docs/providers/ogx_aws/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### An open, self-hosted agentic API server in front of Llama or any model: the `ogx_aws` profile
 
 *This document places OGX within E2A. OGX is the open-source server formerly called Llama Stack, renamed in April 2026, which now speaks the OpenAI, Anthropic and Google APIs in front of 23 inference providers. The customer runs it, so it is the route for self-hosted Llama weights (pattern 5) and a portable front for managed models. The repository's profile, first built on the Llama Stack client, is migrated to OGX 1.x as `ogx_aws` (with `meta_llama_aws` kept as an alias for one release); Section 2 records what changed and why. It records only what differs from the core design.*
