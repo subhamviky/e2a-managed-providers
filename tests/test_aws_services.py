@@ -43,10 +43,10 @@ def test_s3_vectors_upsert_search_and_tenant_filter():
     chunk = {"text": "Refunds are issued within 14 days.", "metadata": {"chunk_id": "pol.md#0", "doc_id": "pol.md"}}
     with Stubber(c) as stub:
         stub.add_response("put_vectors", {}, {"vectorBucketName": "kb-e2a", "indexName": "e2a", "vectors": [
-            {"key": "pol.md#0", "data": {"float32": [1.0, 0.0]},
+            {"key": "rag_acme/pol.md#0", "data": {"float32": [1.0, 0.0]},
              "metadata": {"chunk_id": "pol.md#0", "doc_id": "pol.md", "namespace": "rag_acme", "text": chunk["text"]}}]})
         stub.add_response("query_vectors", {"vectors": [
-            {"key": "pol.md#0", "distance": 0.1, "metadata": {"text": chunk["text"], "doc_id": "pol.md"}}],
+            {"key": "rag_acme/pol.md#0", "distance": 0.1, "metadata": {"text": chunk["text"], "doc_id": "pol.md"}}],
             "distanceMetric": "cosine"},
             {"vectorBucketName": "kb-e2a", "indexName": "e2a", "topK": 3, "queryVector": {"float32": [1.0, 0.0]},
              "filter": {"namespace": "rag_acme"}, "returnMetadata": True, "returnDistance": True})
@@ -54,6 +54,40 @@ def test_s3_vectors_upsert_search_and_tenant_filter():
         hits = index.search("rag_acme", "when are refunds issued", [1.0, 0.0], 3)
     # vector-only (E2A 1.6.1 plan): no client-side keyword fusion; the reranker adds keyword relevance
     assert hits == [{"chunk_id": "pol.md#0", "text": chunk["text"], "doc_id": "pol.md", "score": 0.9}]
+
+
+class ByKey:
+    """Keeps one vector per key, as S3 Vectors does."""
+    def __init__(self):
+        self.vectors = {}
+
+    def put_vectors(self, vectors, **_):
+        self.vectors.update({v["key"]: v for v in vectors})
+
+    def query_vectors(self, filter, **_):
+        return {"vectors": [dict(v, distance=0.1) for v in self.vectors.values()
+                            if v["metadata"]["namespace"] == filter["namespace"]]}
+
+    def list_vectors(self, **_):
+        return {"vectors": list(self.vectors.values())}
+
+    def delete_vectors(self, keys, **_):
+        for key in keys:
+            del self.vectors[key]
+
+
+def test_two_tenants_can_store_the_same_document_id():
+    """EMP-002: the second tenant replaced the first one's passage."""
+    index = S3VectorsIndex({"s3_vector_bucket": "b", "vector_index_name": "i"}, client=ByKey())
+    # the last two would share a key if the separator were not quoted
+    stored = {("rag_acme", "terms.md#0"): "acme", ("rag_globex", "terms.md#0"): "globex",
+              ("rag_a", "b/x.md#0"): "a", ("rag_a/b", "x.md#0"): "a/b"}
+    for (namespace, chunk_id), text in stored.items():
+        index.upsert(namespace, [{"text": text, "metadata": {"chunk_id": chunk_id, "doc_id": chunk_id[:-2]}}], [[1.0]])
+    for (namespace, chunk_id), text in stored.items():
+        assert [(h["chunk_id"], h["text"]) for h in index.search(namespace, "q", [1.0], 5)] == [(chunk_id, text)]
+    index.delete("rag_acme", "terms.md")
+    assert not index.search("rag_acme", "q", [1.0], 5) and index.search("rag_globex", "q", [1.0], 5)
 
 
 def test_bedrock_rerank_orders_by_relevance():

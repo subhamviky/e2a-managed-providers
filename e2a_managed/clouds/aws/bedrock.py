@@ -19,6 +19,7 @@ service models (request shapes are validated against AWS's own API definitions).
 import json
 import re
 import uuid
+from urllib.parse import quote
 from typing import Any, Dict, FrozenSet, List, Optional
 
 from e2a import BasePromptRegistry, BaseRAGPipeline, resolve_config
@@ -63,7 +64,9 @@ class TitanEmbeddingModel(ManagedEmbeddingModel):
 # ------------------------------------------------------------------------ vector index
 class S3VectorsIndex(ManagedVectorIndex):
     """One S3 Vectors index; tenants are separated by a `namespace` metadata filter
-    (POOL tenancy). SILO tenancy = one index per tenant, set via vector_index_name.
+    (POOL tenancy) and by their own keys, `<namespace>/<chunk id>`, so two tenants can
+    store the same document id. An index filled before v0.4.0 holds keys without the
+    namespace: fill a new index (see the changelog). SILO tenancy = one index per tenant, set via vector_index_name.
     S3 Vectors is vector-only, and so is this index: it declares vector_search, not
     hybrid_search. Keyword relevance is the reranker's job (BedrockReranker on E2A's
     BaseReranker port; the AWS profiles recommend `rerank`), not a client-side fusion here."""
@@ -76,7 +79,8 @@ class S3VectorsIndex(ManagedVectorIndex):
         return resolve_config("s3_vector_bucket", self.config)
 
     def upsert(self, namespace, chunks, vectors):
-        items = [{"key": c["metadata"]["chunk_id"], "data": {"float32": [float(x) for x in v]},
+        # quoted, so that no namespace can contain the separator
+        items = [{"key": f"{quote(namespace, safe='')}/{c['metadata']['chunk_id']}", "data": {"float32": [float(x) for x in v]},
                   "metadata": {**{k: str(val) for k, val in c["metadata"].items()}, "namespace": namespace,
                                "text": c["text"]}} for c, v in zip(chunks, vectors)]
         for i in range(0, len(items), 500):                  # PutVectors batch limit
@@ -101,7 +105,7 @@ class S3VectorsIndex(ManagedVectorIndex):
         resp = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
                                          topK=int(top_k), queryVector={"float32": [float(x) for x in query_vector]},
                                          filter={"namespace": namespace}, returnMetadata=True, returnDistance=True)
-        return [{"chunk_id": h["key"], "text": h["metadata"].get("text", ""),
+        return [{"chunk_id": h["key"].removeprefix(f"{quote(namespace, safe='')}/"), "text": h["metadata"].get("text", ""),
                  **{k: v for k, v in h["metadata"].items() if k not in ("text", "namespace")},
                  "score": round(1 - float(h.get("distance", 0.0)), 4)}
                 for h in resp.get("vectors", [])]

@@ -9,12 +9,17 @@ Canonical conversation
     {"role": "system" | "user" | "assistant" | "tool", "content": str,
      "tool_calls": [{"id", "name", "arguments": dict}],      # assistant only
      "tool_call_id": str}                                     # tool only
+A tool call of a result may carry "provider_data": what the provider needs back with the tool
+result (Claude's thinking blocks, OpenAI's reasoning items, Gemini's thought signatures). Send the
+result's tool_calls back unchanged. It is opaque, only the provider that made it reads it, and it
+holds no answer text.
 Canonical tool declaration (BaseLLMAgentService._compile_tool_schemas)
     {"name", "description", "parameters": <JSON schema>}
 Canonical result (what _dispatch_upstream_call returns to the E2A base class)
     {"text": str, "tool_calls": [...], "metadata": {"tokens_used", "input_tokens",
      "output_tokens", "stop_reason", "provider_request_id", "model"}}
 """
+import base64
 import json
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
@@ -68,6 +73,42 @@ def result(text: str = "", tool_calls: Optional[list] = None, *, input_tokens: i
     return out
 
 
+# ----------------------------------------------------------------------- reasoning between tool turns
+def _keep_turn(provider: str, turn: List[Msg], calls: List[Msg]) -> None:
+    """Attach the assistant turn's order and opaque items to its first tool call. An entry is
+    {"text": True} or {"call": id}, with what belongs to that part, or {"item": <opaque item>}."""
+    if calls and any(set(entry) - {"text", "call"} for entry in turn):
+        calls[0]["provider_data"] = {"provider": provider, "turn": turn}
+
+
+def _kept_turn(provider: str, message: Msg) -> Optional[List[Msg]]:
+    """The turn that `provider` left on this message; None when there is none, when another provider
+    made it, or when the calls are no longer the ones it belongs to."""
+    calls = message.get("tool_calls") or []
+    data = next((c["provider_data"] for c in calls if isinstance(c.get("provider_data"), dict)), None)
+    if not data or data.get("provider") != provider:
+        return None
+    turn = data.get("turn") or []
+    return turn if [e["call"] for e in turn if "call" in e] == [c["id"] for c in calls] else None
+
+
+def _replay(turn: List[Msg], message: Msg):
+    """The kept entries with their canonical content: (entry, text | call | None). The text is the
+    message's own, so what a filter removed from it stays removed; it goes where the text was."""
+    calls = {c["id"]: c for c in message["tool_calls"]}
+    text = str(message.get("content") or "")
+    if text and not any("text" in e for e in turn):
+        yield {"text": True}, text
+        text = ""
+    for entry in turn:
+        if "text" in entry:
+            if text:
+                yield entry, text
+                text = ""
+        else:
+            yield entry, calls.get(entry.get("call"))
+
+
 # ----------------------------------------------------------------------- Anthropic Messages
 def tools_to_anthropic(tools: Optional[List[Msg]], strict: bool = False) -> List[Msg]:
     out = []
@@ -92,9 +133,14 @@ def messages_to_anthropic(messages: List[Msg], cache_system: bool = False) -> Tu
             else:
                 wire.append({"role": "user", "content": [block]})
         elif role == "assistant" and m.get("tool_calls"):
-            blocks: List[Msg] = [{"type": "text", "text": m["content"]}] if m.get("content") else []
-            blocks += [{"type": "tool_use", "id": c["id"], "name": c["name"], "input": c.get("arguments", {})}
-                       for c in m["tool_calls"]]
+            use = lambda c: {"type": "tool_use", "id": c["id"], "name": c["name"], "input": c.get("arguments", {})}
+            turn = _kept_turn("anthropic", m)
+            if turn is not None:            # thinking blocks go back unchanged and in their place
+                blocks = [e["item"] if "item" in e else {"type": "text", "text": x} if "text" in e else use(x)
+                          for e, x in _replay(turn, m)]
+            else:
+                blocks = [{"type": "text", "text": m["content"]}] if m.get("content") else []
+                blocks += [use(c) for c in m["tool_calls"]]
             wire.append({"role": "assistant", "content": blocks})
         else:
             wire.append({"role": "assistant" if role == "assistant" else "user", "content": str(m.get("content", ""))})
@@ -106,12 +152,17 @@ def messages_to_anthropic(messages: List[Msg], cache_system: bool = False) -> Tu
 
 def anthropic_to_result(message: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
     m = as_dict(message)
-    text, calls = [], []
+    text, calls, turn = [], [], []
     for block in m.get("content") or []:
         if block.get("type") == "text":
             text.append(block.get("text", ""))
+            turn.append({"text": True})
         elif block.get("type") == "tool_use":
             calls.append({"id": block["id"], "name": block["name"], "arguments": _args(block.get("input"))})
+            turn.append({"call": block["id"]})
+        elif block.get("type") in ("thinking", "redacted_thinking"):
+            turn.append({"item": {k: v for k, v in block.items() if v is not None}})
+    _keep_turn("anthropic", turn, calls)
     usage = m.get("usage") or {}
     return result("".join(text), calls, input_tokens=usage.get("input_tokens", 0),
                   output_tokens=usage.get("output_tokens", 0), stop_reason=m.get("stop_reason"),
@@ -133,10 +184,16 @@ def messages_to_openai_responses(messages: List[Msg]) -> Tuple[Optional[str], Li
             items.append({"type": "function_call_output", "call_id": m["tool_call_id"],
                           "output": str(m.get("content", ""))})
         elif role == "assistant" and m.get("tool_calls"):
-            if m.get("content"):
-                items.append({"role": "assistant", "content": m["content"]})
-            items += [{"type": "function_call", "call_id": c["id"], "name": c["name"],
-                       "arguments": json.dumps(c.get("arguments", {}))} for c in m["tool_calls"]]
+            call = lambda c: {"type": "function_call", "call_id": c["id"], "name": c["name"],
+                              "arguments": json.dumps(c.get("arguments", {}))}
+            turn = _kept_turn("openai", m)
+            if turn is not None:            # reasoning items go back unchanged, before the call they led to
+                items += [e["item"] if "item" in e else {"role": "assistant", "content": x} if "text" in e else call(x)
+                          for e, x in _replay(turn, m)]
+            else:
+                if m.get("content"):
+                    items.append({"role": "assistant", "content": m["content"]})
+                items += [call(c) for c in m["tool_calls"]]
         else:
             items.append({"role": "assistant" if role == "assistant" else "user", "content": str(m.get("content", ""))})
     return system or None, items
@@ -144,10 +201,14 @@ def messages_to_openai_responses(messages: List[Msg]) -> Tuple[Optional[str], Li
 
 def openai_responses_to_result(response: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
     r = as_dict(response)
-    text, calls = [], []
+    text, calls, turn = [], [], []
     for item in r.get("output") or []:
         kind = item.get("type")
+        # without a stored response, a reasoning item can only be read again from its encrypted content
+        if kind == "reasoning" and (item.get("encrypted_content") or r.get("store")):
+            turn.append({"item": {k: v for k, v in item.items() if v is not None and k != "status"}})
         if kind == "message":
+            turn.append({"text": True})
             for part in item.get("content") or []:
                 if part.get("type") == "output_text":
                     text.append(part.get("text", ""))
@@ -157,6 +218,8 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
         elif kind == "function_call":
             calls.append({"id": item.get("call_id") or item.get("id"), "name": item["name"],
                           "arguments": _args(item.get("arguments"))})
+            turn.append({"call": calls[-1]["id"]})
+    _keep_turn("openai", turn, calls)
     usage = r.get("usage") or {}
     stop = "tool_use" if calls else ("max_tokens" if (r.get("incomplete_details") or {}).get("reason") ==
                                      "max_output_tokens" else "end_turn")
@@ -213,24 +276,47 @@ def tools_to_gemini(tools: Optional[List[Msg]]) -> List[Msg]:
                                         "parameters_json_schema": t["parameters"]} for t in tools]}]
 
 
+def _signature(value: Any) -> Dict[str, str]:
+    """Bytes from the SDK, or the base64 text of its JSON dump, as plain base64 text."""
+    if not value:
+        return {}
+    if isinstance(value, str):
+        value = base64.urlsafe_b64decode(value.replace("+", "-").replace("/", "_") + "=" * (-len(value) % 4))
+    return {"signature": base64.b64encode(value).decode()}
+
+
 def messages_to_gemini(messages: List[Msg]) -> Tuple[Optional[str], List[Msg]]:
     system, rest = split_system(messages)
-    names: Dict[str, str] = {}            # Gemini answers a function by name, not by call id
+    names: Dict[str, str] = {}            # Gemini answers a function by name; its own call id goes along
+    native: Dict[str, str] = {}
     contents: List[Msg] = []
     for m in rest:
         role = m.get("role")
         if role == "tool":
             part = {"function_response": {"name": names.get(m["tool_call_id"], m["tool_call_id"]),
-                                          "response": {"result": m.get("content", "")}}}
+                                          "response": {"result": m.get("content", "")},
+                                          **({"id": native[m["tool_call_id"]]} if m["tool_call_id"] in native else {})}}
             if contents and contents[-1]["role"] == "user" and "function_response" in contents[-1]["parts"][0]:
                 contents[-1]["parts"].append(part)
             else:
                 contents.append({"role": "user", "parts": [part]})
         elif role == "assistant":
-            parts: List[Msg] = [{"text": m["content"]}] if m.get("content") else []
-            for c in m.get("tool_calls") or []:
-                names[c["id"]] = c["name"]
-                parts.append({"function_call": {"name": c["name"], "args": c.get("arguments", {})}})
+            parts: List[Msg] = []
+            turn = _kept_turn("google", m)
+            if turn is None:
+                turn = ([{"text": True}] if m.get("content") else []) + \
+                    [{"call": c["id"]} for c in m.get("tool_calls") or []]
+            for e, x in _replay(turn, m) if m.get("tool_calls") else [({"text": True}, m["content"])] if m.get("content") else []:
+                if "text" in e:
+                    part = {"text": x}
+                else:
+                    names[x["id"]] = x["name"]
+                    part = {"function_call": {"name": x["name"], "args": x.get("arguments", {})}}
+                    if e.get("native_id"):
+                        native[x["id"]] = part["function_call"]["id"] = x["id"]
+                if e.get("signature"):      # Gemini 3 and newer refuse the turn without it
+                    part["thought_signature"] = base64.b64decode(e["signature"])
+                parts.append(part)
             contents.append({"role": "model", "parts": parts})
         else:
             contents.append({"role": "user", "parts": [{"text": str(m.get("content", ""))}]})
@@ -240,12 +326,14 @@ def messages_to_gemini(messages: List[Msg]) -> Tuple[Optional[str], List[Msg]]:
 def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
     r = as_dict(response)
     cand = (r.get("candidates") or [{}])[0]
-    text, calls = [], []
+    text, calls, turn = [], [], []
     for i, part in enumerate(((cand.get("content") or {}).get("parts")) or []):
         if part.get("thought"):
             continue                                  # thought summaries are not the answer
+        signature = _signature(part.get("thought_signature"))
         if part.get("text"):
             text.append(part["text"])
+            turn.append({"text": True, **signature})
         fc = part.get("function_call")
         if fc:
             # Part indexes restart on each response. Preserve native IDs and scope
@@ -253,6 +341,8 @@ def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[st
             call_id = fc.get("id") or f"call_{i}_{r.get('response_id') or request_id or uuid.uuid4().hex}"
             calls.append({"id": call_id, "name": fc["name"],
                           "arguments": _args(fc.get("args"))})
+            turn.append({"call": call_id, **signature, **({"native_id": True} if fc.get("id") else {})})
+    _keep_turn("google", turn, calls)
     usage = r.get("usage_metadata") or {}
     finish = cand.get("finish_reason")
     stop = "tool_use" if calls else {"STOP": "end_turn", "MAX_TOKENS": "max_tokens", "SAFETY": "refusal",

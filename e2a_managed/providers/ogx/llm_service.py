@@ -248,6 +248,7 @@ class OGXResponsesRuntime(ResponsesAgentRuntime):
     """OGX's server-side Responses loop as the delegated runtime: the same loop as the OpenAI
     one, another client, plus the tenant header and OGX's guardrails flag."""
     provider = "ogx_responses"
+    include = ()
 
     def _build_client(self, config, kwargs):
         return ogx_client(config, kwargs, async_=True,

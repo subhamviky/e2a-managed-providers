@@ -53,11 +53,22 @@ def _message(resp: httpx.Response, request_id: Any) -> Dict[str, Any]:
 
 def _typed_result(resp: httpx.Response, request_id: Any) -> Dict[str, Any]:
     """E2A's typed outcome of one tools/call (core design, Section 6). Success needs a 2xx answer that
-    holds a result. A 4xx, or an error that says the tool never ran, is NOT_COMMITTED. Everything else
-    is UNKNOWN: the request was sent, so the effect may exist and must be reconciled."""
+    holds a complete result. A 4xx, or an error that says the tool never ran, is NOT_COMMITTED. Everything else
+    is UNKNOWN: the request was sent, so the effect may exist and must be reconciled.
+
+    Since MCP revision 2026-07-28 a result names its type; without one it is complete. "input_required"
+    asks for more input before the original request can be completed, so nothing is posted yet. Another
+    type, such as a task that still runs, says nothing about the effect."""
     data = _message(resp, request_id)
     result, error = data.get("result"), data.get("error")
     if resp.is_success and error is None and isinstance(result, dict):
+        kind = result.get("resultType", "complete")
+        if kind != "complete":
+            waiting = kind == "input_required"
+            return {"status": resp.status_code, "physical_success": False, "result": result,
+                    "error": "the tool needs more input before it can run (input_required)" if waiting
+                             else f"the result is not complete (resultType {kind!r})",
+                    "outcome": PhysicalOutcome.NOT_COMMITTED if waiting else PhysicalOutcome.UNKNOWN}
         return {"status": resp.status_code, "physical_success": not result.get("isError", False), "result": result}
     code = error.get("code") if isinstance(error, dict) else None
     definitive = resp.is_client_error or code in _NEVER_RAN
