@@ -104,6 +104,7 @@ class OGXLLMService(ManagedLLMService):
 
     async def _stream(self, client, request) -> AsyncIterator[str]:
         stream = await client.chat.completions.create(**request, stream=True)
+        finish, refusal = None, ""
         async for chunk in stream:
             raw = as_dict(chunk)
             if raw.get("error"):
@@ -117,6 +118,12 @@ class OGXLLMService(ManagedLLMService):
                 text = (choice.get("delta") or {}).get("content")
                 if text:
                     yield text
+                refusal += (choice.get("delta") or {}).get("refusal") or ""
+                finish = choice.get("finish_reason") or finish
+        if refusal:
+            raise ModelRefusal(self.provider, str(request.get("model", "")), refusal, "")
+        if finish is None:                            # the stream broke off (EMP-005)
+            raise ProviderResponseError(self.provider, "stream_ended_without_finish_reason")
 
 
 class OGXEmbeddingModel(ManagedEmbeddingModel):

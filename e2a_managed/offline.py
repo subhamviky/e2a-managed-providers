@@ -260,7 +260,7 @@ def sse_anthropic(body, answer, messages) -> bytes:
                 + [("content_block_delta", {"type": "content_block_delta", "index": 0,
                                             "delta": {"type": "text_delta", "text": c}}) for c in chunks]
                 + [("content_block_stop", {"type": "content_block_stop", "index": 0}),
-                   ("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+                   ("message_delta", {"type": "message_delta", "delta": {"stop_reason": msg["stop_reason"], "stop_sequence": None},
                                       "usage": {"output_tokens": msg["usage"]["output_tokens"]}}),
                    ("message_stop", {"type": "message_stop"})])
 
@@ -280,11 +280,12 @@ def sse_openai_responses(body, answer, messages) -> bytes:
 
 def sse_openai_chat(body, answer, messages) -> bytes:
     cid = f"chatcmpl-{uuid.uuid4().hex[:8]}"
+    finish = encode_openai_chat(body, {**answer, "tool_calls": []}, messages)["choices"][0]["finish_reason"]
     chunks = [answer["text"][i:i + 16] for i in range(0, len(answer["text"]), 16)]
     events = [(None, {"id": cid, "object": "chat.completion.chunk", "created": 0, "model": body.get("model"),
                       "choices": [{"index": 0, "delta": {"content": c}, "finish_reason": None}]}) for c in chunks]
     events.append((None, {"id": cid, "object": "chat.completion.chunk", "created": 0, "model": body.get("model"),
-                          "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}))
+                          "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}))
     events.append((None, "[DONE]"))
     return _sse(events)
 

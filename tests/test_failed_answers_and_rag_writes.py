@@ -7,12 +7,13 @@ import httpx
 import pytest
 from e2a import ModelRefusal
 
-from e2a_managed.clouds.aws.bedrock import AgentCoreRuntime
+from e2a_managed.clouds.aws.bedrock import AgentCoreRuntime, S3VectorsIndex
 from e2a_managed.clouds.azure.services import AzureAISearchIndex
 from e2a_managed.clouds.gcp.services import VertexAgentEngineRuntime, VertexVectorSearchIndex
 from e2a_managed.codec import (ProviderResponseError, gemini_to_result, openai_chat_to_result,
                                openai_responses_to_result)
 from e2a_managed.managed_rag import ParagraphIndexingPipeline, VectorIndexWriteError
+from e2a_managed.offline import offline_llm_service
 from e2a_managed.providers.anthropic_aws.delegated_runtime import ClaudeManagedAgentsRuntime
 from e2a_managed.providers.google_vertex.llm_service import VertexGeminiLLMService
 from e2a_managed.providers.ogx.llm_service import OGXLLMService, OGXVectorIndex
@@ -163,6 +164,32 @@ async def test_ogx_chat_stream_content_filter_is_a_refusal():
         await collect(svc._stream(client, {"model": "llama"}))
 
 
+CLAUDE_AND_OGX = ["anthropic_bedrock", "anthropic_claude_platform_aws", "ogx_aws"]
+
+
+async def read_stream(profile, stop=None, cut=False):
+    svc, wire = offline_llm_service(profile, lambda m: {"text": "Half a sentence and some more.", "stop_reason": stop})
+    if cut:                                           # the connection ends before the events that end the answer
+        whole = wire.encode_sse
+        wire.encode_sse = lambda *a: whole(*a).split(b"event: message_delta")[0] \
+            .replace(b'"finish_reason": "stop"', b'"finish_reason": null')
+    return await collect(svc.process_inference_stream([{"role": "user", "content": "hi"}], tenant_id="acme"))
+
+
+@pytest.mark.parametrize("profile", CLAUDE_AND_OGX)
+async def test_claude_and_ogx_streams_that_break_off_or_are_refused_raise(profile):
+    with pytest.raises(ProviderResponseError):
+        await read_stream(profile, cut=True)
+    with pytest.raises(ModelRefusal):
+        await read_stream(profile, "refusal")
+
+
+@pytest.mark.parametrize("profile", CLAUDE_AND_OGX)
+@pytest.mark.parametrize("stop", [None, "max_tokens"])
+async def test_claude_and_ogx_streams_that_end_or_reach_the_token_limit_just_end(profile, stop):
+    assert "".join(await read_stream(profile, stop)) == "Half a sentence and some more."
+
+
 # ----------------------------------------------------------------- EMP-005 delegated runtimes
 async def test_responses_runtime_failed_response_is_not_a_success():
     client = SimpleNamespace(responses=SimpleNamespace(
@@ -212,6 +239,40 @@ async def test_claude_managed_session_terminated_or_broken_off_fails(events):
         {"delegated_runtime_id": "agent_01", "delegated_runtime_environment": "env_01"}, client=client)
     out = await runtime.process_inference([{"role": "user", "content": "hi"}], tenant_id="acme")
     assert out["status"] == "FAILED"
+
+
+def session_event(kind, **fields):
+    return SimpleNamespace(type=kind, **fields)
+
+
+def session_error(retry):
+    return session_event("session.error", error=SimpleNamespace(
+        type="model_overloaded_error", message="overloaded", retry_status=retry and SimpleNamespace(type=retry)))
+
+
+ANSWER = session_event("agent.message", content=[SimpleNamespace(type="text", text="whole answer")])
+IDLE = session_event("session.status_idle", stop_reason=SimpleNamespace(type="end_turn"))
+
+
+@pytest.mark.parametrize("events,status", [
+    ([session_error("retrying"), session_error("retrying"), ANSWER, IDLE], "SUCCESS"),
+    ([session_error("retrying")], "FAILED"),                                   # broke off while retrying
+    ([session_error("retrying"), session_error("exhausted"), IDLE], "FAILED"),
+    ([session_error("terminal"), ANSWER, IDLE], "FAILED"),
+    ([session_error(None), ANSWER, IDLE], "FAILED"),                           # no word that it is retried
+    ([session_error("retrying"), session_event("session.status_terminated")], "FAILED"),
+    ([session_error("retrying"), session_event("session.status_idle",
+                                               stop_reason=SimpleNamespace(type="retries_exhausted"))], "FAILED"),
+])
+async def test_claude_managed_session_error_the_platform_retries_is_not_the_end(events, status):
+    client = SimpleNamespace(beta=SimpleNamespace(sessions=FakeClaudeSessions(events)))
+    out = await ClaudeManagedAgentsRuntime({}, client=client).process_inference(
+        [{"role": "user", "content": "hi"}], tenant_id="acme")
+    assert out["status"] == status, out.get("error")
+    if status == "SUCCESS":
+        assert out["text"] == "whole answer"
+    else:
+        assert "overloaded" in out["error"]                                    # the cause is not lost
 
 
 async def test_agentcore_error_object_is_not_an_empty_success():
@@ -294,6 +355,47 @@ def test_vertex_delete_uses_configured_ids_past_the_guessed_range():
          "vertex_delete_ids": {"pol": ids}}, transport=httpx.MockTransport(handler), token="t")
     index.delete("rag_acme", "pol")
     assert sorted(sent, key=lambda x: int(x.rsplit("#", 1)[1])) == [f"rag_acme/pol#{i}" for i in range(300)]
+
+
+class FakeVertex:
+    def __init__(self):
+        self.points = {}
+
+    def __call__(self, request):
+        body = json.loads(request.content)
+        self.points.update({p["datapoint_id"]: p for p in body.get("datapoints", [])})
+        for i in body.get("datapoint_ids", []):
+            self.points.pop(i, None)
+        return httpx.Response(200, json={})
+
+
+def vertex(fake, **config):
+    return VertexVectorSearchIndex({"vertex_index": "projects/p/locations/l/indexes/1", "gcp_location": "l", **config},
+                                   transport=httpx.MockTransport(fake), token="t")
+
+
+def vertex_chunks(doc_id, *names):
+    return [{"text": "t", "metadata": {"chunk_id": f"{doc_id}#{n}", "doc_id": doc_id}} for n in names]
+
+
+@pytest.mark.parametrize("ids", [["a.md#0", "a.md#1"], ["rag_acme/a.md#0", "rag_acme/a.md#1"]])
+def test_vertex_flat_delete_list_never_removes_another_document(ids):
+    fake = FakeVertex()
+    report = ParagraphIndexingPipeline(FakeEmbedding(), vertex(fake, vertex_delete_ids=ids)).ingest(
+        [{"id": "a.md", "text": "one\n\ntwo"}, {"id": "b.md", "text": "three"}], tenant_id="acme")
+    assert report["indexed"] == 2
+    assert sorted(fake.points) == ["rag_acme/a.md#0", "rag_acme/a.md#1", "rag_acme/b.md#0"]
+
+
+def test_vertex_flat_delete_list_applies_to_the_document_its_ids_name():
+    fake = FakeVertex()
+    for doc_id in ("a", "a#b", "ab"):                 # written by another process
+        vertex(fake).upsert("rag_acme", vertex_chunks(doc_id, 0, 300), [[0.0]] * 2)
+    vertex(fake).upsert("rag_globex", vertex_chunks("a", 0, 300), [[0.0]] * 2)
+    ids = ["a#0", "a#300", "a#b#0", "a#b#300", "ab#0", "rag_globex/a#0", "intro"]
+    vertex(fake, vertex_delete_ids=ids).delete("rag_acme", "a")
+    assert sorted(fake.points) == ["rag_acme/a#b#0", "rag_acme/a#b#300", "rag_acme/ab#0", "rag_acme/ab#300",
+                                   "rag_globex/a#0", "rag_globex/a#300"]
 
 
 # ----------------------------------------------------------------- EMP-006 OGX
@@ -398,6 +500,32 @@ def test_ingest_reports_refused_documents_in_failed_keys():
     report = ParagraphIndexingPipeline(FakeEmbedding(), ogx_index(["failed"])).ingest(
         [{"id": "pol", "text": "Refund window 14 days."}], tenant_id="acme")
     assert report["indexed"] == 0 and report["failed_keys"] == ["pol"]
+
+
+class FakeS3Vectors:
+    def __init__(self):
+        self.vectors = {}
+
+    def put_vectors(self, vectors, **_):
+        self.vectors.update({v["key"]: v for v in vectors})
+
+    def list_vectors(self, **_):
+        return {"vectors": list(self.vectors.values())}
+
+    def delete_vectors(self, keys, **_):
+        assert 1 <= len(keys) <= 500, "DeleteVectors takes 1 to 500 keys"
+        for key in keys:
+            del self.vectors[key]
+
+
+@pytest.mark.parametrize("paragraphs", [500, 501, 1001])
+def test_a_document_of_more_than_500_paragraphs_can_be_replaced_on_s3_vectors(paragraphs):
+    client = FakeS3Vectors()
+    pipeline = ParagraphIndexingPipeline(FakeEmbedding(), S3VectorsIndex({"s3_vector_bucket": "b"}, client=client))
+    long = "\n\n".join(f"p{i}" for i in range(paragraphs))
+    assert pipeline.ingest([{"id": "long.md", "text": long}], tenant_id="acme")["failed_keys"] == []
+    report = pipeline.ingest([{"id": "long.md", "text": "short"}], tenant_id="acme")
+    assert report["indexed"] == 1 and report["failed_keys"] == [] and len(client.vectors) == 1
 
 
 # ----------------------------------------------------------------- EMP-010 release gate

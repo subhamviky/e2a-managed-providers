@@ -129,8 +129,9 @@ MANAGED_KEYS = [
               "VertexAgentEngineRuntime — projects/../reasoningEngines/.."),
     ConfigKey("vertex_delete_ids", "VERTEX_DELETE_IDS", [], _list, _GCP,
               "VertexVectorSearchIndex.delete — the chunk ids (or full datapoint ids) of documents "
-              "indexed by another process, whose ids this process did not write; a mapping "
-              "{doc_id: [chunk ids]} in the config dict scopes them per document"),
+              "indexed by another process, whose ids this process did not write: a mapping "
+              "{doc_id: [chunk ids]} in the config dict, or a list, of which only the ids "
+              "'<doc>#..' of the document being deleted apply"),
     ConfigKey("vertex_max_chunks_per_doc", "VERTEX_MAX_CHUNKS_PER_DOC", 256, int, _GCP,
               "VertexVectorSearchIndex.delete — how many paragraph-chunker ids ('<doc>#0..N') to "
               "remove for a document this process did not write and vertex_delete_ids does not name"),

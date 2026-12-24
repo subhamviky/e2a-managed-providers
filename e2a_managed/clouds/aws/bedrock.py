@@ -98,8 +98,8 @@ class S3VectorsIndex(ManagedVectorIndex):
             token = page.get("nextToken")
             if not token:
                 break
-        if keys:
-            self.client.delete_vectors(vectorBucketName=self.bucket, indexName=self.index_name, keys=keys)
+        for i in range(0, len(keys), 500):                   # DeleteVectors takes at most 500 keys
+            self.client.delete_vectors(vectorBucketName=self.bucket, indexName=self.index_name, keys=keys[i:i + 500])
 
     def search(self, namespace, query_text, query_vector, top_k):
         resp = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
