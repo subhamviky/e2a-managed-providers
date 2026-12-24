@@ -28,8 +28,8 @@ jobs:
       - name: Install minimal HTTP dependency (no cloud account)
         run: |
           python -m pip install 'httpx>=0.27' 'PyJWT[crypto]>=2.9,<3'
-          python -m pip install 'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.1'
-          python -m pip install 'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.1#subdirectory=adapters'
+          python -m pip install 'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.2'
+          python -m pip install 'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.2#subdirectory=adapters'
       - name: Run every synthetic and local-network agent contract test
         run: python -m unittest discover -s examples/concrete_agents -p 'test_*.py' -v
       - name: Report offline contract coverage
@@ -59,8 +59,8 @@ jobs:
         # The same extra ci.yml's orchestration job installs; no package dependency changes.
         run: |
           python -m pip install '.[gemini-api]' 'httpx>=0.27' 'PyJWT[crypto]>=2.9,<3'
-          python -m pip install 'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.1'
-          python -m pip install 'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.1#subdirectory=adapters'
+          python -m pip install 'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.2'
+          python -m pip install 'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.2#subdirectory=adapters'
       - name: Record against a fake upstream, replay, and replay any committed live cassette
         # REQUIRE_GEMINI_SDK=1 turns a missing SDK into a failure instead of a skip.
         # No key is set and no request leaves the runner: the upstream is an httpx MockTransport.

@@ -1,5 +1,9 @@
 # OpenAI API — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [OpenAI on Azure](https://subhamviky.github.io/e2a-docs/providers/openai_azure/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### OpenAI models operated by OpenAI: Responses API, Agents API, remote MCP, file search
 
 *This document places OpenAI models within E2A when OpenAI operates the service and the E2A service calls the OpenAI API directly. It covers the Responses API for model calls, the Agents API (a managed Codex harness) as a delegated runtime, remote MCP servers called by OpenAI, and hosted file search. It records only what differs from the core design.*

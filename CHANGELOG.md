@@ -2,6 +2,11 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.3.3
+
+- **Pin E2A core v1.20.2 and adapters 1.13.1.** The DynamoDB and Firestore stores of the profiles now recognise their own write after a lost answer. It installs together with A2C v1.14.4 and orchestration v0.4.4. No provider code change.
+- Links to the [documentation website](https://subhamviky.github.io/e2a-docs/) in the README and the design documents.
+
 ## v0.3.2
 
 - **Pin E2A core and adapters v1.20.1**, which closes two cases of a repeated posting. It installs together with A2C v1.14.3 and orchestration v0.4.3. No provider code change.

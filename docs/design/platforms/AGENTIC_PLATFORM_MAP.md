@@ -1,5 +1,9 @@
 # Agentic Platforms × E2A Family — Conceptual and Mechanism Map
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### How the agentic coding tools and managed agent platforms of AWS, Microsoft (with GitHub), Google, Anthropic, OpenAI and GitLab correspond to P0, G2C, A2C and E2A, and what binds to what
 
 *Every major provider now offers two halves: tools that build software with agents, and platforms that run agents in production. The E2A family has the same two halves: AI-DLC (P0, G2C, A2C, with `aidlc-change`) builds software, and E2A (with e2a-adapters and e2a-managed-providers) runs it. This document maps the two at two levels. The conceptual view shows, layer by layer, which provider capability plays the role each framework plays. The mechanism view says exactly what replaces, extends, adapts, composes with or leaves to the family, and what this repository implements. Every product fact carries its source and the date it was checked.*

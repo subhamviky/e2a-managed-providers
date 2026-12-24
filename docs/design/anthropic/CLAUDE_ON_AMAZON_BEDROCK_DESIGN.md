@@ -1,5 +1,9 @@
 # Claude on Amazon Bedrock — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Claude on Bedrock](https://subhamviky.github.io/e2a-docs/providers/anthropic_bedrock/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### AWS-operated Claude, with the Bedrock and AgentCore services around it
 
 *This document places Claude within E2A when AWS operates the model in Amazon Bedrock. Inference stays inside the AWS boundary, with no operator access for Anthropic. Identity, network, logging and data handling are AWS's. Bedrock does not offer Claude Managed Agents, the MCP connector or server-side refusal fallback, so E2A and AWS services take those roles. It records only what differs from the core design.*

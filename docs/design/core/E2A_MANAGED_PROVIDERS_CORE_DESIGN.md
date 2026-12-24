@@ -1,5 +1,9 @@
 # E2A Managed Providers — Core Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### High-Level and Low-Level Design: how managed AI and cloud services fit E2A
 
 *This document is the shared basis of every provider design document in this repository. It defines how a managed service of a model provider or a cloud is placed within the E2A framework: replaced, extended, adapted, composed, or left to E2A. It also defines the E2A responsibilities, written once, that every provider document refers to instead of repeating them. Each provider document then records only what differs for that provider and hosting pattern.*

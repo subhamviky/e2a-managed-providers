@@ -1,5 +1,9 @@
 # Claude in Microsoft Foundry — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Claude on Bedrock](https://subhamviky.github.io/e2a-docs/providers/anthropic_bedrock/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### Anthropic-operated Claude in a Foundry resource: hosted on Azure, or hosted on Anthropic
 
 *This document places Claude within E2A when it is deployed in a Microsoft Foundry resource. Anthropic operates the service, on Azure infrastructure ("hosted on Azure") or on Anthropic's own ("hosted on Anthropic"). Access, billing and logging are Azure's. Foundry provides no built-in content filtering for Claude, has no Claude Managed Agents and no server-side fallback, so E2A's governance and Azure AI Content Safety take those roles. It records only what differs from the core design.*

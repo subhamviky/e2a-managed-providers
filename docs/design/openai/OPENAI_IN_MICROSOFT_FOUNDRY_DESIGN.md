@@ -1,5 +1,9 @@
 # OpenAI in Microsoft Foundry — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [OpenAI on Azure](https://subhamviky.github.io/e2a-docs/providers/openai_azure/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 ### Azure OpenAI in Foundry Models: the v1 API, Responses API, default guardrails and Foundry Agent Service
 
 *This document places OpenAI models within E2A when they are deployed as Models sold by Azure in a Microsoft Foundry resource. Microsoft operates the service on Azure. Identity, billing, network and guardrails are Azure's, and the API is OpenAI's Responses API under Azure's v1 base URL. This is the implemented profile `openai_azure`. It records only what differs from the core design.*

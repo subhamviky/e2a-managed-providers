@@ -1,5 +1,9 @@
 # Cloud Run deployment of the A2A finance specialist
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 **Status: one owner run, 2026-12-21.** The specialist was deployed once to a
 Google Cloud free-trial project, passed all five smoke steps against the deployed
 service and was torn down after about 12 minutes. The redacted files are in

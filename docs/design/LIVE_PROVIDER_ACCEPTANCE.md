@@ -1,5 +1,9 @@
 # Live provider acceptance: low-cost, auditable evidence
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+<!-- /e2a-docs-link -->
+
 This is a **manual runbook**, not proof that any live provider was called. Do not put secrets, real invoice records, customer identifiers or unredacted prompts in artifacts.
 
 ## Shared prerequisites
@@ -70,8 +74,8 @@ This is a **manual runbook**, not proof that any live provider was called. Do no
 ```bash
 python3.12 -m venv .venv-live && . .venv-live/bin/activate
 pip install '.[gemini-api]' 'httpx>=0.27' 'PyJWT[crypto]>=2.9,<3' \
-  'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.1' \
-  'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.1#subdirectory=adapters'
+  'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.2' \
+  'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.20.2#subdirectory=adapters'
 read -rs GEMINI_API_KEY && export GEMINI_API_KEY      # typed, not echoed, not in history
 python -m examples.concrete_agents.evals.live --live \
   --model <model-id> --operator <your-name> --repeats 3 --max-requests 60
