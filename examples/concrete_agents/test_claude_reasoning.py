@@ -37,6 +37,18 @@ class ClaudeReasoningTests(unittest.TestCase):
         with self.assertRaises(AgentError):
             analyze(invoice=self.invoice, client=client, model="fixture")
 
+    def test_non_finite_discrepancy_rejected(self):
+        # EMP-019: json.loads accepts NaN/Infinity; the recalculation check
+        # must refuse them instead of validating the proposal. The invoice
+        # here is 110 against 100, so the true discrepancy is 10.
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(discrepancy=bad):
+                client = FakeClient({"status": "review", "invoice_id": "INV-101",
+                                     "discrepancy": bad,
+                                     "rationale": "Difference requires review"})
+                with self.assertRaises(AgentError):
+                    analyze(invoice=self.invoice, client=client, model="fixture")
+
     def test_truncated_response_rejected(self):
         with self.assertRaises(AgentError):
             analyze(invoice=self.invoice, client=FakeClient(stop_reason="max_tokens"),

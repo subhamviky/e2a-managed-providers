@@ -29,10 +29,13 @@ preflight() {
   check "GKE clusters" container clusters list
   check "Cloud SQL instances" sql instances list
   check "Compute Engine VMs" compute instances list
-  out="$(gc run services list --format='value(metadata.name,spec.template.metadata.annotations."autoscaling.knative.dev/minScale")' 2>/dev/null || true)"
-  if echo "$out" | awk '$2 != "" && $2 != "0" {bad=1} END {exit !bad}'; then
-    echo "  FOUND Cloud Run services with min instances > 0:"; printf '    %s\n' "${out//$'\n'/$'\n    '}"; found=1
-  fi
+  # Same rule as check() above: a refused list is "not checked", never
+  # silently clean (EMP-013).
+  if out="$(gc run services list --format='value(metadata.name,spec.template.metadata.annotations."autoscaling.knative.dev/minScale")' 2>/dev/null)"; then
+    if echo "$out" | awk '$2 != "" && $2 != "0" {bad=1} END {exit !bad}'; then
+      echo "  FOUND Cloud Run services with min instances > 0:"; printf '    %s\n' "${out//$'\n'/$'\n    '}"; found=1
+    else echo "  none: Cloud Run services with min instances > 0"; fi
+  else echo "  not checked (API disabled or no permission): Cloud Run services with min instances > 0"; fi
   if [ "$found" = 1 ]; then
     echo "pre-flight found resources that bill while idle; resolve them before deploying"; exit 1
   fi
@@ -101,14 +104,16 @@ done
 PROJECT_NUMBER="$(gc projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 PUBLIC_URL="https://${SERVICE}-${PROJECT_NUMBER}.${REGION}.run.app"
 
-log "deploying $SERVICE (min 0, max 1, concurrency 8, request-based CPU)"
+# CONCRETE_A2A_LIMIT_CONCURRENCY (16) stays above --concurrency (8): uvicorn
+# counts idle keep-alive connections too and 503s at its limit (EMP-015).
+log "deploying $SERVICE (min 0, max 1, concurrency 8, uvicorn limit 16, request-based CPU)"
 gc run deploy "$SERVICE" --region "$REGION" --image "$DIGEST_REF" \
   --service-account "$SA_EMAIL" --port 8080 \
   --min-instances 0 --max-instances 1 --concurrency 8 \
   --cpu 1 --memory 512Mi --timeout 30 --cpu-throttling --no-cpu-boost \
   --ingress all --allow-unauthenticated \
   --set-secrets "CONCRETE_A2A_JWT_PUBLIC_KEY=${SECRET}:latest" \
-  --set-env-vars "CONCRETE_A2A_PUBLIC_URL=${PUBLIC_URL},CONCRETE_A2A_JWT_ISSUER=${ISSUER},CONCRETE_A2A_JWT_AUDIENCE=${PUBLIC_URL},CONCRETE_A2A_LIMIT_CONCURRENCY=8"
+  --set-env-vars "CONCRETE_A2A_PUBLIC_URL=${PUBLIC_URL},CONCRETE_A2A_JWT_ISSUER=${ISSUER},CONCRETE_A2A_JWT_AUDIENCE=${PUBLIC_URL},CONCRETE_A2A_LIMIT_CONCURRENCY=16"
 
 ACTUAL_URL="$(gc run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')"
 if [ "$ACTUAL_URL" != "$PUBLIC_URL" ]; then

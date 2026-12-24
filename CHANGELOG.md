@@ -2,6 +2,10 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## Unreleased
+
+- **Example and Cloud Run fixes (EMP-013 to EMP-019).** `teardown.sh` counts a resource as absent only on a `NOT_FOUND` answer and stops with an error on any other `gcloud` failure (it also verifies the project first); the `deploy.sh` pre-flight reports a refused Cloud Run service list as "not checked". The JWT gate derives its one allowed algorithm from the configured key (RSA → RS256, EC P-256 → ES256) and refuses other key types at start-up, so an EC key no longer starts and then rejects every valid token. uvicorn's concurrency limit is 16, above the Cloud Run `--concurrency 8`, so the eighth concurrent request is not refused with 503. The MCP example client recovers after a failed `notifications/initialized` and re-initializes after the server ends its session. The model tool loop reports `incomplete`/`blocked` instead of `completed` for `finish_reason` `length`/`content_filter` and never runs tool calls from a truncated response. The Bedrock Knowledge Base example filters on `active` before ranking (**the `active` metadata value must be a boolean**). The invoice proposal check refuses non-finite discrepancies (`NaN`/`Infinity`).
+
 ## v0.4.1
 
 - **Pin E2A core v1.22.0 and adapters 1.14.0.** No provider code change. The new Core and adapters change behaviour; with a cloud profile, note these points:
