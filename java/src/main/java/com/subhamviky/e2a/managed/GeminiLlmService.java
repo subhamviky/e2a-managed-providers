@@ -6,6 +6,7 @@ import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
 import com.google.genai.types.HttpOptions;
+import com.google.genai.types.HttpRetryOptions;
 import com.google.genai.types.Part;
 import com.google.genai.types.ThinkingConfig;
 import com.subhamviky.e2a.core.RequestContext;
@@ -107,11 +108,16 @@ public final class GeminiLlmService implements LlmService {
             config.thinkingConfig(thinking);
         }
         Long remaining = Deadlines.remainingMillis(ctx);
+        // Per-request options merge over the client's. One attempt only: E2A's
+        // resilience owns retries, and the SDK's retry backoff would otherwise
+        // run far past the request deadline (EMP-012). The timeout, when the
+        // request carries a deadline, is the call bound.
+        HttpOptions.Builder http = HttpOptions.builder()
+                .retryOptions(HttpRetryOptions.builder().attempts(1).build());
         if (remaining != null) {
-            // Per-request options merge over the client's; the timeout is the call bound.
-            config.httpOptions(HttpOptions.builder()
-                    .timeout((int) Math.min(remaining, Integer.MAX_VALUE)).build());
+            http.timeout((int) Math.min(remaining, Integer.MAX_VALUE));
         }
+        config.httpOptions(http.build());
         GenerateContentResponse response = client.models.generateContent(model, contents, config.build());
         Deadlines.check(ctx);
         // A blocked prompt comes back with promptFeedback and no candidate at all.
