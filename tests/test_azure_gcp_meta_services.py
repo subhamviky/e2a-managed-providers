@@ -52,6 +52,15 @@ def test_azure_ai_search_document_keys_are_url_safe():
     assert "#" not in key and "/" not in key
 
 
+def test_a_quote_in_a_document_id_or_namespace_stays_inside_the_azure_filter():
+    transport, seen = recorder({"/docs/search": {"value": []}})
+    index = AzureAISearchIndex({"azure_search_endpoint": "https://s", "azure_search_api_key": "k"}, transport=transport)
+    index.delete("rag_o'neil", "O'Brien.md")
+    index.search("rag_o'neil", "q", [0.1], 3)
+    assert [body["filter"] for _, body, *_ in seen] == [
+        "namespace eq 'rag_o''neil' and doc_id eq 'O''Brien.md'", "namespace eq 'rag_o''neil'"]
+
+
 @pytest.mark.parametrize("attack,severity,blocked", [(True, 0, "prompt_attack"), (False, 6, "Violence"),
                                                      (False, 0, None)])
 def test_azure_content_safety(attack, severity, blocked):
