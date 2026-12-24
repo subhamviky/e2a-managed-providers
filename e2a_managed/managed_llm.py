@@ -31,7 +31,9 @@ Subclasses implement:
     _stream(client, request)                          -> async iterator of text chunks
 """
 import abc
-from typing import Any, AsyncIterator, Dict, FrozenSet, List, Optional
+import threading
+from collections import OrderedDict
+from typing import Any, AsyncIterator, Callable, Dict, FrozenSet, List, Optional
 
 from e2a import BaseLLMAgentService, resolve_config
 from e2a import ModelRefusal as _E2AModelRefusal
@@ -44,15 +46,43 @@ from . import config_keys  # noqa: F401
 ModelRefusal = _E2AModelRefusal
 
 
+# Every value that decides which account, place and transport settings a provider client uses.
+# Two calls share a client only when all of them are equal. An adapter whose _build_client reads
+# another key adds it to its own `connection_keys`.
+CONNECTION_KEYS = ("llm_sdk_max_retries", "llm_sdk_timeout", "aws_region", "anthropic_aws_workspace_id",
+                   "azure_openai_endpoint", "azure_openai_api_key", "gcp_project", "gcp_location",
+                   "gemini_api_key", "ogx_url", "ogx_api_key")
+
+
+class ClientCache:
+    """The provider clients of one service, one per set of connection values, the least recently
+    used dropped above `limit`. A dropped client is not closed: a running call may still use it.
+    The keys hold credentials, as the clients do, so they are never shown or logged."""
+
+    def __init__(self, limit: int = 32) -> None:
+        self._limit, self._lock, self._clients = limit, threading.Lock(), OrderedDict()
+
+    def get(self, connection: Any, build: Callable[[], Any]) -> Any:
+        with self._lock:
+            if connection not in self._clients:
+                self._clients[connection] = build()
+            self._clients.move_to_end(connection)
+            while len(self._clients) > self._limit:
+                self._clients.popitem(last=False)
+            return self._clients[connection]
+
+
 class ManagedLLMService(BaseLLMAgentService):
     provider: str = "abstract"
     platform: str = ""
     capabilities: FrozenSet[str] = frozenset()
     features: Dict[str, str] = {}
+    connection_keys = CONNECTION_KEYS
 
     def __init__(self, config: Optional[Dict[str, Any]] = None, client: Any = None, **kwargs: Any) -> None:
         super().__init__(config, **kwargs)
         self._client = client               # injected in tests / offline runners; else built lazily
+        self._clients = ClientCache()      # one per set of connection values: a tenant's key stays its own
         fallback = resolve_config("fallback_model_id", self._config)
         if fallback and not resolve_config("model_routes", self._config):
             self._config = {**self._config, "model_routes": [{"on": ["refusal"], "to": fallback}]}
@@ -86,9 +116,11 @@ class ManagedLLMService(BaseLLMAgentService):
         return self.capabilities
 
     def _sdk_client(self, config: Dict[str, Any], kwargs: Dict[str, Any]) -> Any:
-        if self._client is None:
-            self._client = self._build_client({**self._config, **(config or {})}, kwargs)
-        return self._client
+        if self._client is not None:
+            return self._client
+        cfg = {**self._config, **(config or {})}
+        connection = tuple(self._resolve_param(k, cfg, kwargs) for k in self.connection_keys)
+        return self._clients.get(connection, lambda: self._build_client(cfg, kwargs))
 
     def _sdk_options(self, config: Dict[str, Any], kwargs: Dict[str, Any]) -> Dict[str, Any]:
         return {"max_retries": int(self._resolve_param("llm_sdk_max_retries", config, kwargs)),

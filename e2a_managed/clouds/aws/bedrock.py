@@ -262,7 +262,7 @@ class AgentCoreRuntime(DelegatedRuntime):
     provider = "aws_agentcore"
 
     def _build_client(self, config, kwargs):
-        return _boto("bedrock-agentcore", config)
+        return _boto("bedrock-agentcore", {**config, "aws_region": self._resolve_param("aws_region", config, kwargs)})
 
     async def _run_session(self, messages, config, tenant_id, session, kwargs):
         import asyncio
