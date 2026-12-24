@@ -48,12 +48,13 @@ For a read-only walkthrough of configuration-based provider selection behind the
 | Retry storms across SDK and framework | One retry authority: E2A retries by error class (`llm_sdk_max_retries` = 0); an account or spend limit fails at once and is not retried | [contract](tests/test_llm_contract.py), [adapters](tests/test_llm_adapters.py) |
 | Stores that behave differently per cloud | DynamoDB, Firestore and Cosmos stores each pass E2A's store contract on emulators | [stores](tests/test_stores_contract.py) |
 | Cross-tenant retrieval | Vector search and knowledge bases filter by tenant (S3 Vectors, Bedrock KB, Vertex, OGX) | [AWS](tests/test_aws_services.py), [GCP, Azure, Meta](tests/test_azure_gcp_meta_services.py) |
+| One tenant's key or region used for another | One provider client per set of connection values; a value passed for a call holds for that call | [connections](tests/test_client_per_connection.py) |
 | Retired models in production | A model lifecycle table; the release pipeline refuses a retired model | [lifecycle](tests/test_lifecycle.py) |
 | Secrets in profiles | The release gate refuses literal secrets; keys come from the environment | [release](tests/test_iac_release_conformance.py) |
 | **AI-specific (probabilistic)** | | |
 | Providers that answer differently | Every adapter, through the provider's real SDK on a replayed wire, passes E2A's model contract: text, tools, structured output, stream, refusal, DLP, throttle, truncation | [contract](tests/test_llm_contract.py) |
 | Refusals and content filters | Mapped to E2A's `ModelRefusal` (a Foundry output block too); a refusal route on Claude profiles | [adapters](tests/test_llm_adapters.py) |
-| Injection and unsafe content | Bedrock Guardrails, Prompt Shields, Model Armor behind E2A's `ManagedGuardrailStage`; an outage fails closed | [guardrails](tests/test_guardrails_e2a.py), [AWS](tests/test_aws_services.py) |
+| Injection and unsafe content | Bedrock Guardrails, Prompt Shields, Model Armor behind E2A's `ManagedGuardrailStage`; an outage, or a text Model Armor did not fully check, fails closed | [guardrails](tests/test_guardrails_e2a.py), [AWS](tests/test_aws_services.py), [Model Armor](tests/test_azure_gcp_meta_services.py) |
 | A feature the model lacks | Declared per adapter; a missing one fails at startup, not mid-request | [profiles](tests/test_profiles_and_bindings.py) |
 | Managed agent runtimes reaching writes | `DelegatedRuntime`: read tools only; a material tool can never be given to a runtime | [delegated](tests/test_delegated_runtimes.py) |
 | Free-tier cost | The `gemini_api` daily budget stops calls before they leave the process | [gemini](tests/test_gemini_api.py) |
