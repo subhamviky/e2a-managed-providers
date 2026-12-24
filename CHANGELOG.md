@@ -2,6 +2,15 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.4.1
+
+- **Pin E2A core v1.22.0 and adapters 1.14.0.** No provider code change. The new Core and adapters change behaviour; with a cloud profile, note these points:
+  - a target in `secret_headers` or `workload_token_scopes` is a full address (scheme, host and port must be the same), no longer a text prefix;
+  - outbox records that cannot be published are parked after `outbox_max_attempts`: set an alert on `parked` in the sweep report;
+  - with a `tool_policy`, an agent that it does not name gets no tool.
+
+  Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.22.0/CHANGELOG.md). It installs together with orchestration v0.5.2 and A2C v1.17.0.
+
 ## v0.4.0
 
 E2A pins unchanged (core v1.20.2, adapters 1.13.1).
