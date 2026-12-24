@@ -2,6 +2,19 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## Unreleased
+
+- **Java adapters: unfinished answers, deadlines, reasoning effort (EMP-011, EMP-012, EMP-020).**
+  A failed, cancelled or cut-off model answer is no longer returned as a normal
+  `LlmResponse`: refusals (including a blocked Gemini prompt and an OpenAI chat
+  `refusal` field) throw `ModelRefusalException`, other unfinished end states throw the
+  new `ModelIncompleteException` carrying the provider's reason. The request deadline
+  now bounds the call: an expired deadline sends nothing (`DeadlineExceededException`)
+  and the time left is passed as the SDK request timeout. `reasoning_effort` matches
+  Python: Claude `minimal` becomes `low`, OpenAI `max` becomes `high`, and Gemini gets
+  a thinking budget (2.x) or an accepted thinking level (3+), nothing for Gemma. Note
+  the Gemini default `medium` now sends a thinking config, as in Python.
+
 ## v0.4.1
 
 - **Pin E2A core v1.22.0 and adapters 1.14.0.** No provider code change. The new Core and adapters change behaviour; with a cloud profile, note these points:

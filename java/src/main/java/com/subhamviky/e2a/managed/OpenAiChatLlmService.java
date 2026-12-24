@@ -2,12 +2,14 @@ package com.subhamviky.e2a.managed;
 
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.core.RequestOptions;
 import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
 import com.subhamviky.e2a.core.RequestContext;
 import com.subhamviky.e2a.llm.LlmResponse;
 import com.subhamviky.e2a.llm.LlmService;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -39,8 +41,10 @@ public final class OpenAiChatLlmService implements LlmService {
 
     @Override
     public LlmResponse infer(List<Map<String, String>> messages, RequestContext ctx) {
+        Deadlines.check(ctx);
+        String model = ManagedSettings.get(ctx, "model_id", "LLM_MODEL_ID", defaultModel);
         ChatCompletionCreateParams.Builder params = ChatCompletionCreateParams.builder()
-                .model(ManagedSettings.get(ctx, "model_id", "LLM_MODEL_ID", defaultModel))
+                .model(model)
                 .maxCompletionTokens(ManagedSettings.getInt(ctx, "max_output_tokens", "LLM_MAX_OUTPUT_TOKENS", 4096));
         for (Map<String, String> m : messages) {
             String content = m.getOrDefault("content", "");
@@ -50,10 +54,23 @@ public final class OpenAiChatLlmService implements LlmService {
                 default -> params.addUserMessage(content);
             }
         }
-        ChatCompletion completion = client.chat().completions().create(params.build());
+        Long remaining = Deadlines.remainingMillis(ctx);
+        RequestOptions options = remaining == null ? RequestOptions.none()
+                : RequestOptions.builder().timeout(Duration.ofMillis(remaining)).build();
+        ChatCompletion completion = client.chat().completions().create(params.build(), options);
+        Deadlines.check(ctx);
+        if (completion.choices().isEmpty()) {
+            throw new ModelIncompleteException("meta", model, "no choices");
+        }
         ChatCompletion.Choice choice = completion.choices().get(0);
-        if (choice.finishReason().equals(ChatCompletion.Choice.FinishReason.CONTENT_FILTER)) {
+        String finish = choice.finishReason().asString();
+        if ("content_filter".equals(finish) || choice.message().refusal().isPresent()) {
             throw new ModelRefusalException("meta", completion.model());
+        }
+        if (!"stop".equals(finish)) {
+            // length, tool_calls, function_call, ...: half an answer, or a call this
+            // text-only contract cannot carry.
+            throw new ModelIncompleteException("meta", completion.model(), finish);
         }
         String text = choice.message().content().orElse("");
         int tokens = completion.usage().map(u -> (int) u.totalTokens()).orElse(0);
