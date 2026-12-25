@@ -1,7 +1,7 @@
 # Agentic Platforms × E2A Family — Conceptual and Mechanism Map
 
 <!-- e2a-docs-link -->
-**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+**Documentation:** [Enterprise-to-Agentic (E2A) Framework Documentation](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
 <!-- /e2a-docs-link -->
 
 ### How the agentic coding tools and managed agent platforms of AWS, Microsoft (with GitHub), Google, Anthropic, OpenAI and GitLab correspond to P0, G2C, A2C and E2A, and what binds to what
