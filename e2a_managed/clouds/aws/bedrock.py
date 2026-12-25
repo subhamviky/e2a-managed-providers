@@ -108,13 +108,20 @@ class S3VectorsIndex(ManagedVectorIndex):
             self.client.delete_vectors(vectorBucketName=self.bucket, indexName=self.index_name, keys=keys[i:i + 500])
 
     def search(self, namespace, query_text, query_vector, top_k):
-        resp = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
-                                         topK=int(top_k), queryVector={"float32": [float(x) for x in query_vector]},
-                                         filter={"namespace": namespace}, returnMetadata=True, returnDistance=True)
+        found, token = [], None
+        while len(found) < int(top_k):                       # one page holds at most 100 results
+            page = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
+                                             topK=int(top_k), queryVector={"float32": [float(x) for x in query_vector]},
+                                             filter={"namespace": namespace}, returnMetadata=True, returnDistance=True,
+                                             **({"nextToken": token} if token else {}))
+            found += page.get("vectors", [])
+            token = page.get("nextToken")
+            if not token:
+                break
         return [{"chunk_id": h["key"].removeprefix(f"{quote(namespace, safe='')}/"), "text": h["metadata"].get("text", ""),
                  **{k: v for k, v in h["metadata"].items() if k not in ("text", "namespace")},
                  "score": round(1 - float(h.get("distance", 0.0)), 4)}
-                for h in resp.get("vectors", [])]
+                for h in found[:int(top_k)]]
 
 
 # ------------------------------------------------------------------------ rerank

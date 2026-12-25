@@ -278,3 +278,23 @@ async def test_json_with_another_content_type_is_still_read(agentcore):
     out = await AgentCoreRuntime({"delegated_runtime_id": ARN}).process_inference(
         [{"role": "user", "content": "x"}], tenant_id="acme")
     assert out["text"] == "ok"
+
+
+# ----------------------------------------------------------------------- S3 Vectors result pages
+@pytest.mark.parametrize("top_k,pages,found", [
+    (250, [100, 100, 100], 250), (250, [100, 0, 60], 160), (100, [100], 100), (3, [2], 2)])
+def test_s3_vectors_search_reads_pages_until_top_k(top_k, pages, found):
+    """EMP-041: only the first page of 100 results was read."""
+    c = client("s3vectors")
+    index = S3VectorsIndex({"s3_vector_bucket": "kb-e2a", "vector_index_name": "e2a"}, client=c)
+    expected = {"vectorBucketName": "kb-e2a", "indexName": "e2a", "topK": top_k, "queryVector": {"float32": [1.0]},
+                "filter": {"namespace": "rag_acme"}, "returnMetadata": True, "returnDistance": True}
+    with Stubber(c) as stub:
+        for n, size in enumerate(pages):
+            vectors = [{"key": f"rag_acme/d#{n}-{i}", "distance": 0.1, "metadata": {"text": "t"}} for i in range(size)]
+            more = {"nextToken": f"page-{n + 1}"} if n + 1 < len(pages) else {}
+            stub.add_response("query_vectors", {"vectors": vectors, "distanceMetric": "cosine", **more},
+                              {**expected, **({"nextToken": f"page-{n}"} if n else {})})
+        hits = index.search("rag_acme", "q", [1.0], top_k)
+        stub.assert_no_pending_responses()
+    assert len(hits) == found == len({h["chunk_id"] for h in hits}) and hits[0]["chunk_id"] == "d#0-0"
