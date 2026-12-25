@@ -4,6 +4,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## Unreleased
 
+- **The A2A example's install instruction names the version (EMP-036).** It is `a2a-sdk[http-server]==0.3.22`. The example does not run on 1.x.
 - **The native Claude example runs with the current SDK (EMP-029).** `analyze()` passed `temperature`, which `messages.create` no longer knows. The argument is gone from the call and from `analyze()`.
 - **`gemini_api`: one retry authority (EMP-028). Behaviour change.** The profile set `llm_sdk_max_retries` to 2, so that one request could make nine HTTP calls while the daily limit counted three. The default is now 0, as in the other profiles. A deployment that copied `LLM_SDK_MAX_RETRIES=2` from the example environment file should remove it.
 - **A parameter that the model cannot use is dropped and logged (EMP-026, EMP-027).** Gemini 3.6 Flash, 3.5 Flash-Lite and every later model ignore `temperature`, and Google announced that later generations will refuse it. It is now sent only to older Gemini models and Gemma. OpenAI's Responses API has no `stop_sequences`. Both cases write `param_dropped` to the message log. A temperature of 0 never made the answers of these models repeatable.

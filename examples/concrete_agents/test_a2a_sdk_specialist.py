@@ -1,11 +1,22 @@
 import json
+import re
 import unittest
+from pathlib import Path
+from examples.concrete_agents import a2a_sdk_client, a2a_sdk_specialist
 from examples.concrete_agents.a2a_sdk_specialist import validate_request
 
 class A2ASpecialistContractTests(unittest.TestCase):
     def test_valid_synthetic_request(self):
         self.assertEqual(validate_request('{"tenant":"alpha","carrier":null}'),
                          {"tenant": "alpha", "carrier": None})
+
+    def test_install_instructions_name_the_version_the_example_runs_with(self):
+        # EMP-036: without a version pip installs 1.x, where the imported classes are gone.
+        pinned = (Path(__file__).parents[2] / "deploy/gcp/cloudrun/requirements.txt").read_text()
+        version = re.search(r"^a2a-sdk==(\S+)", pinned, re.M)[1]
+        for module in (a2a_sdk_specialist, a2a_sdk_client):
+            with self.subTest(module=module.__name__):
+                self.assertIn(f"pip install 'a2a-sdk[http-server]=={version}'", module.__doc__)
 
     def test_cross_tenant_rejected(self):
         with self.assertRaises(ValueError):

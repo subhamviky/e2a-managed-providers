@@ -1,6 +1,7 @@
 """Optional official A2A Python SDK server for a synthetic finance specialist.
 
-Run with: pip install 'a2a-sdk[http-server]' uvicorn
+Run with: pip install 'a2a-sdk[http-server]==0.3.22' uvicorn
+(version 1.x of the SDK has other types and server classes; this example does not run on it)
 Then: python -m examples.concrete_agents.a2a_sdk_specialist
 
 SDK imports are delayed so baseline examples work without optional packages.

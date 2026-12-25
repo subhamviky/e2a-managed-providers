@@ -1,6 +1,7 @@
 """Official A2A SDK client for local finance specialist interoperability.
 
-Uses the SDK for card resolution and message/send. Optional SDK dependency.
+Uses the SDK for card resolution and message/send. Optional SDK dependency:
+``pip install 'a2a-sdk[http-server]==0.3.22'`` (this example does not run on 1.x).
 Built on the SDK's ``ClientFactory``; the deprecated ``A2AClient`` is not used.
 ``response`` is the JSON form of the single reply: a ``Message`` or, if the
 server answers with a task, the ``Task``.
