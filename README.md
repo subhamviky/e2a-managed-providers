@@ -50,7 +50,7 @@ For a read-only walkthrough of configuration-based provider selection behind the
 | Cross-tenant retrieval | Vector search and knowledge bases filter by tenant (S3 Vectors, Bedrock KB, Vertex, OGX) | [AWS](tests/test_aws_services.py), [GCP, Azure, Meta](tests/test_azure_gcp_meta_services.py) |
 | One tenant's key or region used for another | One provider client per set of connection values; a value passed for a call holds for that call | [connections](tests/test_client_per_connection.py) |
 | Retired models in production | A model lifecycle table; the release pipeline refuses a retired model | [lifecycle](tests/test_lifecycle.py) |
-| A release nobody evaluated | Without a RAG evaluation the release is INCOMPLETE and fails, unless the project opts out (`release_rag_eval_required: false`) | [release gate](tests/test_failed_answers_and_rag_writes.py) |
+| A release nobody evaluated | Without a RAG evaluation, or with one that returns NaN, the release is INCOMPLETE and fails, unless the project opts out (`release_rag_eval_required: false`) | [release gate](tests/test_failed_answers_and_rag_writes.py) |
 | Secrets in profiles | The release gate refuses literal secrets; keys come from the environment | [release](tests/test_iac_release_conformance.py) |
 | **AI-specific (probabilistic)** | | |
 | Providers that answer differently | Every adapter, through the provider's real SDK on a replayed wire, passes E2A's model contract: text, tools, structured output, stream, refusal, DLP, throttle, truncation | [contract](tests/test_llm_contract.py) |

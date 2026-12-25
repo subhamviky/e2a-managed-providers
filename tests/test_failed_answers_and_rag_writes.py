@@ -574,6 +574,20 @@ def test_an_opt_out_does_not_switch_off_an_evaluation_that_is_bound():
     assert report["rag_eval_score"] == 0.9 and report["deployment_metadata"]["rag_evaluation"] == "EVALUATED"
 
 
+@pytest.mark.parametrize("required", [True, False])
+def test_an_evaluation_that_cannot_score_is_incomplete_unless_the_project_opts_out(required):
+    """EMP-053: NaN is below no threshold, so it passed the gate as if it were a good score."""
+    report = ManagedReleasePipeline({"release_rag_eval_required": required}, profile=None,
+                                    rag_eval=lambda config: math.nan).run_pipeline(
+        {"faithfulness_threshold": 0.5}, skip_tests=True)
+    if required:
+        assert report["status"] != "SUCCESS" and report["error"].startswith("INCOMPLETE") and "NaN" in report["error"]
+        assert "deployment_metadata" not in report
+    else:
+        assert report["status"] == "SUCCESS" and math.isnan(report["rag_eval_score"])
+        assert report["deployment_metadata"]["rag_evaluation"] == "NOT_EVALUATED"
+
+
 @pytest.mark.parametrize("cloud", ["aws", "azure", "gcp"])
 def test_the_deploy_workflows_require_the_evaluation_unless_asked_to_skip_it(cloud):
     text = (Path(__file__).parents[1] / f".github/workflows/deploy-{cloud}.yml").read_text()

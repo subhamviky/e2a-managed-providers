@@ -10,7 +10,7 @@ deployment two checks matter that a simulated build never needed:
     also in the static stage); ids retiring soon are reported in `lifecycle_findings`;
   * the RAG/answer evaluation runs against the bound provider when credentials exist
     (live), and against the offline wire replay otherwise; CI marks which one ran.
-    With no `rag_eval` bound the release is INCOMPLETE and fails (RagEvalNotConfigured):
+    With no `rag_eval` bound, or one that returns NaN because it cannot score, the release is INCOMPLETE and fails (RagEvalNotConfigured):
     an evaluation that never ran is not a perfect score. A project with nothing to
     evaluate opts out with `release_rag_eval_required: false`; the deployment metadata
     then says NOT_EVALUATED and the score is NaN, whatever E2A's own stage list shows.
@@ -33,7 +33,7 @@ from .lifecycle import ModelRetired, check_profile
 
 
 class RagEvalNotConfigured(RuntimeError):
-    """No RAG evaluation function is bound, so the release gate has nothing to
+    """No RAG evaluation function is bound, or the bound one returned NaN, so the release gate has nothing to
     score. Raised instead of reporting a perfect score for an evaluation that
     never ran (EMP-010). The pinned E2A has no INCOMPLETE status, so the pipeline ends
     FAILED and its `error` starts with INCOMPLETE."""
@@ -78,13 +78,16 @@ class ManagedReleasePipeline(BasePipeline):
         return subprocess.run(self.test_command, check=False).returncode == 0
 
     def _run_rag_eval(self, config, **kwargs) -> float:
-        self.rag_evaluation = "EVALUATED" if self.rag_eval else "NOT_EVALUATED"
-        if self.rag_eval:
-            return float(self.rag_eval(config))
+        self.rag_evaluation = "NOT_EVALUATED"
+        score = float(self.rag_eval(config)) if self.rag_eval else math.nan
+        if not math.isnan(score):
+            self.rag_evaluation = "EVALUATED"
+            return score
         if resolve_config("release_rag_eval_required", {**self.config, **config}, kwargs):
             raise RagEvalNotConfigured(
-                "INCOMPLETE: no rag_eval function is bound, so the RAG evaluation was not run and the "
-                "release gate cannot pass it. Bind rag_eval=<callable returning the faithfulness score> "
+                "INCOMPLETE: " + ("the bound rag_eval returned NaN, so it could not score" if self.rag_eval else
+                                  "no rag_eval function is bound, so the RAG evaluation was not run")
+                + " and the release gate cannot pass it. Bind rag_eval=<callable returning the faithfulness score> "
                 "on the pipeline, or set release_rag_eval_required to false when there is nothing to evaluate.")
         return math.nan                      # no score: E2A's gate needs a float, and NaN is below no threshold
 

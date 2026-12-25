@@ -4,6 +4,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## Unreleased
 
+- **A RAG evaluation that returns NaN does not pass the release gate (EMP-053). Behaviour change.** NaN is below no threshold, so the release ended with SUCCESS. It is now INCOMPLETE, like a missing evaluation, and `release_rag_eval_required: false` applies to both.
 - **An MCP server without a list of tools is refused (EMP-051). Security. Behaviour change.** The provider calls the tools of `mcp_servers` itself, without an approval, so `allowed_tools` is the only limit. A server without it was accepted with all its tools, and Claude Platform did not read the list at all. Every adapter that passes MCP servers to a provider (OpenAI Responses, the Responses and OGX runtimes, Claude Platform) now refuses such a server by name before the call, and sends the list in the provider's form. The value must be a list of tool names; OpenAI's filter object is not accepted.
 - **The IAP gateway tool keeps its ID token (EMP-046).** Each call fetched a new one and blocked the event loop meanwhile. The token is now kept per audience and renewed 300 seconds before it expires (`workload_token_refresh_seconds`), and it is fetched in a thread. `IAPGatewayTool._auth_headers` returns only a `gateway_token` given for the call; the fetched token is added when the request is sent.
 - **S3 Vectors: a search returns more than 100 results (EMP-041).** The service answers in pages of at most 100. They are now read until `top_k` is reached.
