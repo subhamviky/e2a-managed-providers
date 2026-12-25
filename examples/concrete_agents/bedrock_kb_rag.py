@@ -20,7 +20,14 @@ def retrieve(*, question: str, tenant: str, knowledge_base_id: str,
         retrievalQuery={"text": question},
         retrievalConfiguration={"vectorSearchConfiguration": {
             "numberOfResults": top_k,
-            "filter": {"equals": {"key": "tenant_id", "value": tenant}},
+            # Filter on tenant AND active before ranking: retired versions
+            # must not fill the top_k places and hide the current one
+            # (EMP-018). The metadata "active" value must be a boolean.
+            # The post-retrieval checks below stay as defence in depth.
+            "filter": {"andAll": [
+                {"equals": {"key": "tenant_id", "value": tenant}},
+                {"equals": {"key": "active", "value": True}},
+            ]},
         }},
     )
     rows = response.get("retrievalResults", [])
@@ -60,7 +67,9 @@ def live_client():
 class OfflineBedrockClient:
     """Boto3-shaped fake, not a real Bedrock response."""
     def retrieve(self, **kwargs):
-        assert kwargs["retrievalConfiguration"]["vectorSearchConfiguration"]["filter"]["equals"]["value"] == "alpha"
+        conditions = kwargs["retrievalConfiguration"]["vectorSearchConfiguration"]["filter"]["andAll"]
+        assert {"equals": {"key": "tenant_id", "value": "alpha"}} in conditions
+        assert {"equals": {"key": "active", "value": True}} in conditions
         return {"retrievalResults": [
             {"content": {"text": "Invoices over threshold require approval."},
              "metadata": {"tenant_id": "alpha", "active": True,

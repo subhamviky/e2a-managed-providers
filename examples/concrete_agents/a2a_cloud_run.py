@@ -14,7 +14,8 @@ Environment (Cloud Run sets ``PORT``):
 ``CONCRETE_A2A_JWT_PUBLIC_KEY``  PEM public key; Secret Manager mounts it (required)
 ``CONCRETE_A2A_JWT_ISSUER``      expected ``iss`` (required)
 ``CONCRETE_A2A_JWT_AUDIENCE``    expected ``aud`` (required)
-``CONCRETE_A2A_LIMIT_CONCURRENCY`` uvicorn --limit-concurrency, 1-64 (default 8)
+``CONCRETE_A2A_LIMIT_CONCURRENCY`` uvicorn --limit-concurrency, 1-64 (default 16;
+                                 keep it above the Cloud Run --concurrency, see below)
 ``CONCRETE_A2A_MAX_BODY_BYTES``  request body cap, 1024-65536 (default 16384); the
                                  user text inside it stays capped at 4096 bytes
 """
@@ -28,7 +29,11 @@ from typing import Any
 from examples.concrete_agents.endpoint_validation import validate_endpoint
 
 DEFAULT_PORT = 8080
-DEFAULT_LIMIT_CONCURRENCY = 8
+# Above the Cloud Run --concurrency of 8 that deploy.sh sets: uvicorn counts
+# every open connection, idle keep-alive ones included, and answers 503 once
+# the count reaches the limit, so a limit equal to the Cloud Run concurrency
+# refuses the last request Cloud Run is allowed to send (EMP-015).
+DEFAULT_LIMIT_CONCURRENCY = 16
 DEFAULT_MAX_BODY_BYTES = 16384
 TIMEOUT_KEEP_ALIVE_SECONDS = 5
 TIMEOUT_GRACEFUL_SHUTDOWN_SECONDS = 10
@@ -75,6 +80,14 @@ def settings_from_environment(env: Mapping[str, str] | None = None) -> CloudRunS
     if "-----BEGIN PUBLIC KEY-----" not in key:
         raise ValueError("JWT verification key must be an asymmetric PEM public key "
                          "(symmetric secrets are not accepted)")
+    # Parse the key at start-up and refuse key types the JWT gate cannot use
+    # (only RSA/RS256 and EC P-256/ES256), instead of starting and then
+    # answering 401 to every valid token (EMP-014).
+    from examples.concrete_agents.jwt_gateway import algorithm_for_verification_key
+    try:
+        algorithm_for_verification_key(key)
+    except PermissionError as exc:
+        raise ValueError(str(exc)) from exc
     return CloudRunSettings(
         port=port, public_url=public_url.rstrip("/"), verification_key=key,
         issuer=issuer, audience=audience,

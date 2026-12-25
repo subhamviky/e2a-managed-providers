@@ -12,7 +12,7 @@ hands-on example on synthetic data, **not a production deployment**.
 
 ## Design
 
-- **Entry point:** `examples/concrete_agents/a2a_cloud_run.py` (opt-in). It runs uvicorn on `0.0.0.0:$PORT` with `--limit-concurrency 8`, a 5 s keep-alive and a 10 s graceful shutdown, and no proxy or server headers. The Agent Card URL comes from `CONCRETE_A2A_PUBLIC_URL`.
+- **Entry point:** `examples/concrete_agents/a2a_cloud_run.py` (opt-in). It runs uvicorn on `0.0.0.0:$PORT` with `--limit-concurrency 16` (above the Cloud Run `--concurrency 8`: uvicorn counts idle keep-alive connections and 503s at its limit, EMP-015), a 5 s keep-alive and a 10 s graceful shutdown, and no proxy or server headers. The Agent Card URL comes from `CONCRETE_A2A_PUBLIC_URL`.
 - **Request path:** a request body cap (16 KiB, 413), then the JWT gate (`a2a_asgi_auth.authenticated_asgi_app` → `jwt_gateway.verify_gateway_jwt`, RS256/ES256, 15-minute lifetime cap), then the official A2A SDK app with verified-identity execution.
 - **No unauthenticated route.** Cloud Run's TCP startup probe checks the port.
 - **Fail-closed start:** an HTTPS public URL, a PEM public key, an issuer and an audience are required. Private keys and symmetric secrets are refused.

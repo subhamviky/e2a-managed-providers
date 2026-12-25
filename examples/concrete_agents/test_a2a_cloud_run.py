@@ -24,10 +24,27 @@ from examples.concrete_agents import a2a_cloud_run_smoke as smoke
 
 REPO = Path(__file__).resolve().parents[2]
 DEPLOY = REPO / "deploy" / "gcp" / "cloudrun"
-PUBLIC = "-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----\n"
+# A real (throwaway) RSA public key: settings parse the key at start-up and
+# refuse key types the JWT gate cannot use (EMP-014).
+PUBLIC = """-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnmHpE5xSqELjxv4XvsEi
+bPpW3XlYgP6Gbq7dMpEWKdat3TA8+nqn4w5lB9CpSJo1/gi+jyN9IwwpZvljXw0t
+0DMqQtz2mhMknFJ335qP+G2BmNI2zaSAcUShR/y7blgh7LIpPbyWn8zGSCmba70B
+YC3vpOJOh2Me7VyEiWTmb800bouKHVxjYPn7gxBmP2XpXZl0pw8UuebslPR/V7WG
+5Z7Ro4g6TF8IrbSsOlK6flx6BtpyrY5oWRJeGXU6dpp1N0WH9Syym8ZHcImvzKIc
+I9zDZyjHoZr/abP1DuESOhLl87df/qcy8AqFnZwsrplA/c0LpCmVKyAmaQcQaMSC
+hwIDAQAB
+-----END PUBLIC KEY-----
+"""
 VALID = {"PORT": "8080", "CONCRETE_A2A_PUBLIC_URL": "https://svc-123.us-central1.run.app",
          "CONCRETE_A2A_JWT_PUBLIC_KEY": PUBLIC, "CONCRETE_A2A_JWT_ISSUER": "issuer",
          "CONCRETE_A2A_JWT_AUDIENCE": "https://svc-123.us-central1.run.app"}
+
+try:
+    from cryptography.hazmat.primitives.asymmetric import ec as _ec
+    HAS_CRYPTO = True
+except ImportError:
+    HAS_CRYPTO = False
 
 try:
     import a2a  # noqa: F401
@@ -42,8 +59,10 @@ except ImportError:
 class Settings(unittest.TestCase):
     def test_valid_settings(self):
         s = cr.settings_from_environment(VALID)
+        # limit_concurrency 16: uvicorn's limit stays above the Cloud Run
+        # concurrency of 8 (EMP-015).
         self.assertEqual((s.port, s.public_url, s.limit_concurrency, s.max_body_bytes),
-                         (8080, "https://svc-123.us-central1.run.app", 8, 16384))
+                         (8080, "https://svc-123.us-central1.run.app", 16, 16384))
         self.assertEqual(cr.settings_from_environment({**VALID, "PORT": ""}).port, 8080)
 
     def test_fail_closed(self):
@@ -58,6 +77,8 @@ class Settings(unittest.TestCase):
             "no audience": {"CONCRETE_A2A_JWT_AUDIENCE": ""},
             "symmetric secret": {"CONCRETE_A2A_JWT_PUBLIC_KEY": "hs256-shared-secret"},
             "private key": {"CONCRETE_A2A_JWT_PUBLIC_KEY": PUBLIC + "-----BEGIN PRIVATE KEY-----"},
+            "garbage pem": {"CONCRETE_A2A_JWT_PUBLIC_KEY":
+                            "-----BEGIN PUBLIC KEY-----\nnot-base64!!\n-----END PUBLIC KEY-----\n"},
             "port 0": {"PORT": "0"}, "port text": {"PORT": "http"}, "port 65536": {"PORT": "65536"},
             "concurrency 0": {"CONCRETE_A2A_LIMIT_CONCURRENCY": "0"},
             "concurrency 65": {"CONCRETE_A2A_LIMIT_CONCURRENCY": "65"},
@@ -67,6 +88,22 @@ class Settings(unittest.TestCase):
         for name, change in cases.items():
             with self.subTest(name), self.assertRaises(ValueError):
                 cr.settings_from_environment({**VALID, **change})
+
+    @unittest.skipUnless(HAS_CRYPTO, "cryptography required")
+    def test_ec_key_accepted_other_curves_refused(self):
+        from cryptography.hazmat.primitives import serialization
+
+        def pem(curve):
+            key = _ec.generate_private_key(curve)
+            return key.public_key().public_bytes(
+                serialization.Encoding.PEM,
+                serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+        # EC P-256 (ES256) is a supported configuration (EMP-014)...
+        s = cr.settings_from_environment({**VALID, "CONCRETE_A2A_JWT_PUBLIC_KEY": pem(_ec.SECP256R1())})
+        self.assertEqual(s.issuer, "issuer")
+        # ...but a P-384 key would never verify an ES256 token: refuse at start.
+        with self.assertRaises(ValueError):
+            cr.settings_from_environment({**VALID, "CONCRETE_A2A_JWT_PUBLIC_KEY": pem(_ec.SECP384R1())})
 
     def test_main_refuses_to_start_without_settings(self):
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(SystemExit) as cm:
@@ -199,7 +236,14 @@ class DeployFiles(unittest.TestCase):
         for step in ("run services delete", "artifacts repositories delete", "secrets delete",
                      "iam service-accounts delete"):
             self.assertIn(step, teardown)
-        self.assertEqual(teardown.count("describe"), 4)   # every delete is guarded: idempotent
+        # Project check plus one guarded check per delete: idempotent, and a
+        # wrong PROJECT_ID cannot masquerade as "everything absent" (EMP-013).
+        self.assertEqual(teardown.count("describe"), 5)
+        # uvicorn's limit must exceed the Cloud Run concurrency (EMP-015).
+        cloud_run = int(re.search(r"--concurrency (\d+)", deploy).group(1))
+        uvicorn_limit = int(re.search(r"CONCRETE_A2A_LIMIT_CONCURRENCY=(\d+)", deploy).group(1))
+        self.assertGreater(uvicorn_limit, cloud_run)
+        self.assertEqual(cr.DEFAULT_LIMIT_CONCURRENCY, uvicorn_limit)
 
     def test_redaction_rules(self):
         sample = ("serving.knative.dev/creator: owner.name+x@example.com\n"
@@ -231,6 +275,106 @@ class DeployFiles(unittest.TestCase):
             with self.subTest(path=path):
                 r = subprocess.run(["git", "check-ignore", "-q", path], cwd=REPO)
                 self.assertEqual(r.returncode, 0)
+
+
+FAKE_GCLOUD = """#!/usr/bin/env bash
+# Test double for gcloud, driven by FAKE_GCLOUD_MODE. Logs every call.
+echo "$*" >> "$FAKE_LOG"
+args=" $* "
+case "$FAKE_GCLOUD_MODE" in
+  fail) echo "ERROR: Reauthentication required. Please run gcloud auth login" >&2; exit 1 ;;
+  permission) echo "ERROR: PERMISSION_DENIED: caller lacks permission" >&2; exit 1 ;;
+esac
+case "$args" in
+  *" auth list "*) echo "owner@example.com" ;;
+  *" billing projects describe "*) echo "True" ;;
+  *" projects describe "*)
+    if [ "$FAKE_GCLOUD_MODE" = "wrong-project" ]; then
+      echo "ERROR: NOT_FOUND: Project not found" >&2; exit 1
+    fi
+    echo "test-project" ;;
+  *" run services list "*)
+    if [ "$FAKE_GCLOUD_MODE" = "run-list-refused" ]; then
+      echo "ERROR: PERMISSION_DENIED" >&2; exit 1
+    fi
+    if [ "$FAKE_GCLOUD_MODE" = "run-min-instances" ]; then echo "svc 1"; fi ;;
+  *" describe "*)
+    if [ "$FAKE_GCLOUD_MODE" = "absent" ]; then
+      echo "ERROR: NOT_FOUND: Requested entity was not found" >&2; exit 1
+    fi
+    echo "present" ;;
+  *" delete "*) echo "deleted" ;;
+  *" list "*) : ;;  # pre-flight lists: nothing found
+  *) echo "unexpected fake gcloud call: $*" >&2; exit 1 ;;
+esac
+"""
+
+FAKE_DOCKER = """#!/usr/bin/env bash
+exit 0
+"""
+
+
+class ShellScripts(unittest.TestCase):
+    """teardown.sh / deploy.sh pre-flight against a fake gcloud (EMP-013)."""
+
+    def run_script(self, name, mode, stdin=""):
+        with tempfile.TemporaryDirectory() as tmp:
+            bindir = Path(tmp) / "bin"
+            bindir.mkdir()
+            for tool, body in (("gcloud", FAKE_GCLOUD), ("docker", FAKE_DOCKER)):
+                path = bindir / tool
+                path.write_text(body)
+                path.chmod(0o755)
+            log = Path(tmp) / "calls.log"
+            log.touch()
+            env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}",
+                   "PROJECT_ID": "test-project", "REGION": "us-central1",
+                   "FAKE_GCLOUD_MODE": mode, "FAKE_LOG": str(log)}
+            result = subprocess.run(["bash", str(DEPLOY / name)], input=stdin, check=False,
+                                    capture_output=True, text=True, env=env, timeout=60)
+            return result, log.read_text()
+
+    def test_teardown_failing_gcloud_is_an_error_not_absent(self):
+        for mode in ("fail", "permission", "wrong-project"):
+            with self.subTest(mode=mode):
+                result, calls = self.run_script("teardown.sh", mode)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("teardown complete", result.stdout)
+                self.assertNotIn("already absent", result.stdout)
+                self.assertNotIn(" delete ", calls)
+
+    def test_teardown_absent_resources_still_idempotent(self):
+        result, calls = self.run_script("teardown.sh", "absent")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("already absent"), 4)
+        self.assertIn("teardown complete", result.stdout)
+        self.assertNotIn(" delete ", calls)
+
+    def test_teardown_present_resources_are_deleted(self):
+        result, calls = self.run_script("teardown.sh", "present")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for step in ("run services delete", "artifacts repositories delete",
+                     "secrets delete", "iam service-accounts delete"):
+            self.assertIn(step, calls)
+        self.assertIn("teardown complete", result.stdout)
+
+    def test_deploy_preflight_reports_refused_run_list(self):
+        # Answer "no" at the confirmation prompt: pre-flight output is what matters.
+        result, _ = self.run_script("deploy.sh", "run-list-refused", stdin="no\n")
+        self.assertIn("not checked (API disabled or no permission): "
+                      "Cloud Run services with min instances > 0", result.stdout)
+        self.assertIn("aborted", result.stdout)
+
+    def test_deploy_preflight_clean_run_list(self):
+        result, _ = self.run_script("deploy.sh", "present", stdin="no\n")
+        self.assertIn("none: Cloud Run services with min instances > 0", result.stdout)
+        self.assertNotIn("not checked (API disabled or no permission): Cloud Run",
+                         result.stdout)
+
+    def test_deploy_preflight_finds_min_instances(self):
+        result, _ = self.run_script("deploy.sh", "run-min-instances", stdin="no\n")
+        self.assertIn("FOUND Cloud Run services with min instances > 0", result.stdout)
+        self.assertNotEqual(result.returncode, 0)
 
 
 @unittest.skipUnless(HAS_SDK, "optional A2A SDK, uvicorn and PyJWT[crypto] required")
@@ -301,6 +445,78 @@ class LoopbackRoundTrip(unittest.TestCase):
             self.assertEqual(r.json()["url"], "https://svc-123.us-central1.run.app/")
             r = client.post("/", content=b"x" * 16385, headers={"Authorization": f"Bearer {token}"})
             self.assertEqual(r.status_code, 413)
+
+
+try:
+    import uvicorn as _uvicorn
+except ImportError:
+    _uvicorn = None
+
+
+@unittest.skipUnless(_uvicorn is not None, "uvicorn required")
+class ConcurrencyLimit(unittest.TestCase):
+    """EMP-015: as many open connections as the Cloud Run concurrency (8)
+    must not draw a 503 from uvicorn's own limit."""
+
+    def test_cloud_run_concurrency_gets_no_503(self):
+        import http.client
+        held = threading.Event()
+        seen = []
+        lock = threading.Lock()
+
+        async def app(scope, receive, send):
+            with lock:
+                seen.append(1)
+            while not held.is_set():
+                await asyncio.sleep(0.01)
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        settings = cr.CloudRunSettings(port=port, public_url="https://svc.run.app",
+                                       verification_key=PUBLIC, issuer="i", audience="a")
+        options = cr.uvicorn_options(settings)
+        self.assertGreater(options["limit_concurrency"], 8)
+        server = _uvicorn.Server(_uvicorn.Config(
+            app, host="127.0.0.1", port=port, log_level="error", lifespan="off",
+            limit_concurrency=options["limit_concurrency"]))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        statuses = []
+
+        def request():
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("GET", "/")
+            statuses.append(conn.getresponse().status)
+            conn.close()
+
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            self.assertTrue(server.started)
+            workers = [threading.Thread(target=request) for _ in range(8)]
+            for worker in workers:
+                worker.start()
+            for _ in range(200):            # all 8 connections open at once
+                with lock:
+                    if len(seen) == 8:
+                        break
+                time.sleep(0.05)
+            with lock:
+                self.assertEqual(len(seen), 8)
+            held.set()
+            for worker in workers:
+                worker.join(timeout=10)
+            self.assertEqual(sorted(statuses), [200] * 8)
+        finally:
+            held.set()
+            server.should_exit = True
+            thread.join(timeout=5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,10 +1,11 @@
 import time
 import unittest
-from examples.concrete_agents.jwt_gateway import verify_gateway_jwt, execute_with_verified_jwt
+from examples.concrete_agents.jwt_gateway import (
+    algorithm_for_verification_key, verify_gateway_jwt, execute_with_verified_jwt)
 
 try:
     import jwt
-    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
     from cryptography.hazmat.primitives import serialization
 except ImportError:
     jwt = None
@@ -105,6 +106,39 @@ class JWTGatewayTests(unittest.TestCase):
                 verify_gateway_jwt(self.token(), verification_key=self.public_key,
                                    issuer="https://issuer.example", audience="finance-a2a",
                                    max_lifetime_seconds=cap)
+
+    def test_algorithm_derived_from_key_type(self):
+        self.assertEqual(algorithm_for_verification_key(self.public_key), "RS256")
+        ec_key = ec.generate_private_key(ec.SECP256R1())
+        ec_private = ec_key.private_bytes(serialization.Encoding.PEM,
+                                          serialization.PrivateFormat.PKCS8,
+                                          serialization.NoEncryption()).decode()
+        ec_public = ec_key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+        self.assertEqual(algorithm_for_verification_key(ec_public), "ES256")
+        now = int(time.time())
+        token = jwt.encode({"sub": "svc:finance", "tenant": "alpha",
+                            "iss": "https://issuer.example", "aud": "finance-a2a",
+                            "iat": now, "exp": now + 300}, ec_private, algorithm="ES256")
+        # No algorithms argument: the EC key alone selects ES256.
+        claims = verify_gateway_jwt(token, verification_key=ec_public,
+                                    issuer="https://issuer.example", audience="finance-a2a")
+        self.assertEqual(claims["tenant"], "alpha")
+        # execute_with_verified_jwt has the same derivation (EMP-014).
+        output = execute_with_verified_jwt(
+            '{"tenant":"alpha","carrier":null}', token, verification_key=ec_public,
+            issuer="https://issuer.example", audience="finance-a2a")
+        self.assertEqual(output["writes"], 0)
+        # An explicit list that excludes the key's algorithm is refused, and
+        # listing both never widens an RSA key to ES256.
+        with self.assertRaises(PermissionError):
+            verify_gateway_jwt(token, verification_key=ec_public,
+                               issuer="https://issuer.example", audience="finance-a2a",
+                               algorithms=("RS256",))
+        with self.assertRaises(PermissionError):
+            verify_gateway_jwt(token, verification_key=self.public_key,
+                               issuer="https://issuer.example", audience="finance-a2a",
+                               algorithms=("RS256", "ES256"))
 
     def test_rejects_unsupported_algorithms(self):
         with self.assertRaises(PermissionError):

@@ -70,9 +70,24 @@ def run(*, tenant: str = "alpha", prompt: str = "Find carrier C1 invoices.",
     trace = []
     for _ in range(max_steps):
         response = transport(messages, [TOOL])
-        choice = response["choices"][0]["message"]
+        entry = response["choices"][0]
+        choice = entry["message"]
         calls = choice.get("tool_calls") or []
+        # A cut-off or blocked answer is not a completed one, and tool calls
+        # in a truncated response may carry incomplete arguments: never run
+        # them (EMP-017). Some compatible servers omit finish_reason; treat a
+        # missing value as before, for compatibility.
+        finish = entry.get("finish_reason")
+        if finish in ("length", "content_filter") or (not calls and finish not in (None, "stop")):
+            return {"status": "blocked" if finish == "content_filter" else "incomplete",
+                    "answer": None, "finish_reason": finish,
+                    "partial_answer": choice.get("content") or "",
+                    "trace": trace, "steps": len(trace), "model_usage": response.get("usage")}
         if not calls:
+            if not (choice.get("content") or "").strip():
+                return {"status": "incomplete", "answer": None, "finish_reason": finish,
+                        "partial_answer": "", "trace": trace, "steps": len(trace),
+                        "model_usage": response.get("usage")}
             return {"status": "completed", "answer": choice.get("content") or "",
                     "trace": trace, "steps": len(trace), "model_usage": response.get("usage")}
         if len(calls) > 3:
