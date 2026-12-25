@@ -2,6 +2,10 @@
 checks every request against the real API definition) and moto for DynamoDB."""
 import io
 import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import boto3
 import pytest
@@ -200,3 +204,77 @@ async def test_agentcore_runtime_payload_contract():
             {"agentRuntimeArn": ANY, "runtimeSessionId": ANY, "payload": ANY})
         out = await rt.process_inference([{"role": "user", "content": "refunds?"}], tenant_id="acme")
     assert out["text"].startswith("Refunds") and out["tokens_used"] == 15
+
+
+# ----------------------------------------------------------- AgentCore through boto3's own HTTP layer
+ARN = "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/o2c-abc"
+
+
+@pytest.fixture
+def agentcore(monkeypatch):
+    """A local server in place of AgentCore: answer(status, content_type, body, delay) sets what it returns;
+    `sessions` holds the session id of each HTTP call."""
+    state = SimpleNamespace(sessions=[], reply=(200, "application/json", b'{"text": "ok"}', 0.0))
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            status, content_type, body, delay = state.reply
+            state.sessions.append(self.headers["X-Amzn-Bedrock-AgentCore-Runtime-Session-Id"])
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            time.sleep(delay)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:                                   # the client gave up
+                pass
+
+        def log_message(self, *args):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("AWS_ENDPOINT_URL_BEDROCK_AGENTCORE", f"http://127.0.0.1:{server.server_port}")
+    yield state
+    server.shutdown()
+    server.server_close()
+
+
+async def test_a_failing_agentcore_agent_is_started_three_times_not_nine(agentcore):
+    """EMP-032: E2A repeats the call, boto3 does not, and each repeat names the same session."""
+    agentcore.reply = (500, "application/json", b"{}", 0.0)
+    out = await AgentCoreRuntime({"delegated_runtime_id": ARN}).process_inference(
+        [{"role": "user", "content": "x"}], tenant_id="acme")
+    assert out["status"] == "FAILED" and out["error_kind"] == "transient"
+    assert len(agentcore.sessions) == 3 and len(set(agentcore.sessions)) == 1
+
+
+async def test_a_slow_agentcore_agent_is_started_once_and_may_take_as_long_as_the_request_allows(agentcore):
+    agentcore.reply = (200, "application/json", b'{"text": "late"}', 0.6)
+    runtime = AgentCoreRuntime({"delegated_runtime_id": ARN, "llm_max_latency": 30})
+    out = await runtime.process_inference([{"role": "user", "content": "x"}], tenant_id="acme")
+    assert out["text"] == "late"
+    out = await runtime.process_inference([{"role": "user", "content": "x"}], tenant_id="acme", llm_max_latency=0.2)
+    assert out["status"] == "FAILED" and len(agentcore.sessions) == 2
+    config = runtime._client_for({}, {"llm_max_latency": 900}).meta.config        # AWS allows 15 minutes
+    assert config.read_timeout == 900 and config.retries["total_max_attempts"] == 1
+
+
+@pytest.mark.parametrize("content_type,body", [
+    ("text/event-stream", b'data: {"text": "Refunds"}\n\ndata: {"text": " take 14 days"}\n\n'),
+    ("text/html; charset=utf-8", b"<html>gateway</html>")])
+async def test_an_agentcore_answer_that_is_not_json_is_named(agentcore, content_type, body):
+    """EMP-034: it was 'Expecting value: line 1 column 1'."""
+    agentcore.reply = (200, content_type, body, 0.0)
+    out = await AgentCoreRuntime({"delegated_runtime_id": ARN}).process_inference(
+        [{"role": "user", "content": "x"}], tenant_id="acme")
+    assert out["status"] == "FAILED" and content_type.split(";")[0] in out["error"] and "one JSON object" in out["error"]
+    assert len(agentcore.sessions) == 1
+
+
+async def test_json_with_another_content_type_is_still_read(agentcore):
+    agentcore.reply = (200, "text/plain", b'{"text": "ok"}', 0.0)
+    out = await AgentCoreRuntime({"delegated_runtime_id": ARN}).process_inference(
+        [{"role": "user", "content": "x"}], tenant_id="acme")
+    assert out["text"] == "ok"

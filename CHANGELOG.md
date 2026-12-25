@@ -4,6 +4,8 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## Unreleased
 
+- **AgentCore Runtime: a hosted agent is started once per attempt (EMP-032). Behaviour change.** boto3 repeated the call inside each of E2A's three attempts: up to nine runs for one request, and no answer after 60 seconds. boto3 now makes one attempt (`llm_sdk_max_retries` applies, default 0) and waits as long as `llm_max_latency`. Raise that value for a slow agent. The boto3 clients for embeddings, vectors, reranking, retrieval, guardrails and prompts keep boto3's retries, because E2A does not repeat those calls.
+- **AgentCore Runtime: an answer that is not JSON is named (EMP-034).** An event stream failed with a JSON parsing error. The error now gives the content type and what the contract asks for.
 - **The A2A example's install instruction names the version (EMP-036).** It is `a2a-sdk[http-server]==0.3.22`. The example does not run on 1.x.
 - **The native Claude example runs with the current SDK (EMP-029).** `analyze()` passed `temperature`, which `messages.create` no longer knows. The argument is gone from the call and from `analyze()`.
 - **`gemini_api`: one retry authority (EMP-028). Behaviour change.** The profile set `llm_sdk_max_retries` to 2, so that one request could make nine HTTP calls while the daily limit counted three. The default is now 0, as in the other profiles. A deployment that copied `LLM_SDK_MAX_RETRIES=2` from the example environment file should remove it.
