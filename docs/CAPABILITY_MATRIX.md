@@ -42,6 +42,7 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | llm_sdk_max_retries | LLM_SDK_MAX_RETRIES | 0 | Provider SDK retries. 0: E2A (v1.5.1+) retries model calls by error class, honouring Retry-After within the deadline, so it is the only retry authority (no double retry) |
 | model_retirement_warn_days | MODEL_RETIREMENT_WARN_DAYS | 90 | lifecycle check — warn when a configured model retires within this many days (a retired model fails the release) |
 | llm_sdk_timeout | LLM_SDK_TIMEOUT | 60.0 | ManagedLLMService — SDK HTTP timeout; the E2A deadline still bounds every call |
+| release_rag_eval_required | RELEASE_RAG_EVAL_REQUIRED | True | ManagedReleasePipeline — False: a project with nothing to evaluate releases without a rag_eval function |
 | fallback_model_id | LLM_FALLBACK_MODEL_ID | None | ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1) |
 | mcp_servers | MCP_SERVERS | [] | provider MCP connector — [{name, url, token_env}] remote MCP servers the model may call |
 | embedding_model_id | EMBEDDING_MODEL_ID | None | Managed embedding models — provider model / deployment id |
@@ -91,6 +92,8 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | vertex_ranking_config | VERTEX_RANKING_CONFIG | 'default_ranking_config' | VertexRankingReranker — Vertex AI Ranking API config |
 | model_armor_template | MODEL_ARMOR_TEMPLATE | None | ModelArmorStage — projects/../locations/../templates/.. |
 | vertex_agent_engine | VERTEX_AGENT_ENGINE | None | VertexAgentEngineRuntime — projects/../reasoningEngines/.. |
+| vertex_delete_ids | VERTEX_DELETE_IDS | [] | VertexVectorSearchIndex.delete — the chunk ids (or full datapoint ids) of documents indexed by another process, whose ids this process did not write: a mapping {doc_id: [chunk ids]} in the config dict, or a list, of which only the ids '<doc>#..' of the document being deleted apply |
+| vertex_max_chunks_per_doc | VERTEX_MAX_CHUNKS_PER_DOC | 256 | VertexVectorSearchIndex.delete — how many paragraph-chunker ids ('<doc>#0..N') to remove for a document this process did not write and vertex_delete_ids does not name |
 
 ### Managed providers — OGX (formerly Llama Stack)
 

@@ -44,7 +44,7 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
             title=f"e2a {tenant_id} {kwargs.get('correlation_id', '')}".strip(),
             metadata={"tenant_id": str(tenant_id), "correlation_id": str(kwargs.get("correlation_id", ""))})
         texts: List[str] = []
-        usage_in, usage_out, stop = 0, 0, None
+        usage_in, usage_out, stop, retried = 0, 0, None, ""
         async with client.beta.sessions.events.stream(session_id=managed.id) as stream:      # stream first
             await client.beta.sessions.events.send(session_id=managed.id, events=[
                 {"type": "user.message", "content": [{"type": "text", "text": prompt}]}])
@@ -74,17 +74,20 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
                         raise ModelRefusal(self.provider, "", "\n".join(t for t in texts if t)
                                            or "the managed agent refused", "refusal")
                     if reason not in ("end_turn", "budget_reached"):
-                        raise ProviderResponseError(self.provider, reason)
+                        raise ProviderResponseError(self.provider, reason, retried)
                     stop = "max_tokens" if reason == "budget_reached" else "end_turn"
                     break
                 elif kind == "session.status_terminated":
                     # A terminated session's partial text is not an answer (EMP-005).
-                    raise ProviderResponseError(self.provider, "session_terminated")
+                    raise ProviderResponseError(self.provider, "session_terminated", retried)
                 elif kind in ("session.error", "error"):
                     error = getattr(event, "error", None)
-                    raise ProviderResponseError(self.provider, getattr(error, "type", None) or kind,
-                                                str(getattr(error, "message", "") or ""))
+                    name, message = getattr(error, "type", None) or kind, str(getattr(error, "message", "") or "")
+                    if getattr(getattr(error, "retry_status", None), "type", None) == "retrying":
+                        retried = f"after {name}: {message}"     # the platform tries again: how the session ends decides
+                        continue
+                    raise ProviderResponseError(self.provider, name, message)
         if stop is None:                              # the stream broke off before the session finished
-            raise ProviderResponseError(self.provider, "stream_ended_before_session_idle")
+            raise ProviderResponseError(self.provider, "stream_ended_before_session_idle", retried)
         return result("\n".join(t for t in texts if t), input_tokens=usage_in, output_tokens=usage_out,
                       stop_reason=stop, request_id=managed.id)
