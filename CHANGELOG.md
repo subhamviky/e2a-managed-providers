@@ -4,6 +4,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## Unreleased
 
+- **The IAP gateway tool keeps its ID token (EMP-046).** Each call fetched a new one and blocked the event loop meanwhile. The token is now kept per audience and renewed 300 seconds before it expires (`workload_token_refresh_seconds`), and it is fetched in a thread. `IAPGatewayTool._auth_headers` returns only a `gateway_token` given for the call; the fetched token is added when the request is sent.
 - **S3 Vectors: a search returns more than 100 results (EMP-041).** The service answers in pages of at most 100. They are now read until `top_k` is reached.
 - **A Claude Managed Agents session is stopped when E2A gives up (EMP-033).** After the turn limit, the deadline, a cancellation or an error, the session went on working at the provider. It is now sent `user.interrupt`, unless it has ended. This can add up to five seconds to such a request. When the interrupt itself fails, the session id is logged and the first error is reported.
 - **AgentCore Runtime: a hosted agent is started once per attempt (EMP-032). Behaviour change.** boto3 repeated the call inside each of E2A's three attempts: up to nine runs for one request, and no answer after 60 seconds. boto3 now makes one attempt (`llm_sdk_max_retries` applies, default 0) and waits as long as `llm_max_latency`. Raise that value for a slow agent. The boto3 clients for embeddings, vectors, reranking, retrieval, guardrails and prompts keep boto3's retries, because E2A does not repeat those calls.
