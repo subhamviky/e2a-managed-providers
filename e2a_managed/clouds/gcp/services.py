@@ -105,8 +105,11 @@ class VertexVectorSearchIndex(_GoogleRest, ManagedVectorIndex):
     def delete(self, namespace, doc_id):
         """removeDatapoints takes ids only. Ids written by this process are remembered.
         For documents indexed elsewhere, config `vertex_delete_ids` names their chunk
-        ids (or full datapoint ids; a {doc_id: [ids]} mapping scopes them per
-        document) and exactly those are removed (EMP-008). Without either, the
+        ids (or full datapoint ids) and exactly those are removed (EMP-008): a
+        {doc_id: [ids]} mapping, or a flat list, of which only the paragraph-chunker
+        ids of this document ('<doc>#..') apply, because every ingest deletes first
+        and an id of another document must stay. Ids of another form need the
+        mapping. Without an id for the document, the
         paragraph-chunker ids '<doc>#0..N' are removed (removing an absent id is a
         no-op), N = vertex_max_chunks_per_doc."""
         configured = self.config.get("vertex_delete_ids")
@@ -116,6 +119,9 @@ class VertexVectorSearchIndex(_GoogleRest, ManagedVectorIndex):
             configured = resolve_config("vertex_delete_ids", self.config)
         if isinstance(configured, dict):
             configured = configured.get(doc_id) or configured.get(str(doc_id)) or []
+        else:
+            configured = [c for c in configured or []
+                          if str(c).removeprefix(f"{namespace}/").rpartition("#")[0] == str(doc_id)]
         ids = set(self._written.get((namespace, doc_id), set()))
         ids |= {str(c) if str(c).startswith(f"{namespace}/") else f"{namespace}/{c}" for c in configured or []}
         if not ids:
@@ -170,7 +176,9 @@ class VertexRankingReranker(_GoogleRest, ManagedReranker):
 class ModelArmorStage(_GoogleRest, ManagedGuardrailStage):
     """sanitizeUserPrompt against a Model Armor template (prompt injection & jailbreak,
     responsible-AI filters, malicious URLs, Sensitive Data Protection). A MATCH_FOUND
-    filter result refuses; SDP de-identification returns the masked text."""
+    filter result refuses. Only a template with SDP de-identification lets sensitive data
+    continue, as masked text; an inspect-only one refuses it. An answer in which filters
+    failed or were skipped counts as an outage: closed, or open with `guardrail_fail_open`."""
     name = "model_armor"
 
     def __init__(self, config=None, client=None, transport=None, token=None, fail_open=None):
@@ -186,15 +194,18 @@ class ModelArmorStage(_GoogleRest, ManagedGuardrailStage):
         resp = self._post(f"https://modelarmor.{location}.rep.googleapis.com/v1/{template}:sanitizeUserPrompt",
                           {"userPromptData": {"text": text}})
         res = resp.get("sanitizationResult") or {}
-        if res.get("filterMatchState") != "MATCH_FOUND":
-            return Verdict(True)
-        hits = [name for name, fr in (res.get("filterResults") or {}).items()
-                if "MATCH_FOUND" in json.dumps(fr) and name != "sdp"]
-        if hits:
-            return Verdict(False, sorted(hits))
-        deid = (((res.get("filterResults") or {}).get("sdp") or {}).get("sdpFilterResult") or {}) \
-            .get("deidentifyResult", {}).get("data", {}).get("text")
-        return Verdict(True, sanitized=deid)
+        complete = res.get("invocationResult") == "SUCCESS"
+        if res.get("filterMatchState") == "MATCH_FOUND":
+            filters = res.get("filterResults") or {}
+            hits = sorted(name for name, fr in filters.items() if '"MATCH_FOUND"' in json.dumps(fr))
+            masked = ((filters.get("sdp") or {}).get("sdpFilterResult") or {}) \
+                .get("deidentifyResult", {}).get("data", {}).get("text")
+            if complete and hits == ["sdp"] and masked is not None:
+                return Verdict(True, sanitized=masked)
+            return Verdict(False, hits)
+        if not complete or res.get("filterMatchState") != "NO_MATCH_FOUND":
+            raise RuntimeError(f"Model Armor did not check the text: invocationResult {res.get('invocationResult')}")
+        return Verdict(True)
 
 
 # ------------------------------------------------------------------------ Agent Engine

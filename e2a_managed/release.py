@@ -10,19 +10,22 @@ deployment two checks matter that a simulated build never needed:
     also in the static stage); ids retiring soon are reported in `lifecycle_findings`;
   * the RAG/answer evaluation runs against the bound provider when credentials exist
     (live), and against the offline wire replay otherwise; CI marks which one ran.
-    With no `rag_eval` bound the gate fails (RagEvalNotConfigured): an evaluation
-    that never ran is not a perfect score.
+    With no `rag_eval` bound the release is INCOMPLETE and fails (RagEvalNotConfigured):
+    an evaluation that never ran is not a perfect score. A project with nothing to
+    evaluate opts out with `release_rag_eval_required: false`; the deployment metadata
+    then says NOT_EVALUATED and the score is NaN, whatever E2A's own stage list shows.
 
 Each cloud subclass maps `_compile_artifact` to its registry (ECR / ACR / Artifact
 Registry) and `_execute_deployment_rollout` to its rollout (Lambda/ECS alias shift,
 Container Apps revisions, Cloud Run traffic split). In this repository both describe
 the step and return its metadata; the GitHub Actions workflow per cloud does the work.
 """
+import math
 import subprocess
 import sys
 from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
-from e2a import BasePipeline
+from e2a import BasePipeline, resolve_config
 
 from .bindings import bindings_from_profile
 from .capabilities import Capability
@@ -32,13 +35,15 @@ from .lifecycle import ModelRetired, check_profile
 class RagEvalNotConfigured(RuntimeError):
     """No RAG evaluation function is bound, so the release gate has nothing to
     score. Raised instead of reporting a perfect score for an evaluation that
-    never ran (EMP-010): the pipeline ends FAILED, not SUCCESS."""
+    never ran (EMP-010). The pinned E2A has no INCOMPLETE status, so the pipeline ends
+    FAILED and its `error` starts with INCOMPLETE."""
 
 
 class ManagedReleasePipeline(BasePipeline):
     capabilities: FrozenSet[str] = frozenset({Capability.RELEASE_PIPELINE})
     registry: str = "registry"
     rollout: str = "rollout"
+    rag_evaluation: str = "NOT_EVALUATED"
 
     def __init__(self, config: Optional[Dict[str, Any]] = None, profile: Optional[str] = None,
                  test_command: Optional[List[str]] = None,
@@ -73,12 +78,15 @@ class ManagedReleasePipeline(BasePipeline):
         return subprocess.run(self.test_command, check=False).returncode == 0
 
     def _run_rag_eval(self, config, **kwargs) -> float:
-        if not self.rag_eval:
+        self.rag_evaluation = "EVALUATED" if self.rag_eval else "NOT_EVALUATED"
+        if self.rag_eval:
+            return float(self.rag_eval(config))
+        if resolve_config("release_rag_eval_required", {**self.config, **config}, kwargs):
             raise RagEvalNotConfigured(
-                "no rag_eval function is bound: the RAG evaluation was not run, so the release "
-                "gate cannot pass it. Bind rag_eval=<callable returning the faithfulness score> "
-                "on the pipeline, or do not run the release gate.")
-        return float(self.rag_eval(config))
+                "INCOMPLETE: no rag_eval function is bound, so the RAG evaluation was not run and the "
+                "release gate cannot pass it. Bind rag_eval=<callable returning the faithfulness score> "
+                "on the pipeline, or set release_rag_eval_required to false when there is nothing to evaluate.")
+        return math.nan                      # no score: E2A's gate needs a float, and NaN is below no threshold
 
     def _compile_artifact(self, artifact_name, config, **kwargs) -> bool:
         """The image is built and pushed by the cloud's workflow (docker build/push with
@@ -89,4 +97,5 @@ class ManagedReleasePipeline(BasePipeline):
         return True
 
     def _execute_deployment_rollout(self, strategy, config, **kwargs) -> dict:
-        return {"strategy": strategy, "rollout": self.rollout, "profile": self.profile}
+        return {"strategy": strategy, "rollout": self.rollout, "profile": self.profile,
+                "rag_evaluation": self.rag_evaluation}

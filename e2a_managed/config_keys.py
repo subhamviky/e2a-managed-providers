@@ -60,6 +60,8 @@ MANAGED_KEYS = [
               "(a retired model fails the release)"),
     ConfigKey("llm_sdk_timeout", "LLM_SDK_TIMEOUT", 60.0, float, _COMMON,
               "ManagedLLMService — SDK HTTP timeout; the E2A deadline still bounds every call"),
+    ConfigKey("release_rag_eval_required", "RELEASE_RAG_EVAL_REQUIRED", True, _bool, _COMMON,
+              "ManagedReleasePipeline — False: a project with nothing to evaluate releases without a rag_eval function"),
     ConfigKey("fallback_model_id", "LLM_FALLBACK_MODEL_ID", None, str, _COMMON,
               "ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1)"),
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
@@ -129,8 +131,9 @@ MANAGED_KEYS = [
               "VertexAgentEngineRuntime — projects/../reasoningEngines/.."),
     ConfigKey("vertex_delete_ids", "VERTEX_DELETE_IDS", [], _list, _GCP,
               "VertexVectorSearchIndex.delete — the chunk ids (or full datapoint ids) of documents "
-              "indexed by another process, whose ids this process did not write; a mapping "
-              "{doc_id: [chunk ids]} in the config dict scopes them per document"),
+              "indexed by another process, whose ids this process did not write: a mapping "
+              "{doc_id: [chunk ids]} in the config dict, or a list, of which only the ids "
+              "'<doc>#..' of the document being deleted apply"),
     ConfigKey("vertex_max_chunks_per_doc", "VERTEX_MAX_CHUNKS_PER_DOC", 256, int, _GCP,
               "VertexVectorSearchIndex.delete — how many paragraph-chunker ids ('<doc>#0..N') to "
               "remove for a document this process did not write and vertex_delete_ids does not name"),
