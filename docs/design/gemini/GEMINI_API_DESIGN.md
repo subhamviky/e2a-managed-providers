@@ -112,7 +112,7 @@ None beyond the core's Section 5 while E2A uses `generateContent`. With remote M
 
 | Observation | Consequence for a service using the profile |
 |---|---|
-| One call answered `503 UNAVAILABLE`, "high demand", and the client waited its default 60-second timeout | set `LLM_SDK_TIMEOUT` (12 s was used) and `LLM_SDK_MAX_RETRIES` (1), so the agent's fallback answers within seconds |
+| One call answered `503 UNAVAILABLE`, "high demand", and the client waited its default 60-second timeout | set `LLM_SDK_TIMEOUT` (12 s was used) so the agent's fallback answers within seconds. `LLM_SDK_MAX_RETRIES` was 1 in that run; since v0.5.0 the profile's default is 0, because E2A retries and the daily budget counts its attempts only |
 | A busy model answered an investigation in 79 s and a proposal in 24 s in the one scenario run; calls with no model took about a second | the model's latency is not a landscape property; plan for degraded answers |
 | The model returned its JSON inside a markdown code fence | an agent that parses the reply must accept a fenced or surrounded JSON object, or every such reply falls back |
 | A reply that fails an agent's evaluation runs `_fallback` and ends the workflow (E2A observation O-18) | repair what can be repaired in `_evaluate_output` (the request read by rules) instead of ending the request |

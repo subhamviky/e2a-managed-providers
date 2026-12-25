@@ -4,6 +4,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## Unreleased
 
+- **`gemini_api`: one retry authority (EMP-028). Behaviour change.** The profile set `llm_sdk_max_retries` to 2, so that one request could make nine HTTP calls while the daily limit counted three. The default is now 0, as in the other profiles. A deployment that copied `LLM_SDK_MAX_RETRIES=2` from the example environment file should remove it.
 - **A parameter that the model cannot use is dropped and logged (EMP-026, EMP-027).** Gemini 3.6 Flash, 3.5 Flash-Lite and every later model ignore `temperature`, and Google announced that later generations will refuse it. It is now sent only to older Gemini models and Gemma. OpenAI's Responses API has no `stop_sequences`. Both cases write `param_dropped` to the message log. A temperature of 0 never made the answers of these models repeatable.
 - **Two more spend limits are not retried (EMP-024).** OpenAI `api_key_spend_limit_exceeded` and Claude `enforced_spend_limit_reached` / `contract_spend_limit_reached` were treated as throttling. They now end after one attempt as `deterministic`, also in the delegated runtimes. A 429 code that this package does not know is still retried, and logged once per process.
 - **Java adapters: unfinished answers, deadlines, reasoning effort (EMP-011, EMP-012, EMP-020).**
