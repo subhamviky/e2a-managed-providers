@@ -75,15 +75,38 @@ async def test_structured_output_is_requested_on_the_wire():
 
 
 async def test_mcp_connector_only_where_the_platform_has_it():
-    servers = [{"name": "o2c-tools", "url": "https://o2c.example.com/mcp"}]
+    servers = [{"name": "o2c-tools", "url": "https://o2c.example.com/mcp", "allowed_tools": ["get_order", "get_policy"]}]
     platform, rt = offline_llm_service("anthropic_claude_platform_aws", lambda m: "ok", mcp_servers=servers)
     await platform.process_inference([SYSTEM, USER], tenant_id="acme")
     body = rt.requests[-1]["body"]
     assert body["mcp_servers"][0]["name"] == "o2c-tools"
-    assert {"type": "mcp_toolset", "mcp_server_name": "o2c-tools"} in body["tools"]
+    assert body["tools"] == [{"type": "mcp_toolset", "mcp_server_name": "o2c-tools", "default_config": {"enabled": False},
+                              "configs": {"get_order": {"enabled": True}, "get_policy": {"enabled": True}}}]
     bedrock, rt2 = offline_llm_service("anthropic_bedrock", lambda m: "ok", mcp_servers=servers)
     await bedrock.process_inference([SYSTEM, USER], tenant_id="acme")
     assert "mcp_servers" not in rt2.requests[-1]["body"]
+
+
+@pytest.mark.parametrize("profile", ["anthropic_claude_platform_aws", "openai_azure"])
+@pytest.mark.parametrize("allowed", ["missing", None, [], "get_order", [""], [1], {"read_only": True}])
+async def test_an_mcp_server_without_a_list_of_tools_is_refused_by_name(profile, allowed):
+    """EMP-051: the provider calls these tools itself, without an approval, so the list is the only limit."""
+    server = {"name": "o2c-tools", "url": "https://o2c.example.com/mcp", "allowed_tools": allowed}
+    if allowed == "missing":
+        del server["allowed_tools"]
+    listed = {"name": "listed", "url": "https://l.example.com/mcp", "allowed_tools": ["read"]}
+    svc, rt = offline_llm_service(profile, lambda m: "ok", mcp_servers=[listed, server])
+    out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert out["status"] == "FAILED" and out["error_kind"] == "deterministic"
+    assert "'o2c-tools'" in out["error"] and "allowed_tools" in out["error"] and rt.requests == []
+
+
+async def test_openai_is_sent_the_list_of_tools_of_an_mcp_server():
+    servers = [{"name": "o2c-tools", "url": "https://o2c.example.com/mcp", "allowed_tools": ["get_order"]}]
+    svc, rt = offline_llm_service("openai_azure", lambda m: "ok", mcp_servers=servers)
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert rt.requests[-1]["body"]["tools"] == [{"type": "mcp", "server_label": "o2c-tools", "require_approval": "never",
+                                                 "server_url": "https://o2c.example.com/mcp", "allowed_tools": ["get_order"]}]
 
 
 @pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "openai_azure",

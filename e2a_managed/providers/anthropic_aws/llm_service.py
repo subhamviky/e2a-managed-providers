@@ -22,6 +22,8 @@ Claude-specific mapping decisions
   * E2A's cache handle (a static prefix >= min_cache_threshold) becomes a cache_control
     breakpoint on the system prompt: E2A decides *what* is cacheable, Claude caches it.
   * response_schema -> output_config.format json_schema (structured outputs).
+  * MCP connector (Claude Platform): Claude calls the servers itself, so each one names its read
+    tools in `allowed_tools`: every other tool is switched off, and a server without the list is refused.
   * refusals: stop_reason "refusal" -> ModelRefusal; E2A routes it (fallback_model_id -> model_routes)
     on both platforms here. `server_side_fallbacks` (the `fallbacks` parameter, beta) is for a
     platform that offers it; a class that sets it declares refusal_fallback_server.
@@ -30,7 +32,7 @@ from typing import Any, AsyncIterator, Dict, FrozenSet, List, Optional
 
 from ...capabilities import Capability as C
 from ...codec import ProviderResponseError, anthropic_to_result, messages_to_anthropic, tools_to_anthropic
-from ...managed_llm import ManagedLLMService, ModelRefusal, log_unknown_limit
+from ...managed_llm import ManagedLLMService, ModelRefusal, log_unknown_limit, restricted_mcp_servers
 from e2a import ErrorClass, classify_error
 
 MCP_BETA = "mcp-client-2025-11-20"
@@ -106,14 +108,15 @@ class ClaudeMessagesLLMService(ManagedLLMService):
             output_config["format"] = {"type": "json_schema", "schema": schema}
         if output_config:
             req["output_config"] = output_config
-        servers = self._param("mcp_servers", config, kwargs) if self.mcp_connector else []
+        servers = restricted_mcp_servers(self._param("mcp_servers", config, kwargs)) if self.mcp_connector else []
         if servers:
             import os
             req["mcp_servers"] = [{"type": "url", "url": s["url"], "name": s["name"],
                                    **({"authorization_token": os.environ[s["token_env"]]}
                                       if s.get("token_env") and s["token_env"] in os.environ else {})} for s in servers]
-            req["tools"] = req.get("tools", []) + [{"type": "mcp_toolset", "mcp_server_name": s["name"]}
-                                                   for s in servers]
+            req["tools"] = req.get("tools", []) + [
+                {"type": "mcp_toolset", "mcp_server_name": s["name"], "default_config": {"enabled": False},
+                 "configs": {tool: {"enabled": True} for tool in s["allowed_tools"]}} for s in servers]
         if self.server_side_fallbacks:
             req["fallbacks"] = "default"
         betas = self._betas(config, kwargs, bool(servers))

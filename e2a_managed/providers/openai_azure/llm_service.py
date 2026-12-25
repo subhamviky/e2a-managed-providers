@@ -17,7 +17,8 @@ Mapping decisions
     routes requests with the same static prefix to the same cache).
   * `store` defaults to False (no server-side copy) unless a delegated runtime needs state.
   * remote MCP servers (`mcp_servers`) become `{"type": "mcp"}` tools: the service calls them
-    itself. Only read tools may be exposed that way (E2A material actions stay in _act).
+    itself. Only read tools may be exposed that way (E2A material actions stay in _act): each
+    server names them in `allowed_tools`, and one without that list is refused.
 """
 import os
 from typing import Any, AsyncIterator, Dict, FrozenSet, List
@@ -25,7 +26,7 @@ from typing import Any, AsyncIterator, Dict, FrozenSet, List
 from ...capabilities import Capability as C
 from ...codec import (ProviderResponseError, as_dict, messages_to_openai_responses, openai_responses_to_result,
                       tools_to_openai_responses)
-from ...managed_llm import ManagedLLMService, log_unknown_limit
+from ...managed_llm import ManagedLLMService, log_unknown_limit, restricted_mcp_servers
 from ...managed_rag import ManagedEmbeddingModel
 from e2a import ErrorClass, ModelRefusal, classify_error, resolve_config
 
@@ -79,13 +80,11 @@ def azure_openai_credential(config: Dict[str, Any], kwargs: Dict[str, Any], asyn
 
 def mcp_tools(servers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     tools = []
-    for s in servers or []:
+    for s in restricted_mcp_servers(servers):
         tool = {"type": "mcp", "server_label": s["name"], "server_url": s["url"],
-                "require_approval": s.get("require_approval", "never")}
+                "require_approval": s.get("require_approval", "never"), "allowed_tools": list(s["allowed_tools"])}
         if s.get("token_env") and s["token_env"] in os.environ:
             tool["headers"] = {"Authorization": f"Bearer {os.environ[s['token_env']]}"}
-        if s.get("allowed_tools"):
-            tool["allowed_tools"] = s["allowed_tools"]
         tools.append(tool)
     return tools
 

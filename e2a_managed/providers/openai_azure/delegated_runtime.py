@@ -4,7 +4,7 @@ The Responses API runs a hosted tool loop: remote MCP tools are called by the se
 itself; function tools come back to the caller. This runtime:
   * offers the E2A agent's READ tools as function tools and answers each call host-side
     (tenant-scoped execute(), typed outcome) in the next request;
-  * optionally adds remote MCP servers (`mcp_servers`, read-only, require_approval never);
+  * optionally adds remote MCP servers (`mcp_servers`, each with its `allowed_tools`: read tools only, because require_approval is never);
   * stops at `delegated_max_turns` round trips; the E2A request deadline bounds the whole run.
 
 The same class drives OpenAI on Azure and OGX's OpenAI-compatible Responses API

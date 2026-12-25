@@ -44,7 +44,7 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | llm_sdk_timeout | LLM_SDK_TIMEOUT | 60.0 | ManagedLLMService — SDK HTTP timeout; the E2A deadline still bounds every call |
 | release_rag_eval_required | RELEASE_RAG_EVAL_REQUIRED | True | ManagedReleasePipeline — False: a project with nothing to evaluate releases without a rag_eval function |
 | fallback_model_id | LLM_FALLBACK_MODEL_ID | None | ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1) |
-| mcp_servers | MCP_SERVERS | [] | provider MCP connector — [{name, url, token_env}] remote MCP servers the model may call |
+| mcp_servers | MCP_SERVERS | [] | provider MCP connector — [{name, url, allowed_tools, token_env}] remote MCP servers the model may call; allowed_tools (the names of the read tools) is required |
 | embedding_model_id | EMBEDDING_MODEL_ID | None | Managed embedding models — provider model / deployment id |
 | embedding_dimensions | EMBEDDING_DIMENSIONS | None | Managed embedding models — output dimensions where the model supports it |
 | vector_index_name | VECTOR_INDEX_NAME | 'e2a-knowledge' | Managed vector indexes — index / collection name (the tenant namespace is added) |

@@ -68,6 +68,18 @@ def log_unknown_limit(provider: str, code: Any, known: FrozenSet[str]) -> None:
         _log.warning("%s answered HTTP 429 with the unknown code %r: treated as throttling and retried", provider, code)
 
 
+def restricted_mcp_servers(servers: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """The `mcp_servers` an adapter may pass to a provider. The provider calls these tools itself, so
+    neither E2A's approvals nor its checks of material tools apply: `allowed_tools` is the only limit.
+    A server without a list of tool names is refused by name, before any call (EMP-051)."""
+    for server in servers or []:
+        allowed = server.get("allowed_tools")
+        if not (isinstance(allowed, (list, tuple)) and allowed and all(isinstance(t, str) and t for t in allowed)):
+            raise ValueError(f"MCP server {server.get('name')!r} in mcp_servers has no allowed_tools: list the names of the "
+                             "read tools that the model may call (without a list it could call every tool of the server)")
+    return list(servers or [])
+
+
 class ClientCache:
     """The provider clients of one service, one per set of connection values, the least recently
     used dropped above `limit`. A dropped client is not closed: a running call may still use it.

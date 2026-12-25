@@ -9,6 +9,7 @@ from e2a import BaseAgent, BaseToolService
 from e2a_managed.delegated import MaterialToolRefused
 from e2a_managed.offline import ReplayTransport, error_response, offline_client
 from e2a_managed.providers.anthropic_aws.delegated_runtime import ClaudeManagedAgentsRuntime
+from e2a_managed.providers.ogx.llm_service import OGXResponsesRuntime
 from e2a_managed.providers.openai_azure.delegated_runtime import ResponsesAgentRuntime
 
 SCHEMA = {"description": "One order", "parameters": {"type": "object", "properties": {"order_id": {"type": "string"}}}}
@@ -83,6 +84,21 @@ async def test_a_spend_limit_is_not_retried_by_the_delegated_runtimes_either():
                                          client=offline_client("anthropic", rt, {"platform": "claude_platform_aws"}))
     out = await runtime.process_inference([{"role": "user", "content": "x"}], tenant_id="acme")
     assert out["error_kind"] == "deterministic" and len(rt.requests) == 1
+
+
+@pytest.mark.parametrize("cls,provider", [(ResponsesAgentRuntime, "openai"), (OGXResponsesRuntime, "ogx")])
+async def test_a_runtime_refuses_an_mcp_server_without_a_list_of_tools(cls, provider):
+    """EMP-051"""
+    server = {"name": "o2c-tools", "url": "https://o2c.example.com/mcp"}
+    for listed in (False, True):
+        rt = ReplayTransport("openai_responses", lambda m: "ok")
+        servers = [{**server, "allowed_tools": ["get_order"]}] if listed else [server]
+        out = await cls({"delegated_runtime_id": "m", "mcp_servers": servers}, client=offline_client(provider, rt)) \
+            .process_inference([{"role": "user", "content": "x"}], tenant_id="acme")
+        if listed:
+            assert rt.requests[0]["body"]["tools"][0]["allowed_tools"] == ["get_order"]
+        else:
+            assert "'o2c-tools'" in out["error"] and out["error_kind"] == "deterministic" and rt.requests == []
 
 
 class FakeSessions:

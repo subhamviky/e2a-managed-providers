@@ -65,7 +65,7 @@ MANAGED_KEYS = [
     ConfigKey("fallback_model_id", "LLM_FALLBACK_MODEL_ID", None, str, _COMMON,
               "ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1)"),
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
-              "provider MCP connector — [{name, url, token_env}] remote MCP servers the model may call"),
+              "provider MCP connector — [{name, url, allowed_tools, token_env}] remote MCP servers the model may call; allowed_tools (the names of the read tools) is required"),
     ConfigKey("embedding_model_id", "EMBEDDING_MODEL_ID", None, str, _COMMON,
               "Managed embedding models — provider model / deployment id"),
     ConfigKey("embedding_dimensions", "EMBEDDING_DIMENSIONS", None, _opt_int, _COMMON,
