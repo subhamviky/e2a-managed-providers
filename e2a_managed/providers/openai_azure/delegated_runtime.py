@@ -12,6 +12,8 @@ The same class drives OpenAI on Azure and OGX's OpenAI-compatible Responses API
 """
 from typing import Any, Dict, List
 
+from e2a import ModelRefusal
+
 from ...codec import messages_to_openai_responses, openai_responses_to_result, tools_to_openai_responses
 from ...delegated import DelegatedRuntime
 from .llm_service import azure_openai_credential, azure_v1_base_url, mcp_tools
@@ -56,7 +58,10 @@ class ResponsesAgentRuntime(DelegatedRuntime):
                 if self.include:
                     req["include"] = list(self.include)
             req.update(self._request_extras(cfg, tenant_id))
-            out = openai_responses_to_result(await client.responses.create(**req))
+            out = openai_responses_to_result(await client.responses.create(**req))   # raises on failed (EMP-005)
+            if out["metadata"].get("stop_reason") == "refusal":
+                raise ModelRefusal(self.provider, str(req.get("model", "")), out.get("text", ""),
+                                   str(out["metadata"].get("refusal_category") or ""))
             used_in += out["metadata"]["input_tokens"]
             used_out += out["metadata"]["output_tokens"]
             calls = out.get("tool_calls") or []

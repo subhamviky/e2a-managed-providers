@@ -127,6 +127,13 @@ MANAGED_KEYS = [
               "ModelArmorStage — projects/../locations/../templates/.."),
     ConfigKey("vertex_agent_engine", "VERTEX_AGENT_ENGINE", None, str, _GCP,
               "VertexAgentEngineRuntime — projects/../reasoningEngines/.."),
+    ConfigKey("vertex_delete_ids", "VERTEX_DELETE_IDS", [], _list, _GCP,
+              "VertexVectorSearchIndex.delete — the chunk ids (or full datapoint ids) of documents "
+              "indexed by another process, whose ids this process did not write; a mapping "
+              "{doc_id: [chunk ids]} in the config dict scopes them per document"),
+    ConfigKey("vertex_max_chunks_per_doc", "VERTEX_MAX_CHUNKS_PER_DOC", 256, int, _GCP,
+              "VertexVectorSearchIndex.delete — how many paragraph-chunker ids ('<doc>#0..N') to "
+              "remove for a document this process did not write and vertex_delete_ids does not name"),
 
     # ---- Google (Gemini Developer API, GCP-01): the free-tier route to Gemini
     ConfigKey("gemini_api_key", "GEMINI_API_KEY", None, str, _GCP,
@@ -145,6 +152,11 @@ MANAGED_KEYS = [
               "OGXVectorIndex — vector store search mode: hybrid, vector or keyword"),
     ConfigKey("ogx_guardrails", "OGX_GUARDRAILS", False, _bool, _OGX,
               "OGXResponsesRuntime — ask OGX to run its configured moderation endpoint inside the loop"),
+    ConfigKey("ogx_vector_file_timeout", "OGX_VECTOR_FILE_TIMEOUT", 120.0, float, _OGX,
+              "OGXVectorIndex.upsert — seconds to wait for an attached file to finish indexing "
+              "before the document is reported failed"),
+    ConfigKey("ogx_vector_file_poll_interval", "OGX_VECTOR_FILE_POLL_INTERVAL", 1.0, float, _OGX,
+              "OGXVectorIndex.upsert — seconds between status checks of an attached file"),
 ]
 
 for _spec in MANAGED_KEYS:

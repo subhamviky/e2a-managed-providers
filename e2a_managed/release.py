@@ -10,6 +10,8 @@ deployment two checks matter that a simulated build never needed:
     also in the static stage); ids retiring soon are reported in `lifecycle_findings`;
   * the RAG/answer evaluation runs against the bound provider when credentials exist
     (live), and against the offline wire replay otherwise; CI marks which one ran.
+    With no `rag_eval` bound the gate fails (RagEvalNotConfigured): an evaluation
+    that never ran is not a perfect score.
 
 Each cloud subclass maps `_compile_artifact` to its registry (ECR / ACR / Artifact
 Registry) and `_execute_deployment_rollout` to its rollout (Lambda/ECS alias shift,
@@ -25,6 +27,12 @@ from e2a import BasePipeline
 from .bindings import bindings_from_profile
 from .capabilities import Capability
 from .lifecycle import ModelRetired, check_profile
+
+
+class RagEvalNotConfigured(RuntimeError):
+    """No RAG evaluation function is bound, so the release gate has nothing to
+    score. Raised instead of reporting a perfect score for an evaluation that
+    never ran (EMP-010): the pipeline ends FAILED, not SUCCESS."""
 
 
 class ManagedReleasePipeline(BasePipeline):
@@ -65,7 +73,12 @@ class ManagedReleasePipeline(BasePipeline):
         return subprocess.run(self.test_command, check=False).returncode == 0
 
     def _run_rag_eval(self, config, **kwargs) -> float:
-        return float(self.rag_eval(config)) if self.rag_eval else 1.0
+        if not self.rag_eval:
+            raise RagEvalNotConfigured(
+                "no rag_eval function is bound: the RAG evaluation was not run, so the release "
+                "gate cannot pass it. Bind rag_eval=<callable returning the faithfulness score> "
+                "on the pipeline, or do not run the release gate.")
+        return float(self.rag_eval(config))
 
     def _compile_artifact(self, artifact_name, config, **kwargs) -> bool:
         """The image is built and pushed by the cloud's workflow (docker build/push with

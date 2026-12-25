@@ -17,7 +17,9 @@ tool call that would need approval is denied: nobody is watching an E2A request.
 """
 from typing import Any, Dict, List
 
-from ...codec import result, split_system
+from e2a import ModelRefusal
+
+from ...codec import ProviderResponseError, result, split_system
 from ...delegated import DelegatedRuntime
 
 
@@ -42,7 +44,7 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
             title=f"e2a {tenant_id} {kwargs.get('correlation_id', '')}".strip(),
             metadata={"tenant_id": str(tenant_id), "correlation_id": str(kwargs.get("correlation_id", ""))})
         texts: List[str] = []
-        usage_in, usage_out, stop = 0, 0, "end_turn"
+        usage_in, usage_out, stop = 0, 0, None
         async with client.beta.sessions.events.stream(session_id=managed.id) as stream:      # stream first
             await client.beta.sessions.events.send(session_id=managed.id, events=[
                 {"type": "user.message", "content": [{"type": "text", "text": prompt}]}])
@@ -66,11 +68,23 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
                     usage_out += int(getattr(usage, "output_tokens", 0) or 0)
                 elif kind == "session.status_idle":
                     reason = getattr(getattr(event, "stop_reason", None), "type", "end_turn")
-                    if reason != "requires_action":
-                        stop = "max_tokens" if reason == "budget_reached" else "end_turn"
-                        break
-                elif kind == "session.status_terminated":
-                    stop = "error"
+                    if reason == "requires_action":
+                        continue
+                    if reason == "refusal":
+                        raise ModelRefusal(self.provider, "", "\n".join(t for t in texts if t)
+                                           or "the managed agent refused", "refusal")
+                    if reason not in ("end_turn", "budget_reached"):
+                        raise ProviderResponseError(self.provider, reason)
+                    stop = "max_tokens" if reason == "budget_reached" else "end_turn"
                     break
+                elif kind == "session.status_terminated":
+                    # A terminated session's partial text is not an answer (EMP-005).
+                    raise ProviderResponseError(self.provider, "session_terminated")
+                elif kind in ("session.error", "error"):
+                    error = getattr(event, "error", None)
+                    raise ProviderResponseError(self.provider, getattr(error, "type", None) or kind,
+                                                str(getattr(error, "message", "") or ""))
+        if stop is None:                              # the stream broke off before the session finished
+            raise ProviderResponseError(self.provider, "stream_ended_before_session_idle")
         return result("\n".join(t for t in texts if t), input_tokens=usage_in, output_tokens=usage_out,
                       stop_reason=stop, request_id=managed.id)
