@@ -98,8 +98,8 @@ class S3VectorsIndex(ManagedVectorIndex):
             token = page.get("nextToken")
             if not token:
                 break
-        if keys:
-            self.client.delete_vectors(vectorBucketName=self.bucket, indexName=self.index_name, keys=keys)
+        for i in range(0, len(keys), 500):                   # DeleteVectors takes at most 500 keys
+            self.client.delete_vectors(vectorBucketName=self.bucket, indexName=self.index_name, keys=keys[i:i + 500])
 
     def search(self, namespace, query_text, query_vector, top_k):
         resp = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
@@ -262,7 +262,7 @@ class AgentCoreRuntime(DelegatedRuntime):
     provider = "aws_agentcore"
 
     def _build_client(self, config, kwargs):
-        return _boto("bedrock-agentcore", config)
+        return _boto("bedrock-agentcore", {**config, "aws_region": self._resolve_param("aws_region", config, kwargs)})
 
     async def _run_session(self, messages, config, tenant_id, session, kwargs):
         import asyncio

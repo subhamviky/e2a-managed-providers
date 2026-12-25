@@ -52,6 +52,11 @@ def _key(chunk_id: str) -> str:
     return base64.urlsafe_b64encode(chunk_id.encode()).decode()
 
 
+def _literal(value: Any) -> str:
+    """A string of the filter language. A quote inside it is doubled, so a value stays one value."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 class AzureAISearchIndex(_AzureRest, ManagedVectorIndex):
     """Index fields: id (key), namespace (filterable), doc_id (filterable), chunk_id, text
     (searchable), metadata (string, JSON), embedding (vector). Created by Terraform/REST
@@ -105,10 +110,9 @@ class AzureAISearchIndex(_AzureRest, ManagedVectorIndex):
         # Page until nothing is left (EMP-008): one search returns at most 1000
         # ids, so a longer document needs repeated rounds. The round limit
         # stops a service that keeps returning the same ids from looping here.
-        esc = lambda v: str(v).replace("'", "''")     # OData string literal
         for _ in range(100):
             hits = self._post("search", {"search": "*",
-                                         "filter": f"namespace eq '{esc(namespace)}' and doc_id eq '{esc(doc_id)}'",
+                                         "filter": f"namespace eq {_literal(namespace)} and doc_id eq {_literal(doc_id)}",
                                          "select": "id", "top": 1000}).get("value", [])
             if not hits:
                 return
@@ -117,7 +121,7 @@ class AzureAISearchIndex(_AzureRest, ManagedVectorIndex):
                                     "still present after 100 delete rounds of 1000")
 
     def search(self, namespace, query_text, query_vector, top_k):
-        body = {"search": query_text, "filter": f"namespace eq '{namespace}'", "top": int(top_k),
+        body = {"search": query_text, "filter": f"namespace eq {_literal(namespace)}", "top": int(top_k),
                 "select": "chunk_id,doc_id,text,metadata",
                 "vectorQueries": [{"kind": "vector", "vector": list(query_vector), "fields": "embedding",
                                    "k": int(top_k) * 4}],

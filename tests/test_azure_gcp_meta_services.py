@@ -52,6 +52,15 @@ def test_azure_ai_search_document_keys_are_url_safe():
     assert "#" not in key and "/" not in key
 
 
+def test_a_quote_in_a_document_id_or_namespace_stays_inside_the_azure_filter():
+    transport, seen = recorder({"/docs/search": {"value": []}})
+    index = AzureAISearchIndex({"azure_search_endpoint": "https://s", "azure_search_api_key": "k"}, transport=transport)
+    index.delete("rag_o'neil", "O'Brien.md")
+    index.search("rag_o'neil", "q", [0.1], 3)
+    assert [body["filter"] for _, body, *_ in seen] == [
+        "namespace eq 'rag_o''neil' and doc_id eq 'O''Brien.md'", "namespace eq 'rag_o''neil'"]
+
+
 @pytest.mark.parametrize("attack,severity,blocked", [(True, 0, "prompt_attack"), (False, 6, "Violence"),
                                                      (False, 0, None)])
 def test_azure_content_safety(attack, severity, blocked):
@@ -235,3 +244,51 @@ async def test_ogx_responses_runtime_sends_the_tenant_and_guardrails():
     out = await rt.process_inference([{"role": "user", "content": "hi"}], tenant_id="Acme")
     assert out["text"] == "ok"
     assert sent[-1]["extra_headers"] == {"x-tenant-id": "acme"} and sent[-1]["extra_body"] == {"guardrails": True}
+
+
+# ----------------------------------------------------------------- Model Armor: what was not checked
+def armor(result, **kw):
+    transport, _ = recorder({":sanitizeUserPrompt": {"sanitizationResult": result} if result is not None else {}})
+    return ModelArmorStage({"model_armor_template": "projects/p/locations/us-central1/templates/e2a"},
+                           transport=transport, token="t", **kw)
+
+
+PI_CLEAN = {"piAndJailbreakFilterResult": {"executionState": "EXECUTION_SUCCESS", "matchState": "NO_MATCH_FOUND"}}
+PI_SKIPPED = {"piAndJailbreakFilterResult": {"executionState": "EXECUTION_SKIPPED"}}
+SDP_FOUND = {"sdpFilterResult": {"inspectResult": {"executionState": "EXECUTION_SUCCESS", "matchState": "MATCH_FOUND",
+                                                   "findings": [{"infoType": "CREDIT_CARD_NUMBER"}]}}}
+SDP_MASKED = {"sdpFilterResult": {"deidentifyResult": {"matchState": "MATCH_FOUND", "data": {"text": "card [MASKED]"}}}}
+
+
+@pytest.mark.parametrize("result", [
+    None, {}, {"filterMatchState": "NO_MATCH_FOUND"}, {"invocationResult": "SUCCESS"},
+    {"filterMatchState": "NO_MATCH_FOUND", "invocationResult": "FAILURE"},
+    {"filterMatchState": "NO_MATCH_FOUND", "invocationResult": "PARTIAL",
+     "filterResults": {"pi_and_jailbreak": PI_SKIPPED}},
+])
+def test_model_armor_refuses_a_text_it_did_not_check_unless_fail_open(result):
+    ctx, log = ctx_log()
+    with pytest.raises(FirewallRefusal, match="not screened"):
+        armor(result).check({"query": "hi"}, ctx, log)
+    assert armor(result, fail_open=True).check({"query": "hi"}, ctx, log) == {"query": "hi"}
+
+
+@pytest.mark.parametrize("invocation,sdp", [("SUCCESS", SDP_FOUND), ("PARTIAL", SDP_FOUND), ("PARTIAL", SDP_MASKED)])
+def test_model_armor_refuses_sensitive_data_that_it_did_not_mask(invocation, sdp):
+    result = {"filterMatchState": "MATCH_FOUND", "invocationResult": invocation,
+              "filterResults": {"pi_and_jailbreak": PI_CLEAN, "sdp": sdp}}
+    ctx, log = ctx_log()
+    for fail_open in (False, True):                   # a match is a finding, not an outage
+        with pytest.raises(FirewallRefusal, match=r"model_armor \(sdp\)"):
+            armor(result, fail_open=fail_open).check({"query": "card 4111"}, ctx, log)
+        with pytest.raises(FirewallRefusal, match=r"model_armor \(sdp\)"):
+            armor(dict(result, filterResults={"sdp": sdp}), fail_open=fail_open).check({"query": "x"}, ctx, log)
+
+
+def test_model_armor_uses_the_masked_text_when_the_other_filters_found_nothing():
+    ctx, log = ctx_log()
+    clean = {"filterMatchState": "NO_MATCH_FOUND", "invocationResult": "SUCCESS", "filterResults": {"pi": PI_CLEAN}}
+    assert armor(clean).check({"query": "hi"}, ctx, log) == {"query": "hi"}
+    masked = {"filterMatchState": "MATCH_FOUND", "invocationResult": "SUCCESS",
+              "filterResults": {"pi_and_jailbreak": PI_CLEAN, "sdp": SDP_MASKED}}
+    assert armor(masked).check({"query": "card 4111"}, ctx, log) == {"query": "card [MASKED]"}
