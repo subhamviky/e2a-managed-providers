@@ -149,11 +149,31 @@ class ManagedLLMService(BaseLLMAgentService):
         vocabulary. Default: unchanged."""
         return effort
 
+    def _unsupported(self, model_id: str) -> Dict[str, str]:
+        """Hook: {parameter: reason} for `temperature` and `stop_sequences` that this model or API cannot
+        use. E2A's `features` decide for a whole service; this decides for the model of the call."""
+        return {}
+
+    def _drop_unsupported(self, model_id, temperature, stop_sequences, kwargs) -> tuple:
+        """(temperature, stop_sequences) without what the model cannot use. Each drop is logged as
+        param_dropped, as E2A does, once per request."""
+        values = {"temperature": temperature, "stop_sequences": list(stop_sequences or [])}
+        log, correlation_id = kwargs.get("message_log"), kwargs.get("correlation_id")
+        for param, reason in self._unsupported(model_id).items():
+            if values[param] in (None, []):
+                continue
+            values[param] = None if param == "temperature" else []
+            if not any(e.get("event") == "param_dropped" and e.get("param") == param
+                       and e.get("correlation_id") == correlation_id for e in log or []):
+                self._log(log, correlation_id, "WARN", "param_dropped", param=param, reason=reason)
+        return values["temperature"], values["stop_sequences"]
+
     async def _dispatch_upstream_call(self, messages, model_id, temperature, max_tokens,
                                       tools, stop_sequences, cache_handle, config, **kwargs) -> Dict[str, Any]:
         client = self._sdk_client(config, kwargs)
+        temperature, stop_sequences = self._drop_unsupported(model_id, temperature, stop_sequences, kwargs)
         request = self._build_request(messages, model_id, temperature, max_tokens, tools,
-                                      list(stop_sequences or []), cache_handle, config, kwargs)
+                                      stop_sequences, cache_handle, config, kwargs)
         out = self._parse(await self._send(client, request))
         if (out.get("metadata") or {}).get("stop_reason") == "refusal":
             raise ModelRefusal(self.provider, model_id, out.get("text", ""),
@@ -162,7 +182,8 @@ class ManagedLLMService(BaseLLMAgentService):
 
     async def _dispatch_upstream_stream(self, messages, model_id, temperature, max_tokens, config, **kwargs):
         client = self._sdk_client(config, kwargs)
+        temperature, stop_sequences = self._drop_unsupported(model_id, temperature, kwargs.get("stop_sequences"), kwargs)
         request = self._build_request(messages, model_id, temperature, max_tokens, kwargs.get("tools"),
-                                      list(kwargs.get("stop_sequences") or []), None, config, kwargs)
+                                      stop_sequences, None, config, kwargs)
         async for chunk in self._stream(client, request):
             yield chunk

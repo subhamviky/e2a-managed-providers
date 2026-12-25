@@ -169,6 +169,49 @@ async def test_gemini_2_5_still_gets_a_thinking_budget():
     assert cfg.get("thinkingBudget", cfg.get("thinking_budget")) == 24576
 
 
+def dropped(log):
+    return [e["param"] for e in log if e["event"] == "param_dropped"]
+
+
+@pytest.mark.parametrize("profile,model,sent", [
+    ("google_vertex", "gemini-3.8-flash", False), ("gemini_api", "gemini-3.6-flash", False),
+    ("gemini_api", "gemini-3.5-flash-lite", False), ("google_vertex", "gemini-4-argon", False),
+    ("google_vertex", "gemini-10-flash", False), ("google_vertex", "publishers/google/models/gemini-3.8-flash", False),
+    ("google_vertex", "gemini-3.5-flash", True), ("google_vertex", "gemini-3.1-pro-preview", True),
+    ("google_vertex", "gemini-2.5-flash", True), ("gemini_api", "gemma-4-26b-a4b-it", True),
+])
+async def test_temperature_goes_only_to_gemini_models_that_use_it(profile, model, sent):
+    """EMP-026: from 3.6 Flash and 3.5 Flash-Lite on, Gemini ignores the sampling parameters."""
+    svc, rt = offline_llm_service(profile, lambda m: "ok")            # the model of the call decides, not the profile's
+    log = []
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme", model_id=model, temperature=0.0, message_log=log)
+    assert ("temperature" in rt.requests[-1]["body"]["generationConfig"]) is sent
+    assert dropped(log) == ([] if sent else ["temperature"])
+    log = []
+    assert [c async for c in svc.process_inference_stream([USER], tenant_id="acme", model_id=model, message_log=log)]
+    assert ("temperature" in rt.requests[-1]["body"]["generationConfig"]) is sent
+    assert dropped(log) == ([] if sent else ["temperature"])
+
+
+async def test_stop_sequences_that_the_responses_api_cannot_take_are_reported():
+    """EMP-027, and one entry however often the call is retried."""
+    calls = []
+
+    def responder(messages):
+        calls.append(1)
+        return {"error_status": 503} if len(calls) == 1 else "ok"
+    svc, rt = offline_llm_service("openai_azure", responder)
+    log = []
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme", stop_sequences=["END"], message_log=log)
+    assert len(rt.requests) == 2 and "stop" not in rt.requests[-1]["body"] and dropped(log) == ["stop_sequences"]
+    log = []
+    assert [c async for c in svc.process_inference_stream([USER], tenant_id="acme", stop_sequences=["END"], message_log=log)]
+    assert dropped(log) == ["stop_sequences"]
+    log = []
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme", message_log=log)
+    assert dropped(log) == []
+
+
 async def test_a_gemma_model_is_sent_no_thinking_setting():
     """The Gemini Developer API refuses a thinking level for Gemma 4 (live probe, GCP-02): the request carries none,
     while its system instruction and other settings are unchanged."""

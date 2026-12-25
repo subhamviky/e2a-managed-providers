@@ -15,9 +15,12 @@ Mapping decisions
   * E2A cache handle -> `cached_content` only when a Vertex context cache name is given
     per call (kwargs['cached_content']); Gemini also caches implicitly.
   * response_schema -> response_mime_type=application/json + response_json_schema.
-  * temperature IS sent (Gemini still accepts sampling parameters).
+  * temperature is sent only to a model that uses it. Gemini 3.6 Flash, 3.5 Flash-Lite and every
+    later model ignore the sampling parameters (Google: a later generation will refuse them), so it
+    is dropped there and logged as param_dropped.
   * a SAFETY / PROHIBITED_CONTENT finish is a refusal (ModelRefusal; E2A routes it to fallback_model_id).
 """
+import re
 from typing import Any, AsyncIterator, Dict, FrozenSet, List
 
 from e2a import ModelRefusal, resolve_config
@@ -45,6 +48,16 @@ _DEFAULT_LEVELS = ("low", "medium", "high")
 # Model families that take no thinking setting at all: the API answers 400 "Thinking level is not supported for
 # this model" (Gemma 4 on the Gemini Developer API, probed live 26 November 2026). They are sent no thinking_config.
 _NO_THINKING_CONTROL = ("gemma",)
+
+
+def ignores_sampling(model_id: str) -> bool:
+    """Google, "What's new in Gemini 3.6 Flash and 3.5 Flash-Lite" (checked 25 Dec 2026): temperature,
+    top_p and top_k are ignored from these two models on, "and all future Gemini model releases".
+    A name without a version (gemma, an alias such as gemini-flash-latest) is not known to ignore them."""
+    model = model_id.rsplit("/", 1)[-1]
+    version = re.match(r"gemini-(\d+)(?:\.(\d+))?(?!\d)", model)
+    return model.startswith("gemini-3.5-flash-lite") or bool(
+        version and (int(version[1]), int(version[2] or 0)) >= (3, 6))
 
 
 def thinking_level(model_id: str, effort: str) -> str:
@@ -112,6 +125,9 @@ class VertexGeminiLLMService(ManagedLLMService):
         if retries:
             http["retry_options"] = types.HttpRetryOptions(attempts=retries + 1)
         return vertex_client(config, kwargs, **http)
+
+    def _unsupported(self, model_id):
+        return {"temperature": "the model ignores sampling parameters"} if ignores_sampling(model_id) else {}
 
     def _build_request(self, messages, model_id, temperature, max_tokens, tools, stop_sequences,
                        cache_handle, config, kwargs) -> Dict[str, Any]:

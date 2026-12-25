@@ -61,7 +61,7 @@ No managed Google Cloud AI service beyond the model is bound (no Vector Search, 
 | `_format_and_validate_output` | REPLACE implementation | `response_mime_type` `application/json` with `response_json_schema`; E2A still validates |
 | Reasoning control | REPLACE | `thinking_level` per model (Gemini 3 and later), lowered to a level the model accepts; `thinking_budget` on Gemini 2.5 |
 | `_apply_kv_caching` | REPLACE (implicit) | implicit caching. Explicit caches (`cached_content`) are not supported on Gemini 4, so E2A sends one only when given per call. |
-| Sampling | ADAPT | temperature is sent; the Gemini 4 models on Agent Platform ignore custom sampling values |
+| Sampling | ADAPT | temperature is sent only to models that use it; Gemini 3.6 Flash, 3.5 Flash-Lite and later ignore it, so it is dropped and logged (`param_dropped`) |
 | Refusal detection | ADAPT | `generateContent`: finish reason `SAFETY`, `PROHIBITED_CONTENT` or `BLOCKLIST` → `ModelRefusal` (codec). Interactions API: a block is **HTTP 400** with code `safety`, `prohibited_content`, `blocklist` or `jailbreak`; E2A must map those codes to `REFUSED` before adopting it. |
 | Refusal outcome | COMPOSE | no server-side fallback; E2A's `model_routes` |
 | Content safety | COMPOSE | adjustable `safety_settings`; the default threshold is **Off** for Gemini 2.5 and later, so E2A's own governance stages are the control that is always on |

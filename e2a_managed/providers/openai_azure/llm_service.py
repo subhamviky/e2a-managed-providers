@@ -12,6 +12,7 @@ Azure's current guidance is the standard OpenAI client pointed at
 Mapping decisions
   * E2A temperature is not sent: current OpenAI reasoning models do not accept sampling
     parameters; depth is `reasoning.effort` (E2A key `reasoning_effort`, per-call override).
+  * stop_sequences are not sent: the Responses API has no such parameter. The drop is logged.
   * E2A's cache handle -> `prompt_cache_key` (OpenAI caches prefixes automatically; the key
     routes requests with the same static prefix to the same cache).
   * `store` defaults to False (no server-side copy) unless a delegated runtime needs state.
@@ -103,6 +104,9 @@ class OpenAIResponsesLLMService(ManagedLLMService):
 
     def _classify_error(self, error):
         return classify_openai_error(error)
+
+    def _unsupported(self, model_id):
+        return {"stop_sequences": "the Responses API has no stop parameter"}
 
     def _build_request(self, messages, model_id, temperature, max_tokens, tools, stop_sequences,
                        cache_handle, config, kwargs) -> Dict[str, Any]:

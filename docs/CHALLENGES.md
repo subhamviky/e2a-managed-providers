@@ -63,7 +63,10 @@
   with read-only tools. Workflows that need the runtime to *act* (place orders) are
   deliberately not supported.
 * **Sampling parameters.** Current Claude and OpenAI reasoning models reject `temperature`.
-  E2A's `temperature` key therefore only reaches Gemini and Llama.
+  Gemini ignores it from 3.6 Flash and 3.5 Flash-Lite on. E2A's `temperature` key therefore only
+  reaches Llama and older Gemini models; for a newer one it is dropped and logged (`param_dropped`).
+  A temperature of 0 does not make the answers of these models repeatable.
+* **Stop sequences.** The OpenAI Responses API has no such parameter. They are dropped and logged.
 * **Latency SLOs.** E2A's default `llm_max_latency` (3 s) suits a simulator, not a hosted
   model. Profiles raise it to 60 s; the request deadline still bounds every call.
 * **Fifth vendor.** Mistral and Cohere were considered. Market use is far below the four
