@@ -21,7 +21,7 @@ This makes a real paid inference request when explicitly invoked. No live reques
 
 ## Contract
 - Application validates invoice schema, amount ranges and input byte budget before inference.
-- Anthropic Messages `client.messages.create` receives system instructions, model, max tokens and temperature.
+- Anthropic Messages `client.messages.create` receives system instructions, model and max tokens. The current SDK takes no temperature.
 - The application rejects truncated responses, non-text blocks, malformed JSON and unexpected fields.
 - Deterministic code recalculates discrepancy and expected status, rejecting contradictory model conclusions.
 - Returns model usage counters when available; these are not cost estimates.

@@ -29,7 +29,7 @@ class ClaudeReasoningTests(unittest.TestCase):
         self.assertEqual(result["status"], "validated_proposal")
         self.assertEqual(result["writes"], 0)
         self.assertEqual(result["usage"]["input_tokens"], 40)
-        self.assertEqual(client.last["temperature"], 0)
+        self.assertNotIn("temperature", client.last)
 
     def test_hallucinated_discrepancy_rejected(self):
         client = FakeClient({"status": "review", "invoice_id": "INV-101",
