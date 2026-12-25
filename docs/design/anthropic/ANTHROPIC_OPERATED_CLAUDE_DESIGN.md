@@ -90,7 +90,7 @@ The model call, failure handling, unknown effects, outbox and identity follow th
 | 400 `invalid_request_error`, 413 `request_too_large` | request or context problem | deterministic or context overflow: no retry, `FAILED` |
 | 401 `authentication_error`, 403 `permission_error`, 402 `billing_error` | credentials, permissions, billing | auth: no retry, `FAILED`, alert |
 | 200, `stop_reason: "refusal"` | the model's safety classifier declined | `ModelRefusal`, then fallback as above, else `REFUSED` |
-| Managed Agents session exceeds E2A's deadline or turn limit | — | `DelegatedTurnLimit` / deadline: typed failure |
+| Managed Agents session exceeds E2A's deadline or turn limit | — | `DelegatedTurnLimit` / deadline: typed failure; the session is sent `user.interrupt` |
 
 The provider request id (`request-id`, or `x-amzn-requestid` on AWS) is recorded in E2A telemetry with the tenant and correlation id.
 

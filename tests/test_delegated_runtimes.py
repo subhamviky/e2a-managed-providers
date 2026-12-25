@@ -1,4 +1,5 @@
 """Managed agent runtimes stay inside the E2A agent lifecycle and may only read."""
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -166,3 +167,103 @@ def test_a_scope_binds_the_runtime_to_one_agent_and_the_full_lifecycle_runs():
     config = {"llm_service": object(), "scopes": {"agent:Advisor": {"llm_service": runtime}}}
     state = Advisor().run({"query": "Where is ORD-1?"}, config, tenant_id="acme")
     assert state["evaluation"] == "ACCEPTED" and state["response"]["text"] == "It is SHIPPED."
+
+
+class ScriptedSessions(FakeSessions):
+    """Emits the given events, then stays open like a session that is still at work. `on_interrupt` runs
+    when the interrupt is sent."""
+
+    def __init__(self, events, then=None, on_interrupt=None):
+        super().__init__()
+        self.script, self.then, self.on_interrupt = events, then or asyncio.Event().wait, on_interrupt
+
+    async def _send(self, session_id, events):
+        await super()._send(session_id, events)
+        if events[0]["type"] == "user.interrupt" and self.on_interrupt:
+            await self.on_interrupt()
+
+    def _stream(self, session_id):
+        sessions = self
+
+        class Stream:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *a):
+                return False
+
+            async def __aiter__(self):
+                for event in sessions.script:
+                    yield event
+                await sessions.then()
+        return Stream()
+
+
+def managed(sessions, **config):
+    return ClaudeManagedAgentsRuntime({"delegated_runtime_id": "a", "delegated_runtime_environment": "e", **config},
+                                      client=SimpleNamespace(beta=SimpleNamespace(sessions=sessions)),
+                                      tools={"get_order": (ReadOrder(), SCHEMA)})
+
+
+def tool_use(n):
+    return SimpleNamespace(type="agent.custom_tool_use", id=f"sevt_{n}", name="get_order", input={"order_id": "X"})
+
+
+def kinds(sessions):
+    return [e["type"] for e in sessions.sent]
+
+
+ASK = [{"role": "user", "content": "x"}]
+
+
+async def test_a_session_past_the_turn_limit_is_told_to_stop():
+    """EMP-033: E2A gave up and the session went on at the provider."""
+    sessions = ScriptedSessions([tool_use(1), tool_use(2)])
+    out = await managed(sessions, delegated_max_turns=1).process_inference(ASK, tenant_id="acme")
+    assert out["error_type"] == "DelegatedTurnLimit"
+    assert kinds(sessions) == ["user.message", "user.custom_tool_result", "user.interrupt"]
+
+
+async def test_a_session_past_the_deadline_is_told_to_stop():
+    sessions = ScriptedSessions([])
+    out = await managed(sessions).process_inference(ASK, tenant_id="acme", deadline=0.1)
+    assert out["error_type"] == "DeadlineExceeded" and kinds(sessions) == ["user.message", "user.interrupt"]
+
+
+async def test_a_session_of_a_cancelled_request_is_told_to_stop():
+    sessions = ScriptedSessions([])
+    task = asyncio.create_task(managed(sessions, llm_max_latency=30).process_inference(ASK, tenant_id="acme"))
+    while not sessions.sent:
+        await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert kinds(sessions) == ["user.message", "user.interrupt"]
+
+
+async def test_a_failing_or_hanging_interrupt_hides_nothing_and_ends(monkeypatch, caplog):
+    monkeypatch.setattr("e2a_managed.providers.anthropic_aws.delegated_runtime.INTERRUPT_TIMEOUT", 0.05)
+
+    async def fail():
+        raise ConnectionError("gone")
+    for on_interrupt in (fail, asyncio.Event().wait):
+        sessions = ScriptedSessions([tool_use(1)], on_interrupt=on_interrupt)
+        out = await asyncio.wait_for(managed(sessions, delegated_max_turns=0).process_inference(ASK, tenant_id="acme"), 2)
+        assert out["error_type"] == "DelegatedTurnLimit" and kinds(sessions)[-1] == "user.interrupt"
+        sessions = ScriptedSessions([], on_interrupt=on_interrupt)
+        out = await asyncio.wait_for(managed(sessions).process_inference(ASK, tenant_id="acme", deadline=0.05), 2)
+        assert out["error_type"] == "DeadlineExceeded"
+    assert sum("sesn_1" in r.getMessage() for r in caplog.records) == 4
+
+
+@pytest.mark.parametrize("last,error", [
+    (SimpleNamespace(type="session.status_idle", stop_reason=SimpleNamespace(type="end_turn")), None),
+    (SimpleNamespace(type="session.status_idle", stop_reason=SimpleNamespace(type="retries_exhausted")), "ProviderResponseError"),
+    (SimpleNamespace(type="session.status_terminated"), "ProviderResponseError"),
+    (SimpleNamespace(type="session.error", error=SimpleNamespace(
+        type="unknown_error", message="", retry_status=SimpleNamespace(type="terminal"))), "ProviderResponseError"),
+])
+async def test_a_session_that_has_ended_gets_no_interrupt(last, error):
+    sessions = ScriptedSessions([last])
+    out = await managed(sessions).process_inference(ASK, tenant_id="acme")
+    assert out.get("error_type") == error and kinds(sessions) == ["user.message"]
