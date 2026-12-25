@@ -2,6 +2,7 @@ package com.subhamviky.e2a.managed;
 
 import com.openai.client.OpenAIClient;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
+import com.openai.core.RequestOptions;
 import com.openai.models.Reasoning;
 import com.openai.models.ReasoningEffort;
 import com.openai.models.responses.EasyInputMessage;
@@ -12,6 +13,7 @@ import com.subhamviky.e2a.core.RequestContext;
 import com.subhamviky.e2a.llm.LlmResponse;
 import com.subhamviky.e2a.llm.LlmService;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,7 @@ public final class OpenAiResponsesLlmService implements LlmService {
 
     @Override
     public LlmResponse infer(List<Map<String, String>> messages, RequestContext ctx) {
+        Deadlines.check(ctx);
         Conversation c = Conversation.of(messages);
         List<ResponseInputItem> input = new ArrayList<>();
         for (Map<String, String> turn : c.turns()) {
@@ -51,17 +54,40 @@ public final class OpenAiResponsesLlmService implements LlmService {
                     .content(turn.getOrDefault("content", ""))
                     .build()));
         }
+        String model = ManagedSettings.get(ctx, "model_id", "LLM_MODEL_ID", defaultModel);
+        String effort = ManagedSettings.get(ctx, "reasoning_effort", "LLM_REASONING_EFFORT", "medium");
+        if ("max".equals(effort)) {
+            effort = "high";                 // E2A's "max" is the top documented level (as in Python)
+        }
         ResponseCreateParams.Builder params = ResponseCreateParams.builder()
-                .model(ManagedSettings.get(ctx, "model_id", "LLM_MODEL_ID", defaultModel))
+                .model(model)
                 .inputOfResponse(input)
                 .store(false)
                 .maxOutputTokens(ManagedSettings.getInt(ctx, "max_output_tokens", "LLM_MAX_OUTPUT_TOKENS", 4096))
-                .reasoning(Reasoning.builder().effort(ReasoningEffort.of(
-                        ManagedSettings.get(ctx, "reasoning_effort", "LLM_REASONING_EFFORT", "medium"))).build());
+                .reasoning(Reasoning.builder().effort(ReasoningEffort.of(effort)).build());
         if (!c.system().isBlank()) {
             params.instructions(c.system());
         }
-        Response response = client.responses().create(params.build());
+        Long remaining = Deadlines.remainingMillis(ctx);
+        RequestOptions options = remaining == null ? RequestOptions.none()
+                : RequestOptions.builder().timeout(Duration.ofMillis(remaining)).build();
+        Response response = client.responses().create(params.build(), options);
+        Deadlines.check(ctx);
+        String status = response.status().map(s -> s.asString()).orElse("");
+        String incomplete = response.incompleteDetails()
+                .flatMap(d -> d.reason()).map(r -> r.asString()).orElse("");
+        if ("content_filter".equals(incomplete)) {
+            throw new ModelRefusalException("openai", model);
+        }
+        if (!status.isEmpty() && !"completed".equals(status)) {
+            // failed, cancelled, incomplete, queued, in_progress: no finished answer.
+            throw new ModelIncompleteException("openai", model,
+                    incomplete.isEmpty() ? status : status + ": " + incomplete);
+        }
+        if (response.error().isPresent()) {
+            throw new ModelIncompleteException("openai", model,
+                    "error: " + response.error().get().code().asString());
+        }
         StringBuilder text = new StringBuilder();
         response.output().forEach(item -> item.message().ifPresent(m -> m.content().forEach(part -> {
             part.outputText().ifPresent(t -> text.append(t.text()));
