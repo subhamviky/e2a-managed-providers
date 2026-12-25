@@ -28,14 +28,20 @@ from ...capabilities import Capability as C
 from ...codec import ProviderResponseError
 from ...delegated import DelegatedRuntime, delegated_result
 from ...guardrails import ManagedGuardrailStage, Verdict
+from ...managed_llm import CONNECTION_KEYS
 from ...managed_rag import (ManagedEmbeddingModel, ManagedReranker, ManagedVectorIndex,
                             lexical_groundedness)
 from ...mcp_gateway import BearerGatewayTool
 
 
-def _boto(service: str, config: Dict[str, Any]):
+def _boto(service: str, config: Dict[str, Any], **options: Any):
+    """A boto3 client; `options` are botocore Config settings. The clients for embeddings, vectors,
+    reranking, retrieval, guardrails and prompts pass none: E2A does not repeat those calls, which can be
+    repeated safely, so boto3's own retries are the only ones and stay on. AgentCoreRuntime does."""
     import boto3
-    return boto3.client(service, region_name=resolve_config("aws_region", config))
+    from botocore.config import Config
+    return boto3.client(service, region_name=resolve_config("aws_region", config),
+                        config=Config(**options) if options else None)
 
 
 # ------------------------------------------------------------------------ embeddings
@@ -102,13 +108,20 @@ class S3VectorsIndex(ManagedVectorIndex):
             self.client.delete_vectors(vectorBucketName=self.bucket, indexName=self.index_name, keys=keys[i:i + 500])
 
     def search(self, namespace, query_text, query_vector, top_k):
-        resp = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
-                                         topK=int(top_k), queryVector={"float32": [float(x) for x in query_vector]},
-                                         filter={"namespace": namespace}, returnMetadata=True, returnDistance=True)
+        found, token = [], None
+        while len(found) < int(top_k):                       # one page holds at most 100 results
+            page = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
+                                             topK=int(top_k), queryVector={"float32": [float(x) for x in query_vector]},
+                                             filter={"namespace": namespace}, returnMetadata=True, returnDistance=True,
+                                             **({"nextToken": token} if token else {}))
+            found += page.get("vectors", [])
+            token = page.get("nextToken")
+            if not token:
+                break
         return [{"chunk_id": h["key"].removeprefix(f"{quote(namespace, safe='')}/"), "text": h["metadata"].get("text", ""),
                  **{k: v for k, v in h["metadata"].items() if k not in ("text", "namespace")},
                  "score": round(1 - float(h.get("distance", 0.0)), 4)}
-                for h in resp.get("vectors", [])]
+                for h in found[:int(top_k)]]
 
 
 # ------------------------------------------------------------------------ rerank
@@ -258,11 +271,25 @@ class AgentCoreRuntime(DelegatedRuntime):
     AgentCore Gateway (read-only targets), so no host-side tool loop is needed. Payload
     contract (implemented by the hosted agent's entrypoint):
         request  {"messages": [canonical], "tenant_id": str}
-        response {"text": str, "usage": {"input_tokens", "output_tokens"}}"""
+        response {"text": str, "usage": {"input_tokens", "output_tokens"}}
+    An answer that is not JSON, such as an event stream, breaks it and is refused by its content type.
+
+    Each call starts a run that costs money, so boto3 makes one attempt (`llm_sdk_max_retries` = 0) and
+    waits as long as E2A does (`llm_max_latency`; AWS allows a synchronous run of 15 minutes). E2A may
+    repeat a failed call. A lost answer does not mean that the agent did not run: every attempt of one
+    request has the same runtimeSessionId, by which the agent can recognise it."""
     provider = "aws_agentcore"
+    connection_keys = CONNECTION_KEYS + ("llm_max_latency",)
 
     def _build_client(self, config, kwargs):
-        return _boto("bedrock-agentcore", {**config, "aws_region": self._resolve_param("aws_region", config, kwargs)})
+        return _boto("bedrock-agentcore", {**config, "aws_region": self._resolve_param("aws_region", config, kwargs)},
+                     retries={"total_max_attempts": 1 + int(self._resolve_param("llm_sdk_max_retries", config, kwargs))},
+                     read_timeout=float(self._resolve_param("llm_max_latency", config, kwargs)))
+
+    def _not_json(self, content_type: str) -> ProviderResponseError:
+        return ProviderResponseError(self.provider, "malformed_response",
+                                     f"the hosted agent answered with content type {content_type or 'unknown'}; "
+                                     "it must answer with one JSON object (application/json)")
 
     async def _run_session(self, messages, config, tenant_id, session, kwargs):
         import asyncio
@@ -274,9 +301,19 @@ class AgentCoreRuntime(DelegatedRuntime):
         qualifier = self._resolve_param("delegated_runtime_environment", cfg, kwargs)
         if qualifier:
             args["qualifier"] = qualifier
-        resp = await asyncio.to_thread(client.invoke_agent_runtime, **args)
-        body = resp["response"].read() if hasattr(resp.get("response"), "read") else resp.get("response", b"{}")
-        data = json.loads(body or b"{}")
+
+        def invoke():                                        # the answer is read here too, not on the event loop
+            resp = client.invoke_agent_runtime(**args)
+            kind, body = str(resp.get("contentType") or ""), resp.get("response", b"{}")
+            if kind.lower().startswith("text/event-stream"):          # it may stay open: not read
+                if hasattr(body, "close"):
+                    body.close()
+                raise self._not_json(kind)
+            try:
+                return resp, json.loads((body.read() if hasattr(body, "read") else body) or b"{}")
+            except ValueError:
+                raise self._not_json(kind) from None
+        resp, data = await asyncio.to_thread(invoke)
         if int(resp.get("statusCode") or 200) >= 400:
             detail = data.get("errorMessage") or data.get("message") or "" if isinstance(data, dict) else ""
             raise ProviderResponseError(self.provider, resp.get("statusCode"), str(detail))

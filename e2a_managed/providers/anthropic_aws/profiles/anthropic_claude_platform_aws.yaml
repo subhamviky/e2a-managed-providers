@@ -29,8 +29,9 @@ config:
   model_id: ${LLM_MODEL_ID:-claude-opus-5-5}          # bare first-party ids on this platform
   reasoning_effort: ${LLM_REASONING_EFFORT:-medium}
   anthropic_aws_workspace_id: ${ANTHROPIC_AWS_WORKSPACE_ID}
-  # Remote MCP servers Claude may call through the MCP connector (read tools only), e.g.
-  # MCP_SERVERS='[{"name":"o2c-tools","url":"https://o2c.example.com/mcp","token_env":"O2C_MCP_TOKEN"}]'
+  # Remote MCP servers Claude may call through the MCP connector. allowed_tools is
+  # required and names read tools only: no approval stands before them. E.g.
+  # MCP_SERVERS='[{"name":"o2c-tools","url":"https://o2c.example.com/mcp","token_env":"O2C_MCP_TOKEN","allowed_tools":["get_order"]}]'
   mcp_servers: ${MCP_SERVERS:-[]}
   llm_max_latency: ${LLM_MAX_LATENCY:-60}
   context_budget: ${LLM_CONTEXT_BUDGET:-150000}

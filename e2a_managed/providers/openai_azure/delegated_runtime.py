@@ -4,7 +4,7 @@ The Responses API runs a hosted tool loop: remote MCP tools are called by the se
 itself; function tools come back to the caller. This runtime:
   * offers the E2A agent's READ tools as function tools and answers each call host-side
     (tenant-scoped execute(), typed outcome) in the next request;
-  * optionally adds remote MCP servers (`mcp_servers`, read-only, require_approval never);
+  * optionally adds remote MCP servers (`mcp_servers`, each with its `allowed_tools`: read tools only, because require_approval is never);
   * stops at `delegated_max_turns` round trips; the E2A request deadline bounds the whole run.
 
 The same class drives OpenAI on Azure and OGX's OpenAI-compatible Responses API
@@ -16,7 +16,7 @@ from e2a import ModelRefusal
 
 from ...codec import messages_to_openai_responses, openai_responses_to_result, tools_to_openai_responses
 from ...delegated import DelegatedRuntime
-from .llm_service import azure_openai_credential, azure_v1_base_url, mcp_tools
+from .llm_service import azure_openai_credential, azure_v1_base_url, classify_openai_error, mcp_tools
 
 
 class ResponsesAgentRuntime(DelegatedRuntime):
@@ -28,6 +28,9 @@ class ResponsesAgentRuntime(DelegatedRuntime):
         return AsyncOpenAI(base_url=azure_v1_base_url(self._resolve_param("azure_openai_endpoint", config, kwargs)),
                            api_key=azure_openai_credential(config, kwargs),
                            max_retries=int(self._resolve_param("llm_sdk_max_retries", config, kwargs)))
+
+    def _classify_error(self, error):
+        return classify_openai_error(error)
 
     def _request_extras(self, config, tenant_id) -> Dict[str, Any]:
         """SDK-level extras (extra_headers / extra_body) a platform adds to every request."""

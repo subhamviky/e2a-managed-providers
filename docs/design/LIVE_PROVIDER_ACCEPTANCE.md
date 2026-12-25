@@ -74,8 +74,8 @@ This is a **manual runbook**, not proof that any live provider was called. Do no
 ```bash
 python3.12 -m venv .venv-live && . .venv-live/bin/activate
 pip install '.[gemini-api]' 'httpx>=0.27' 'PyJWT[crypto]>=2.9,<3' \
-  'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.22.0' \
-  'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.22.0#subdirectory=adapters'
+  'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.23.0' \
+  'e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.23.0#subdirectory=adapters'
 read -rs GEMINI_API_KEY && export GEMINI_API_KEY      # typed, not echoed, not in history
 python -m examples.concrete_agents.evals.live --live \
   --model <model-id> --operator <your-name> --repeats 3 --max-requests 60

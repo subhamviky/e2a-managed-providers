@@ -23,7 +23,7 @@
 
 P0, G2C and A2C operate at build time. E2A core provides runtime contracts and governance. The optional adaptive layer gathers authorized evidence, and deterministic commands and governed workflows retain execution authority. Provider platform observations below retain their stated baseline dates.
 
-Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.5.0 pins E2A core and adapter source v1.23.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 **Build time and run time (21 December 2026).** Managed coding agents (Claude Code, OpenAI Codex, the GitHub Copilot coding agent, Gemini CLI, and GitLab Duo's agents and flows) work at build time: they change a repository. They integrate with the family through A2C, which writes the standing context they read and provides the `aidlc-verify` gate that checks their pull requests (Section 4.1). They do not integrate through this repository: e2a-managed-providers binds the platforms that *run* agents (Section 5). A2C v1.10.0 (22 December 2026) releases the generated context and the gate; all five finance services run it.
 

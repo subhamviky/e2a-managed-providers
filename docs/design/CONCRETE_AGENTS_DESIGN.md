@@ -84,7 +84,7 @@ flowchart TD
 | [remote_delegation.py](../../examples/concrete_agents/remote_delegation.py) | Separate-process specialist HTTP call and correlation | Real loopback HTTP, custom protocol |
 | [a2a_sdk_specialist.py](../../examples/concrete_agents/a2a_sdk_specialist.py) and [a2a_sdk_client.py](../../examples/concrete_agents/a2a_sdk_client.py) | Official A2A SDK card, client/server message exchange | CI-backed local SDK interoperability |
 | [jwt_gateway.py](../../examples/concrete_agents/jwt_gateway.py), [a2a_authenticated_server.py](../../examples/concrete_agents/a2a_authenticated_server.py) | Signature/issuer/audience/expiry/not-before validation, 15-minute lifetime cap, trusted identity context, fail-closed launcher | Signed-JWT loopback acceptance; not production identity lifecycle |
-| [governed/](../../examples/concrete_agents/governed/README.md) | Deterministic, tool, MCP, retrieval, grounded-answer and LLM capabilities composed on E2A (`CapabilityReadTool`, `TurnBudget`, `BaseRAGPipeline`, `build_profile_llm`); one MCP session per tenant | Offline contract CI on E2A v1.18.0; mock gateway transport |
+| [governed/](../../examples/concrete_agents/governed/README.md) | Deterministic, tool, MCP, retrieval, grounded-answer and LLM capabilities composed on E2A (`CapabilityReadTool`, `TurnBudget`, `BaseRAGPipeline`, `build_profile_llm`); one MCP session per tenant | Offline contract CI on E2A v1.23.0; mock gateway transport |
 | [output_checks.py](../../examples/concrete_agents/output_checks.py) | Shared invoice, citation and quote-span checks (`validate_quote_spans`) used by fixtures and governed paths | Offline contract CI; lexical check, not entailment |
 | [evals/](../../examples/concrete_agents/evals/README.md) | Golden and injection cases, scoring, thresholds, Markdown and JSON reports | Offline CI gate (`offline-contracts` job) |
 | [evals/live.py](../../examples/concrete_agents/evals/live.py), [evals/cassette.py](../../examples/concrete_agents/evals/cassette.py) | Free-tier Gemini API run through the real adapter; HTTP-level recording with host, request-count, wall-time and deny-pattern guards; CI replay | Guards and replay tested offline; **Live free-tier run recorded on 2026-12-21; CI replays the recording** ([report](evidence/live-gemini-20261221.md)) |
@@ -385,7 +385,7 @@ This makes a real paid inference request when explicitly invoked. No live reques
 
 ## Contract
 - Application validates invoice schema, amount ranges and input byte budget before inference.
-- Anthropic Messages `client.messages.create` receives system instructions, model, max tokens and temperature.
+- Anthropic Messages `client.messages.create` receives system instructions, model and max tokens. The current SDK takes no temperature.
 - The application rejects truncated responses, non-text blocks, malformed JSON and unexpected fields.
 - Deterministic code recalculates discrepancy and expected status, rejecting contradictory model conclusions.
 - Returns model usage counters when available; these are not cost estimates.

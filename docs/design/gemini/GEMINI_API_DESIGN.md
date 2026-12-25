@@ -23,7 +23,7 @@
 
 The gemini_api profile binds the native generateContent path and Gemini embeddings. The adaptive integration uses that inference binding with the separately pinned orchestration package. Interactions, hosted agents, remote MCP and File Search remain outside this binding.
 
-Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.5.0 pins E2A core and adapter source v1.23.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -61,7 +61,7 @@ No managed Google Cloud AI service beyond the model is bound (no Vector Search, 
 | `_format_and_validate_output` | REPLACE implementation | `response_mime_type` `application/json` with `response_json_schema`; E2A still validates |
 | Reasoning control | REPLACE | `thinking_level` per model (Gemini 3 and later), lowered to a level the model accepts; `thinking_budget` on Gemini 2.5 |
 | `_apply_kv_caching` | REPLACE (implicit) | implicit caching. Explicit caches (`cached_content`) are not supported on Gemini 4, so E2A sends one only when given per call. |
-| Sampling | ADAPT | temperature is sent; the Gemini 4 models on Agent Platform ignore custom sampling values |
+| Sampling | ADAPT | temperature is sent only to models that use it; Gemini 3.6 Flash, 3.5 Flash-Lite and later ignore it, so it is dropped and logged (`param_dropped`) |
 | Refusal detection | ADAPT | `generateContent`: finish reason `SAFETY`, `PROHIBITED_CONTENT` or `BLOCKLIST` → `ModelRefusal` (codec). Interactions API: a block is **HTTP 400** with code `safety`, `prohibited_content`, `blocklist` or `jailbreak`; E2A must map those codes to `REFUSED` before adopting it. |
 | Refusal outcome | COMPOSE | no server-side fallback; E2A's `model_routes` |
 | Content safety | COMPOSE | adjustable `safety_settings`; the default threshold is **Off** for Gemini 2.5 and later, so E2A's own governance stages are the control that is always on |
@@ -112,7 +112,7 @@ None beyond the core's Section 5 while E2A uses `generateContent`. With remote M
 
 | Observation | Consequence for a service using the profile |
 |---|---|
-| One call answered `503 UNAVAILABLE`, "high demand", and the client waited its default 60-second timeout | set `LLM_SDK_TIMEOUT` (12 s was used) and `LLM_SDK_MAX_RETRIES` (1), so the agent's fallback answers within seconds |
+| One call answered `503 UNAVAILABLE`, "high demand", and the client waited its default 60-second timeout | set `LLM_SDK_TIMEOUT` (12 s was used) so the agent's fallback answers within seconds. `LLM_SDK_MAX_RETRIES` was 1 in that run; since v0.5.0 the profile's default is 0, because E2A retries and the daily budget counts its attempts only |
 | A busy model answered an investigation in 79 s and a proposal in 24 s in the one scenario run; calls with no model took about a second | the model's latency is not a landscape property; plan for degraded answers |
 | The model returned its JSON inside a markdown code fence | an agent that parses the reply must accept a fenced or surrounded JSON object, or every such reply falls back |
 | A reply that fails an agent's evaluation runs `_fallback` and ends the workflow (E2A observation O-18) | repair what can be repaired in `_evaluate_output` (the request read by rules) instead of ending the request |

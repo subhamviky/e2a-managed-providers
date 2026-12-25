@@ -1,6 +1,9 @@
 """The managed MCP gateway tool reports a posting as done or not done only on proof (EMP-001)."""
 import asyncio
+import base64
 import json
+import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -8,6 +11,7 @@ from e2a import BaseAgent, BaseWorkflow, Step, Steps
 from e2a_inmemory_adapters import InMemoryIdempotencyStore
 
 from e2a_managed.clouds.azure.services import APIMGatewayTool
+from e2a_managed.clouds.gcp.services import IAPGatewayTool
 
 OK = {"isError": False, "content": []}
 
@@ -107,3 +111,66 @@ def test_an_unclear_posting_is_reconciled_and_never_sent_again(respond):
     first, again = (WriteOff().execute({"tenant_id": "t1"}, config) for _ in range(2))
     assert first["outcome"] == "UNKNOWN" and again["status"] == "RECOVERY_REQUIRED"
     assert len(sent) == 1
+
+
+# ------------------------------------------------------------------------ IAP: the Google ID token
+def id_token(audience, expires_in=3600):
+    def part(claims):
+        return base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"{part({'alg': 'none'})}.{part({'aud': audience, 'exp': time.time() + expires_in})}."
+
+
+@pytest.fixture
+def fetches(monkeypatch):
+    """The audiences for which google-auth was asked for a token; `expires_in` and `delay` in seconds."""
+    state = SimpleNamespace(audiences=[], expires_in=3600, delay=0.0)
+
+    def fetch(request, audience, **kwargs):
+        state.audiences.append(audience)
+        time.sleep(state.delay)
+        return id_token(audience, state.expires_in)
+    monkeypatch.setattr("google.oauth2.id_token.fetch_id_token", fetch)
+    return state
+
+
+def iap(sent, **config):
+    def handler(request):
+        sent.append(request.headers["authorization"])
+        return answer(result=OK)(json.loads(request.content))
+    return IAPGatewayTool({"mcp_server_url": "https://tools.example/mcp", **config}, tool_name="read",
+                          transport=httpx.MockTransport(handler))
+
+
+async def test_several_calls_share_one_id_token(fetches):
+    """EMP-046: each call asked the metadata server for a new one."""
+    sent = []
+    tool = iap(sent)
+    await asyncio.gather(*(tool.execute({}, {}, tenant_id="t1") for _ in range(5)))
+    out = await tool.execute({}, {}, tenant_id="t1")
+    assert out["physical_success"] and fetches.audiences == ["https://tools.example"]
+    assert len(sent) == 6 and len(set(sent)) == 1 and sent[0].startswith("Bearer ")
+    await tool.execute({}, {"mcp_server_url": "https://other.example/mcp"}, tenant_id="t1")
+    assert fetches.audiences[1:] == ["https://other.example"]          # a token goes to its own server only
+
+
+async def test_a_token_near_its_end_is_renewed_and_a_given_one_is_used(fetches):
+    fetches.expires_in, sent = 200, []                    # renewed 300 seconds before it expires
+    tool = iap(sent)
+    for _ in range(2):
+        await tool.execute({}, {}, tenant_id="t1")
+    assert len(fetches.audiences) == 2
+    await tool.execute({}, {}, tenant_id="t1", gateway_token="given")
+    assert len(fetches.audiences) == 2 and sent[-1] == "Bearer given"
+
+
+async def test_fetching_the_id_token_does_not_stop_other_requests(fetches):
+    fetches.delay, ticks = 0.3, []
+
+    async def other_requests():
+        while True:
+            ticks.append(time.monotonic())
+            await asyncio.sleep(0.01)
+    other = asyncio.create_task(other_requests())
+    await iap([]).execute({}, {}, tenant_id="t1")
+    other.cancel()
+    assert max(b - a for a, b in zip(ticks, ticks[1:])) < 0.2

@@ -59,10 +59,11 @@ java -jar plantuml.jar -tpng -o ../images diagrams/<name>.puml
 
 ## Release compatibility and evidence
 
-Managed providers v0.3.0 pins E2A v1.18.0 core and adapter sources. The
-published adapter package at that source tag is v1.13.0. Its offline Gemini
-compatibility job uses orchestration v0.4.1, which pins the same core. v0.2.6
-with orchestration v0.3.1 remains the pair for E2A v1.16.0.
+Managed providers v0.5.0 pins E2A v1.23.0 core and adapter sources. The
+adapter package at that source tag is v1.15.0. Its offline Gemini
+compatibility job uses orchestration v0.5.3, which pins the same core. For an
+earlier E2A release, see the pairs in
+[Supported E2A versions](../../README.md#supported-e2a-versions).
 
 Native provider bindings implement model and service ports. Infrastructure
 adapters are owned by the E2A adapters distribution. Assess managed
@@ -70,10 +71,10 @@ replacement by the customer's actual requirements and provider evidence.
 Domain authorization, approval binding, the write effect and confirmation
 remain with the authoritative application. See the
 [provider validation limits](../CHALLENGES.md) and
-[released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.2.7/pyproject.toml).
+[released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.5.0/pyproject.toml).
 
 The provider-specific designs, model/cloud matrix and agentic platform map
 include **Current implementation and release context** sections. The
 original design baselines and provider observation dates apply to the
-historical sections. The Markdown and the PDFs carry the same release
-notes. The matrix includes the implemented Gemini Developer API profile.
+historical sections. The Markdown is current; a PDF carries the release
+notes of the day it was made. The matrix includes the implemented Gemini Developer API profile.

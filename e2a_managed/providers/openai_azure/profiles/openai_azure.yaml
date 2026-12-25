@@ -32,7 +32,7 @@ config:
   azure_openai_endpoint: ${AZURE_OPENAI_ENDPOINT}
   azure_openai_api_key: ${AZURE_OPENAI_API_KEY}         # unset -> Entra ID (managed identity)
   openai_store_responses: false
-  mcp_servers: ${MCP_SERVERS:-[]}
+  mcp_servers: ${MCP_SERVERS:-[]}                       # each server needs allowed_tools (read tools only)
   llm_max_latency: ${LLM_MAX_LATENCY:-60}
   context_budget: ${LLM_CONTEXT_BUDGET:-150000}
   max_output_tokens: ${LLM_MAX_OUTPUT_TOKENS:-4096}

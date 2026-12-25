@@ -31,14 +31,17 @@ Subclasses implement:
     _stream(client, request)                          -> async iterator of text chunks
 """
 import abc
+import logging
 import threading
 from collections import OrderedDict
-from typing import Any, AsyncIterator, Callable, Dict, FrozenSet, List, Optional
+from typing import Any, AsyncIterator, Callable, Dict, FrozenSet, List, Optional, Set
 
 from e2a import BaseLLMAgentService, resolve_config
 from e2a import ModelRefusal as _E2AModelRefusal
 
 from . import config_keys  # noqa: F401
+
+_log = logging.getLogger("e2a.managed")
 
 
 # E2A's own since v1.6.0: raised here, it becomes status REFUSED (never retried, not a failure),
@@ -52,6 +55,29 @@ ModelRefusal = _E2AModelRefusal
 CONNECTION_KEYS = ("llm_sdk_max_retries", "llm_sdk_timeout", "aws_region", "anthropic_aws_workspace_id",
                    "azure_openai_endpoint", "azure_openai_api_key", "gcp_project", "gcp_location",
                    "gemini_api_key", "ogx_url", "ogx_api_key")
+
+
+_unknown_limits: Set[tuple] = set()
+
+
+def log_unknown_limit(provider: str, code: Any, known: FrozenSet[str]) -> None:
+    """Providers add 429 codes at any time. One that is not known is retried as throttling; it is
+    logged once per process, so that a new spend limit does not stay hidden behind the retries."""
+    if code and str(code) not in known | {"429"} and (provider, code) not in _unknown_limits:
+        _unknown_limits.add((provider, code))
+        _log.warning("%s answered HTTP 429 with the unknown code %r: treated as throttling and retried", provider, code)
+
+
+def restricted_mcp_servers(servers: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """The `mcp_servers` an adapter may pass to a provider. The provider calls these tools itself, so
+    neither E2A's approvals nor its checks of material tools apply: `allowed_tools` is the only limit.
+    A server without a list of tool names is refused by name, before any call (EMP-051)."""
+    for server in servers or []:
+        allowed = server.get("allowed_tools")
+        if not (isinstance(allowed, (list, tuple)) and allowed and all(isinstance(t, str) and t for t in allowed)):
+            raise ValueError(f"MCP server {server.get('name')!r} in mcp_servers has no allowed_tools: list the names of the "
+                             "read tools that the model may call (without a list it could call every tool of the server)")
+    return list(servers or [])
 
 
 class ClientCache:
@@ -135,11 +161,31 @@ class ManagedLLMService(BaseLLMAgentService):
         vocabulary. Default: unchanged."""
         return effort
 
+    def _unsupported(self, model_id: str) -> Dict[str, str]:
+        """Hook: {parameter: reason} for `temperature` and `stop_sequences` that this model or API cannot
+        use. E2A's `features` decide for a whole service; this decides for the model of the call."""
+        return {}
+
+    def _drop_unsupported(self, model_id, temperature, stop_sequences, kwargs) -> tuple:
+        """(temperature, stop_sequences) without what the model cannot use. Each drop is logged as
+        param_dropped, as E2A does, once per request."""
+        values = {"temperature": temperature, "stop_sequences": list(stop_sequences or [])}
+        log, correlation_id = kwargs.get("message_log"), kwargs.get("correlation_id")
+        for param, reason in self._unsupported(model_id).items():
+            if values[param] in (None, []):
+                continue
+            values[param] = None if param == "temperature" else []
+            if not any(e.get("event") == "param_dropped" and e.get("param") == param
+                       and e.get("correlation_id") == correlation_id for e in log or []):
+                self._log(log, correlation_id, "WARN", "param_dropped", param=param, reason=reason)
+        return values["temperature"], values["stop_sequences"]
+
     async def _dispatch_upstream_call(self, messages, model_id, temperature, max_tokens,
                                       tools, stop_sequences, cache_handle, config, **kwargs) -> Dict[str, Any]:
         client = self._sdk_client(config, kwargs)
+        temperature, stop_sequences = self._drop_unsupported(model_id, temperature, stop_sequences, kwargs)
         request = self._build_request(messages, model_id, temperature, max_tokens, tools,
-                                      list(stop_sequences or []), cache_handle, config, kwargs)
+                                      stop_sequences, cache_handle, config, kwargs)
         out = self._parse(await self._send(client, request))
         if (out.get("metadata") or {}).get("stop_reason") == "refusal":
             raise ModelRefusal(self.provider, model_id, out.get("text", ""),
@@ -148,7 +194,8 @@ class ManagedLLMService(BaseLLMAgentService):
 
     async def _dispatch_upstream_stream(self, messages, model_id, temperature, max_tokens, config, **kwargs):
         client = self._sdk_client(config, kwargs)
+        temperature, stop_sequences = self._drop_unsupported(model_id, temperature, kwargs.get("stop_sequences"), kwargs)
         request = self._build_request(messages, model_id, temperature, max_tokens, kwargs.get("tools"),
-                                      list(kwargs.get("stop_sequences") or []), None, config, kwargs)
+                                      stop_sequences, None, config, kwargs)
         async for chunk in self._stream(client, request):
             yield chunk

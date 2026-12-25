@@ -22,8 +22,8 @@ SYSTEM = (
 )
 
 def analyze(*, invoice: dict[str, Any], client: Any, model: str,
-            max_tokens: int = MAX_OUTPUT_TOKENS, temperature: float = 0.0) -> dict[str, Any]:
-    if not model or not 1 <= max_tokens <= MAX_OUTPUT_TOKENS or not 0 <= temperature <= 1:
+            max_tokens: int = MAX_OUTPUT_TOKENS) -> dict[str, Any]:
+    if not model or not 1 <= max_tokens <= MAX_OUTPUT_TOKENS:
         raise ValueError("invalid model or inference limits")
     if not isinstance(invoice, dict) or set(invoice) != {
         "invoice_id", "invoice_amount", "settlement_amount", "tenant"}:
@@ -40,8 +40,7 @@ def analyze(*, invoice: dict[str, Any], client: Any, model: str,
     if len(evidence.encode("utf-8")) > MAX_EVIDENCE_BYTES:
         raise AgentError("evidence context budget exceeded")
     response = client.messages.create(
-        model=model, max_tokens=max_tokens, temperature=temperature,
-        system=SYSTEM,
+        model=model, max_tokens=max_tokens, system=SYSTEM,
         messages=[{"role": "user", "content": "Analyze this invoice evidence JSON: " + evidence}],
     )
     if getattr(response, "stop_reason", None) != "end_turn":

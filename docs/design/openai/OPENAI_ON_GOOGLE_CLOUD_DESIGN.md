@@ -23,7 +23,7 @@
 
 The shipped google_vertex profile targets Gemini. The OpenAI-on-Google routing and model-access details below are provider research with their original observation dates. A new profile would require independent implementation and validation.
 
-Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.5.0 pins E2A core and adapter source v1.23.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

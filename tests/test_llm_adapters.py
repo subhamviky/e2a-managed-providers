@@ -75,15 +75,38 @@ async def test_structured_output_is_requested_on_the_wire():
 
 
 async def test_mcp_connector_only_where_the_platform_has_it():
-    servers = [{"name": "o2c-tools", "url": "https://o2c.example.com/mcp"}]
+    servers = [{"name": "o2c-tools", "url": "https://o2c.example.com/mcp", "allowed_tools": ["get_order", "get_policy"]}]
     platform, rt = offline_llm_service("anthropic_claude_platform_aws", lambda m: "ok", mcp_servers=servers)
     await platform.process_inference([SYSTEM, USER], tenant_id="acme")
     body = rt.requests[-1]["body"]
     assert body["mcp_servers"][0]["name"] == "o2c-tools"
-    assert {"type": "mcp_toolset", "mcp_server_name": "o2c-tools"} in body["tools"]
+    assert body["tools"] == [{"type": "mcp_toolset", "mcp_server_name": "o2c-tools", "default_config": {"enabled": False},
+                              "configs": {"get_order": {"enabled": True}, "get_policy": {"enabled": True}}}]
     bedrock, rt2 = offline_llm_service("anthropic_bedrock", lambda m: "ok", mcp_servers=servers)
     await bedrock.process_inference([SYSTEM, USER], tenant_id="acme")
     assert "mcp_servers" not in rt2.requests[-1]["body"]
+
+
+@pytest.mark.parametrize("profile", ["anthropic_claude_platform_aws", "openai_azure"])
+@pytest.mark.parametrize("allowed", ["missing", None, [], "get_order", [""], [1], {"read_only": True}])
+async def test_an_mcp_server_without_a_list_of_tools_is_refused_by_name(profile, allowed):
+    """EMP-051: the provider calls these tools itself, without an approval, so the list is the only limit."""
+    server = {"name": "o2c-tools", "url": "https://o2c.example.com/mcp", "allowed_tools": allowed}
+    if allowed == "missing":
+        del server["allowed_tools"]
+    listed = {"name": "listed", "url": "https://l.example.com/mcp", "allowed_tools": ["read"]}
+    svc, rt = offline_llm_service(profile, lambda m: "ok", mcp_servers=[listed, server])
+    out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert out["status"] == "FAILED" and out["error_kind"] == "deterministic"
+    assert "'o2c-tools'" in out["error"] and "allowed_tools" in out["error"] and rt.requests == []
+
+
+async def test_openai_is_sent_the_list_of_tools_of_an_mcp_server():
+    servers = [{"name": "o2c-tools", "url": "https://o2c.example.com/mcp", "allowed_tools": ["get_order"]}]
+    svc, rt = offline_llm_service("openai_azure", lambda m: "ok", mcp_servers=servers)
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert rt.requests[-1]["body"]["tools"] == [{"type": "mcp", "server_label": "o2c-tools", "require_approval": "never",
+                                                 "server_url": "https://o2c.example.com/mcp", "allowed_tools": ["get_order"]}]
 
 
 @pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "openai_azure",
@@ -169,6 +192,49 @@ async def test_gemini_2_5_still_gets_a_thinking_budget():
     assert cfg.get("thinkingBudget", cfg.get("thinking_budget")) == 24576
 
 
+def dropped(log):
+    return [e["param"] for e in log if e["event"] == "param_dropped"]
+
+
+@pytest.mark.parametrize("profile,model,sent", [
+    ("google_vertex", "gemini-3.8-flash", False), ("gemini_api", "gemini-3.6-flash", False),
+    ("gemini_api", "gemini-3.5-flash-lite", False), ("google_vertex", "gemini-4-argon", False),
+    ("google_vertex", "gemini-10-flash", False), ("google_vertex", "publishers/google/models/gemini-3.8-flash", False),
+    ("google_vertex", "gemini-3.5-flash", True), ("google_vertex", "gemini-3.1-pro-preview", True),
+    ("google_vertex", "gemini-2.5-flash", True), ("gemini_api", "gemma-4-26b-a4b-it", True),
+])
+async def test_temperature_goes_only_to_gemini_models_that_use_it(profile, model, sent):
+    """EMP-026: from 3.6 Flash and 3.5 Flash-Lite on, Gemini ignores the sampling parameters."""
+    svc, rt = offline_llm_service(profile, lambda m: "ok")            # the model of the call decides, not the profile's
+    log = []
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme", model_id=model, temperature=0.0, message_log=log)
+    assert ("temperature" in rt.requests[-1]["body"]["generationConfig"]) is sent
+    assert dropped(log) == ([] if sent else ["temperature"])
+    log = []
+    assert [c async for c in svc.process_inference_stream([USER], tenant_id="acme", model_id=model, message_log=log)]
+    assert ("temperature" in rt.requests[-1]["body"]["generationConfig"]) is sent
+    assert dropped(log) == ([] if sent else ["temperature"])
+
+
+async def test_stop_sequences_that_the_responses_api_cannot_take_are_reported():
+    """EMP-027, and one entry however often the call is retried."""
+    calls = []
+
+    def responder(messages):
+        calls.append(1)
+        return {"error_status": 503} if len(calls) == 1 else "ok"
+    svc, rt = offline_llm_service("openai_azure", responder)
+    log = []
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme", stop_sequences=["END"], message_log=log)
+    assert len(rt.requests) == 2 and "stop" not in rt.requests[-1]["body"] and dropped(log) == ["stop_sequences"]
+    log = []
+    assert [c async for c in svc.process_inference_stream([USER], tenant_id="acme", stop_sequences=["END"], message_log=log)]
+    assert dropped(log) == ["stop_sequences"]
+    log = []
+    await svc.process_inference([SYSTEM, USER], tenant_id="acme", message_log=log)
+    assert dropped(log) == []
+
+
 async def test_a_gemma_model_is_sent_no_thinking_setting():
     """The Gemini Developer API refuses a thinking level for Gemma 4 (live probe, GCP-02): the request carries none,
     while its system instruction and other settings are unchanged."""
@@ -181,12 +247,33 @@ async def test_a_gemma_model_is_sent_no_thinking_setting():
 
 # ------------------------------------------------------------------ provider error classes (P-2)
 @pytest.mark.parametrize("code", ["credit_balance_exhausted", "organization_spend_limit_exceeded",
-                                  "project_spend_limit_exceeded", "organization_usage_limit_exceeded"])
+                                  "project_spend_limit_exceeded", "organization_usage_limit_exceeded",
+                                  "api_key_spend_limit_exceeded"])
 async def test_an_openai_account_limit_fails_at_once_and_is_not_retried(code):
     svc, rt = offline_llm_service("openai_azure", lambda m: {"error_status": 429, "error_code": code})
     out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
     assert out["status"] == "FAILED" and out["error_kind"] == "deterministic"
     assert len(rt.requests) == 1                     # waiting would not clear it: no retry
+
+
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws"])
+@pytest.mark.parametrize("code,attempts", [("enforced_spend_limit_reached", 1), ("contract_spend_limit_reached", 1),
+                                           ("ramp_limit_exceeded", 2), (None, 2)])
+async def test_a_claude_spend_limit_fails_at_once_and_a_rate_limit_is_retried(profile, code, attempts):
+    """EMP-024: all of them are HTTP 429 with type rate_limit_error; error.details.error_code tells them apart."""
+    svc, rt = offline_llm_service(profile, lambda m: {"error_status": 429, "error_code": code}, llm_max_retries=1)
+    out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert out["status"] == "FAILED" and len(rt.requests) == attempts
+    assert out["error_kind"] == ("deterministic" if attempts == 1 else "throttled")
+
+
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "openai_azure"])
+async def test_an_unknown_429_code_is_retried_and_logged_once(profile, caplog, monkeypatch):
+    monkeypatch.setattr("e2a_managed.managed_llm._unknown_limits", set())
+    svc, rt = offline_llm_service(profile, lambda m: {"error_status": 429, "error_code": "new_limit"}, llm_max_retries=1)
+    out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert out["error_kind"] == "throttled" and len(rt.requests) == 2
+    assert sum("'new_limit'" in r.getMessage() for r in caplog.records) == 1
 
 
 async def test_an_openai_insufficient_quota_type_is_an_account_limit_too():

@@ -23,7 +23,7 @@
 
 The released anthropic_claude_platform_aws profile implements the AWS-hosted Claude Platform binding. The direct Claude API and Anthropic-managed Google routes are documented alternatives. Use the AWS platform profile and its recorded evidence when reviewing the implemented path.
 
-Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.5.0 pins E2A core and adapter source v1.23.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -67,7 +67,7 @@ The **Claude API** and **Google Cloud (Anthropic managed)** variants use the sam
 | Refusal detection | ADAPT | HTTP 200 with `stop_reason: "refusal"` and `stop_details` → `ModelRefusal`. A mid-stream refusal discards the partial output. |
 | Refusal outcome | COMPOSE | **Claude API, Google Cloud (Anthropic managed):** server-side fallback (`fallbacks`, beta) may answer it. A class that sends it declares `refusal_fallback_server`, and E2A then takes no route. **Claude Platform on AWS:** not offered; E2A's `model_routes` answer. |
 | `DelegatedRuntime` | EXTEND | **Claude Managed Agents** (beta): hosted sessions, sandboxes, built-in tools (bash, file operations, web search and fetch, MCP servers). E2A binds read tools only, bounds the session by its deadline, and keeps `_act`. A read-only, bounded workload may run here entirely (conditional REPLACE of `LLMOnlyAgent`). |
-| `MCPToolService` transport | REPLACE transport, EXTEND policy | **MCP connector** (beta): Claude calls remote MCP servers directly. Each server's authorisation token comes from the deployment's secret store (`token_env`), and a server holding tenant data must scope it to the calling tenant itself, because E2A is not in that call path. Material tools are never offered. |
+| `MCPToolService` transport | REPLACE transport, EXTEND policy | **MCP connector** (beta): Claude calls remote MCP servers directly. Each server names its read tools in `allowed_tools`; the others are switched off, and a server without the list is refused. Each server's authorisation token comes from the deployment's secret store (`token_env`), and a server holding tenant data must scope it to the calling tenant itself, because E2A is not in that call path. Material tools are never offered. |
 | `BaseEmbeddingModel` | COMPOSE | Anthropic "does not offer its own embedding model"; the cloud's model is bound (Titan on AWS), or another provider such as Voyage AI. |
 | `BaseRAGPipeline.evaluate_answer` | EXTEND | Native citations and search-result blocks give evidence identity; acceptance stays E2A's |
 | Batches, Files API | REPLACE (offline only) | Message Batches for evaluation runs in the release pipeline; files for documents reused across requests |
@@ -90,7 +90,7 @@ The model call, failure handling, unknown effects, outbox and identity follow th
 | 400 `invalid_request_error`, 413 `request_too_large` | request or context problem | deterministic or context overflow: no retry, `FAILED` |
 | 401 `authentication_error`, 403 `permission_error`, 402 `billing_error` | credentials, permissions, billing | auth: no retry, `FAILED`, alert |
 | 200, `stop_reason: "refusal"` | the model's safety classifier declined | `ModelRefusal`, then fallback as above, else `REFUSED` |
-| Managed Agents session exceeds E2A's deadline or turn limit | — | `DelegatedTurnLimit` / deadline: typed failure |
+| Managed Agents session exceeds E2A's deadline or turn limit | — | `DelegatedTurnLimit` / deadline: typed failure; the session is sent `user.interrupt` |
 
 The provider request id (`request-id`, or `x-amzn-requestid` on AWS) is recorded in E2A telemetry with the tenant and correlation id.
 

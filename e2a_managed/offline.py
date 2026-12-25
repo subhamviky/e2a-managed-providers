@@ -176,7 +176,9 @@ def error_response(answer: Dict[str, Any]) -> tuple:
     body = {"type": "error", "error": {"type": answer.get("error_type") or _ERROR_TYPE.get(status, "api_error"),
                                        "code": answer.get("error_code") or status,
                                        "status": _ERROR_STATUS.get(status, "UNKNOWN"),
-                                       "message": f"replayed HTTP {status}"}}
+                                       "message": f"replayed HTTP {status}",
+                                       **({"details": {"error_code": answer["error_code"]}}      # where Anthropic puts it
+                                          if answer.get("error_code") else {})}}
     return status, headers, json.dumps(body).encode()
 
 

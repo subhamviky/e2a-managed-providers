@@ -10,10 +10,11 @@ deployment two checks matter that a simulated build never needed:
     also in the static stage); ids retiring soon are reported in `lifecycle_findings`;
   * the RAG/answer evaluation runs against the bound provider when credentials exist
     (live), and against the offline wire replay otherwise; CI marks which one ran.
-    With no `rag_eval` bound the release is INCOMPLETE and fails (RagEvalNotConfigured):
-    an evaluation that never ran is not a perfect score. A project with nothing to
-    evaluate opts out with `release_rag_eval_required: false`; the deployment metadata
-    then says NOT_EVALUATED and the score is NaN, whatever E2A's own stage list shows.
+    With no `rag_eval` bound, or one that returns NaN because it cannot score, the release is
+    INCOMPLETE (E2A v1.23.0) and nothing is rolled out: an evaluation that never ran is not a
+    perfect score. A project with nothing to evaluate opts out with one setting, either
+    `release_rag_eval_required: false` or E2A's own `release_gate_allow_missing_evals: true`;
+    the deployment metadata then says NOT_EVALUATED and the score is NaN.
 
 Each cloud subclass maps `_compile_artifact` to its registry (ECR / ACR / Artifact
 Registry) and `_execute_deployment_rollout` to its rollout (Lambda/ECS alias shift,
@@ -23,20 +24,14 @@ the step and return its metadata; the GitHub Actions workflow per cloud does the
 import math
 import subprocess
 import sys
-from typing import Any, Callable, Dict, FrozenSet, List, Optional
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Union
 
 from e2a import BasePipeline, resolve_config
+from e2a.pipeline import NOT_CONFIGURED
 
 from .bindings import bindings_from_profile
 from .capabilities import Capability
 from .lifecycle import ModelRetired, check_profile
-
-
-class RagEvalNotConfigured(RuntimeError):
-    """No RAG evaluation function is bound, so the release gate has nothing to
-    score. Raised instead of reporting a perfect score for an evaluation that
-    never ran (EMP-010). The pinned E2A has no INCOMPLETE status, so the pipeline ends
-    FAILED and its `error` starts with INCOMPLETE."""
 
 
 class ManagedReleasePipeline(BasePipeline):
@@ -77,16 +72,27 @@ class ManagedReleasePipeline(BasePipeline):
             return True
         return subprocess.run(self.test_command, check=False).returncode == 0
 
-    def _run_rag_eval(self, config, **kwargs) -> float:
-        self.rag_evaluation = "EVALUATED" if self.rag_eval else "NOT_EVALUATED"
-        if self.rag_eval:
-            return float(self.rag_eval(config))
-        if resolve_config("release_rag_eval_required", {**self.config, **config}, kwargs):
-            raise RagEvalNotConfigured(
-                "INCOMPLETE: no rag_eval function is bound, so the RAG evaluation was not run and the "
-                "release gate cannot pass it. Bind rag_eval=<callable returning the faithfulness score> "
-                "on the pipeline, or set release_rag_eval_required to false when there is nothing to evaluate.")
-        return math.nan                      # no score: E2A's gate needs a float, and NaN is below no threshold
+    def _run_rag_eval(self, config, **kwargs) -> Union[float, str]:
+        self.rag_evaluation = "NOT_EVALUATED"
+        score = float(self.rag_eval(config)) if self.rag_eval else math.nan
+        if not math.isnan(score):
+            self.rag_evaluation = "EVALUATED"
+            return score
+        cfg = {**self.config, **config}
+        if resolve_config("release_rag_eval_required", cfg, kwargs) \
+                and not resolve_config("release_gate_allow_missing_evals", cfg, kwargs):
+            return NOT_CONFIGURED                # E2A ends the run as INCOMPLETE before the rollout
+        return math.nan                          # opted out: no score, and NaN is below no threshold
+
+    def _incomplete_reason(self, stages) -> str:
+        if "ragas_gate" not in stages:
+            return super()._incomplete_reason(stages)
+        others = [s for s in stages if s != "ragas_gate"]
+        return (("the bound rag_eval returned NaN, so it could not score" if self.rag_eval else
+                 "no rag_eval function is bound, so the RAG evaluation was not run")
+                + ". Bind rag_eval=<callable returning the faithfulness score> on the pipeline, or set "
+                "release_rag_eval_required to false when there is nothing to evaluate."
+                + (" Also: " + super()._incomplete_reason(others) if others else ""))
 
     def _compile_artifact(self, artifact_name, config, **kwargs) -> bool:
         """The image is built and pushed by the cloud's workflow (docker build/push with

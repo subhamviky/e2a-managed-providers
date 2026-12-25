@@ -32,7 +32,8 @@ config:
   max_rpm: ${LLM_MAX_RPM:-8}
   max_tpm: ${LLM_MAX_TPM:-200000}
   gemini_max_requests_per_day: ${GEMINI_MAX_REQUESTS_PER_DAY:-200}
-  llm_sdk_max_retries: ${LLM_SDK_MAX_RETRIES:-2}
+  # E2A retries; a retry inside the SDK would use up the daily quota without being counted above
+  llm_sdk_max_retries: ${LLM_SDK_MAX_RETRIES:-0}
   embedding_model_id: ${EMBEDDING_MODEL_ID:-gemini-embedding-001}
   embedding_dimensions: ${EMBEDDING_DIMENSIONS:-768}
   otel_service_name: ${OTEL_SERVICE_NAME:-e2a-service}

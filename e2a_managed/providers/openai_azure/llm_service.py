@@ -12,11 +12,13 @@ Azure's current guidance is the standard OpenAI client pointed at
 Mapping decisions
   * E2A temperature is not sent: current OpenAI reasoning models do not accept sampling
     parameters; depth is `reasoning.effort` (E2A key `reasoning_effort`, per-call override).
+  * stop_sequences are not sent: the Responses API has no such parameter. The drop is logged.
   * E2A's cache handle -> `prompt_cache_key` (OpenAI caches prefixes automatically; the key
     routes requests with the same static prefix to the same cache).
   * `store` defaults to False (no server-side copy) unless a delegated runtime needs state.
   * remote MCP servers (`mcp_servers`) become `{"type": "mcp"}` tools: the service calls them
-    itself. Only read tools may be exposed that way (E2A material actions stay in _act).
+    itself. Only read tools may be exposed that way (E2A material actions stay in _act): each
+    server names them in `allowed_tools`, and one without that list is refused.
 """
 import os
 from typing import Any, AsyncIterator, Dict, FrozenSet, List
@@ -24,7 +26,7 @@ from typing import Any, AsyncIterator, Dict, FrozenSet, List
 from ...capabilities import Capability as C
 from ...codec import (ProviderResponseError, as_dict, messages_to_openai_responses, openai_responses_to_result,
                       tools_to_openai_responses)
-from ...managed_llm import ManagedLLMService
+from ...managed_llm import ManagedLLMService, log_unknown_limit, restricted_mcp_servers
 from ...managed_rag import ManagedEmbeddingModel
 from e2a import ErrorClass, ModelRefusal, classify_error, resolve_config
 
@@ -33,7 +35,9 @@ COGNITIVE_SCOPE = "https://cognitiveservices.azure.com/.default"
 # OpenAI "Error codes": 429s that waiting will not clear (credit or spend or usage limit). Their
 # error.type can be `insufficient_quota`. Retried as throttling they would only burn the deadline.
 ACCOUNT_LIMIT_CODES = frozenset({"credit_balance_exhausted", "organization_spend_limit_exceeded",
-                                 "project_spend_limit_exceeded", "organization_usage_limit_exceeded"})
+                                 "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
+                                 "organization_usage_limit_exceeded"})
+RATE_LIMIT_CODES = frozenset({"rate_limit_exceeded", "slow_down"})        # 429s that do clear: retried
 
 
 def openai_error_code(error: BaseException) -> tuple:
@@ -52,6 +56,8 @@ def classify_openai_error(error: BaseException) -> ErrorClass:
     code, kind = openai_error_code(error)
     if status == 429 and (code in ACCOUNT_LIMIT_CODES or kind == "insufficient_quota"):
         return ErrorClass("deterministic")
+    if status == 429:
+        log_unknown_limit("openai", code, RATE_LIMIT_CODES)
     return classify_error(error)
 
 
@@ -74,13 +80,11 @@ def azure_openai_credential(config: Dict[str, Any], kwargs: Dict[str, Any], asyn
 
 def mcp_tools(servers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     tools = []
-    for s in servers or []:
+    for s in restricted_mcp_servers(servers):
         tool = {"type": "mcp", "server_label": s["name"], "server_url": s["url"],
-                "require_approval": s.get("require_approval", "never")}
+                "require_approval": s.get("require_approval", "never"), "allowed_tools": list(s["allowed_tools"])}
         if s.get("token_env") and s["token_env"] in os.environ:
             tool["headers"] = {"Authorization": f"Bearer {os.environ[s['token_env']]}"}
-        if s.get("allowed_tools"):
-            tool["allowed_tools"] = s["allowed_tools"]
         tools.append(tool)
     return tools
 
@@ -99,6 +103,9 @@ class OpenAIResponsesLLMService(ManagedLLMService):
 
     def _classify_error(self, error):
         return classify_openai_error(error)
+
+    def _unsupported(self, model_id):
+        return {"stop_sequences": "the Responses API has no stop parameter"}
 
     def _build_request(self, messages, model_id, temperature, max_tokens, tools, stop_sequences,
                        cache_handle, config, kwargs) -> Dict[str, Any]:

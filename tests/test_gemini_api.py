@@ -2,10 +2,14 @@
 import asyncio
 import datetime as dt
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from e2a_managed.bindings import bindings_from_profile
 from e2a_managed.offline import offline_llm_service
+from e2a_managed.providers.google_gemini_api.llm_service import GeminiAPILLMService
 
 SYSTEM = {"role": "system", "content": "You are the finance investigator."}
 USER = {"role": "user", "content": "Why is line L-7 unmatched?"}
@@ -62,7 +66,6 @@ def test_without_a_key_the_client_is_refused_with_a_clear_message(monkeypatch):
 
 
 def test_the_profile_extends_the_gcp_cloud_profile_and_binds_no_paid_ai_service(monkeypatch):
-    from e2a_managed.bindings import bindings_from_profile
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "placeholder-project")
     profile = bindings_from_profile("gemini_api", verify=False).profile
     assert profile.bindings["idempotency_store"].endswith("FirestoreIdempotencyStore")
@@ -88,3 +91,34 @@ def test_gemini_canonical_usage_and_tool_call_identity():
     assert gemini_to_result(response)["tool_calls"][0]["id"] == "provided"
     del response["usage_metadata"]["prompt_token_count"]
     assert "usage" not in gemini_to_result(response)
+
+
+def test_with_the_profiles_defaults_a_busy_model_gets_three_calls(monkeypatch):
+    """EMP-028: E2A makes three attempts and the SDK none of its own, so that the daily budget counts every
+    call. The client is the adapter's own, against a local server that always answers 503."""
+    calls = []
+
+    class Busy(BaseHTTPRequestHandler):
+        def do_POST(self):
+            calls.append(self.path)
+            self.rfile.read(int(self.headers["Content-Length"]))
+            body = json.dumps({"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}}).encode()
+            self.send_response(503)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Busy)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    try:
+        svc = GeminiAPILLMService(bindings_from_profile("gemini_api", verify=False).profile.config)
+        out = run(svc.process_inference([USER], tenant_id="acme"))
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert out["status"] == "FAILED" and out["error_kind"] == "overloaded"
+    assert len(calls) == 3 == svc._budget._used

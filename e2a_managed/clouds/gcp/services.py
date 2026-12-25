@@ -11,14 +11,17 @@ The stores, broker and secret store come from e2a-adapters' "gcp" profile, which
 
 REST calls carry an ADC bearer token; the httpx transport is injectable for tests.
 """
+import asyncio
 import hashlib
 import json
 import re
+import threading
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Optional
 
 import httpx
 from e2a import GCPInfraProvisioner, resolve_config
+from e2a_adapters.workload import GoogleIdTokenCredentialProvider, jwt_expiry
 
 from ...capabilities import Capability as C
 from ...codec import ProviderResponseError
@@ -224,7 +227,6 @@ class VertexAgentEngineRuntime(_GoogleRest, DelegatedRuntime):
         return None
 
     async def _run_session(self, messages, config, tenant_id, session, kwargs):
-        import asyncio
         engine = self._resolve_param("vertex_agent_engine", {**self._config, **(config or {})}, kwargs)
         location = re.search(r"/locations/([^/]+)/", engine).group(1)
         resp = await asyncio.to_thread(self._post, f"https://{location}-aiplatform.googleapis.com/v1/{engine}:query",
@@ -237,18 +239,42 @@ class VertexAgentEngineRuntime(_GoogleRest, DelegatedRuntime):
         return delegated_result(self.provider, resp["output"])
 
 
+class _AmbientIdToken:
+    """google-auth's ID token for an audience (a service account file or the metadata server), with its expiry."""
+
+    def token(self, audience: str):
+        import google.auth.transport.requests
+        import google.oauth2.id_token
+        token = google.oauth2.id_token.fetch_id_token(google.auth.transport.requests.Request(), audience)
+        return token, jwt_expiry(token)
+
+
 class IAPGatewayTool(ManagedMCPGatewayTool):
     """An MCP server on Cloud Run behind IAP (or Apigee): a Google-signed ID token for the
-    service's audience; kwargs['gateway_token'] overrides per call."""
+    service's audience; kwargs['gateway_token'] overrides per call. The token is kept per
+    audience until `workload_token_refresh_seconds` (300) before it expires."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._id_tokens = GoogleIdTokenCredentialProvider(
+            _AmbientIdToken(), {}, resolve_config("workload_token_refresh_seconds", self.config))
+        self._fetching = threading.Lock()                    # calls that arrive together fetch one token
 
     def _auth_headers(self, endpoint, config=None, **kwargs):
+        """The given token, else None: E2A calls this hook on the event loop, and a token may have to be
+        fetched over the network. _send_request does that in a thread."""
         token = kwargs.get("gateway_token")
-        if not token:
-            import google.auth.transport.requests
-            import google.oauth2.id_token
-            token = google.oauth2.id_token.fetch_id_token(google.auth.transport.requests.Request(),
-                                                          endpoint.split("/mcp")[0])
-        return {"Authorization": f"Bearer {token}"}
+        return {"Authorization": f"Bearer {token}"} if token else None
+
+    def _id_token_headers(self, endpoint: str) -> Dict[str, str]:
+        with self._fetching:
+            return self._id_tokens.headers(endpoint, scope=endpoint.split("/mcp")[0])
+
+    async def _send_request(self, endpoint, body, token=None, timeout=None, config=None, **kwargs):
+        if kwargs.get("auth_headers") is None:
+            kwargs["auth_headers"] = (self._auth_headers(endpoint, config, **kwargs)
+                                      or await asyncio.to_thread(self._id_token_headers, endpoint))
+        return await super()._send_request(endpoint, body, token=token, timeout=timeout, config=config, **kwargs)
 
 
 # ------------------------------------------------------------------------ substrate

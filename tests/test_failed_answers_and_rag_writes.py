@@ -9,6 +9,7 @@ import httpx
 import pytest
 import yaml
 from e2a import ModelRefusal
+from e2a.config import E2A_CONFIG
 
 from e2a_managed.clouds.aws.bedrock import AgentCoreRuntime, S3VectorsIndex
 from e2a_managed.clouds.azure.services import AzureAISearchIndex
@@ -548,16 +549,18 @@ def test_release_gate_with_rag_eval_still_passes():
 
 def test_release_gate_without_rag_eval_is_incomplete_and_rolls_nothing_out():
     report = ManagedReleasePipeline({}, profile=None).run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
-    assert report["status"] == "FAILED" and report["error"].startswith("INCOMPLETE")
+    assert report["status"] == "INCOMPLETE" and report["stages"]["ragas_gate"] == "NOT_CONFIGURED"
     assert "release_rag_eval_required" in report["error"]
-    assert "rag_eval_score" not in report and "deployment_metadata" not in report
+    assert report["rag_eval_score"] is None and "deployment_metadata" not in report
 
 
+@pytest.mark.parametrize("key,value", [("release_rag_eval_required", False), ("release_gate_allow_missing_evals", True)])
 @pytest.mark.parametrize("where", ["project", "run", "call", "environment"])
-def test_a_project_can_opt_out_and_the_report_invents_no_score(where, monkeypatch):
+def test_a_project_can_opt_out_and_the_report_invents_no_score(where, key, value, monkeypatch):
+    """Either this package's setting or E2A's own is enough."""
     if where == "environment":
-        monkeypatch.setenv("RELEASE_RAG_EVAL_REQUIRED", "false")
-    off = {"release_rag_eval_required": False}
+        monkeypatch.setenv(E2A_CONFIG[key].env, str(value))
+    off = {key: value}
     report = ManagedReleasePipeline(off if where == "project" else {}, profile=None).run_pipeline(
         {"faithfulness_threshold": 0.5, **(off if where == "run" else {})}, skip_tests=True,
         **(off if where == "call" else {}))
@@ -566,12 +569,41 @@ def test_a_project_can_opt_out_and_the_report_invents_no_score(where, monkeypatc
     assert math.isnan(report["rag_eval_score"])
 
 
+def test_a_missing_attack_set_is_incomplete_too_and_only_e2as_setting_covers_both():
+    """A cloud pipeline that runs attack cases says NOT_CONFIGURED when it has none (E2A v1.23.0)."""
+    class WithAttacks(ManagedReleasePipeline):
+        def _run_dynamic_security_checks(self, config, **kwargs):
+            return "NOT_CONFIGURED"
+
+    def run(**config):
+        return WithAttacks(config, profile=None).run_pipeline({"faithfulness_threshold": 0.5, **config}, skip_tests=True)
+    both, attacks = run(), run(release_rag_eval_required=False)
+    assert both["status"] == attacks["status"] == "INCOMPLETE"
+    assert "no rag_eval function is bound" in both["error"] and "no cases for dynamic_security:" in both["error"]
+    assert "rag_eval" not in attacks["error"] and "dynamic_security" in attacks["error"]
+    assert run(release_gate_allow_missing_evals=True)["status"] == "SUCCESS"
+
+
 def test_an_opt_out_does_not_switch_off_an_evaluation_that_is_bound():
     pipeline = ManagedReleasePipeline({"release_rag_eval_required": False}, profile=None, rag_eval=lambda config: 0.4)
     assert pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)["status"] == "FAILED"
     pipeline.rag_eval = lambda config: 0.9
     report = pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
     assert report["rag_eval_score"] == 0.9 and report["deployment_metadata"]["rag_evaluation"] == "EVALUATED"
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_an_evaluation_that_cannot_score_is_incomplete_unless_the_project_opts_out(required):
+    """EMP-053: NaN is below no threshold, so it passed the gate as if it were a good score."""
+    report = ManagedReleasePipeline({"release_rag_eval_required": required}, profile=None,
+                                    rag_eval=lambda config: math.nan).run_pipeline(
+        {"faithfulness_threshold": 0.5}, skip_tests=True)
+    if required:
+        assert report["status"] == "INCOMPLETE" and "NaN" in report["error"]
+        assert "deployment_metadata" not in report
+    else:
+        assert report["status"] == "SUCCESS" and math.isnan(report["rag_eval_score"])
+        assert report["deployment_metadata"]["rag_evaluation"] == "NOT_EVALUATED"
 
 
 @pytest.mark.parametrize("cloud", ["aws", "azure", "gcp"])

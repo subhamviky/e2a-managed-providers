@@ -155,6 +155,7 @@ class OGXVectorIndex(ManagedVectorIndex):
     sent. The namespace is also the OGX tenant of every call, so stores of different
     namespaces sit in different tenant partitions."""
     capabilities: FrozenSet[str] = frozenset({C.VECTOR_SEARCH, C.HYBRID_SEARCH})
+    keyword_search = True               # E2A v1.23.0: a search works without a vector (OGX embeds the question)
 
     def __init__(self, config=None, client=None):
         super().__init__(config, client)
