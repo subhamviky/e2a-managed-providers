@@ -1,7 +1,7 @@
 # Claude on Google Cloud (Google Managed) — Design
 
 <!-- e2a-docs-link -->
-**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Claude on Bedrock](https://subhamviky.github.io/e2a-docs/providers/anthropic_bedrock/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+**Documentation:** [Enterprise-to-Agentic (E2A) Framework Documentation](https://subhamviky.github.io/e2a-docs/) · [Claude on Bedrock](https://subhamviky.github.io/e2a-docs/providers/anthropic_bedrock/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
 <!-- /e2a-docs-link -->
 
 ### Claude served by Google in Gemini Enterprise Agent Platform

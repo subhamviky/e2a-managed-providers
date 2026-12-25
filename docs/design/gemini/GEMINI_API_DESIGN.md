@@ -1,7 +1,7 @@
 # Gemini Developer API — Design
 
 <!-- e2a-docs-link -->
-**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Gemini API](https://subhamviky.github.io/e2a-docs/providers/gemini_api/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+**Documentation:** [Enterprise-to-Agentic (E2A) Framework Documentation](https://subhamviky.github.io/e2a-docs/) · [Gemini API](https://subhamviky.github.io/e2a-docs/providers/gemini_api/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
 <!-- /e2a-docs-link -->
 
 ### Gemini operated by Google through the Gemini Developer API: the Interactions API, managed agents, remote MCP and File Search

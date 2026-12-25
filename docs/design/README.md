@@ -1,7 +1,7 @@
 # Design documents — managed providers in E2A
 
 <!-- e2a-docs-link -->
-**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
+**Documentation:** [Enterprise-to-Agentic (E2A) Framework Documentation](https://subhamviky.github.io/e2a-docs/) · [Choose a provider](https://subhamviky.github.io/e2a-docs/providers/) · [Family guide (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_Family_Guide.pdf)
 <!-- /e2a-docs-link -->
 
 > **Disclaimer.** Independent reference material for studying software architecture. There is no affiliation with, and no endorsement by, any company named, and nothing here is a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Facts change: check the provider's current documentation. Provided "as is"; not legal, compliance, security or procurement advice. Full text: [DISCLAIMER.md](DISCLAIMER.md).
