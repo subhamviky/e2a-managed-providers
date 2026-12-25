@@ -8,6 +8,7 @@ from e2a import FirewallRefusal, MessageLog, RequestContext
 from e2a_managed.clouds.azure.services import AzureAISearchIndex, AzureContentSafetyStage
 from e2a_managed.clouds.gcp.services import (ModelArmorStage, VertexAgentEngineRuntime, VertexRankingReranker,
                                              VertexVectorSearchIndex, sparse_vector)
+from e2a_managed.managed_rag import ManagedRAGPipeline
 from e2a_managed.providers.ogx.llm_service import OGXPromptRegistry, OGXVectorIndex, ogx_tenant
 
 
@@ -170,7 +171,11 @@ def test_ogx_vector_store_search_is_hybrid_and_tenant_scoped():
                             "data": [{"file_id": "file_1", "filename": "pol#0.txt", "score": 0.7,
                                       "attributes": {"chunk_id": "pol#0", "policy_id": "POL-REF-1"},
                                       "content": [{"type": "text", "text": "Refunds within 14 days."}]}]}})
-    hits = OGXVectorIndex({}, client=client).search("rag_acme", "refunds", [], 3)
+    index = OGXVectorIndex({}, client=client)
+    hits = index.search("rag_acme", "refunds", [], 3)
+    # E2A v1.23.0: without an embedding model there is no vector; OGX needs none
+    found = ManagedRAGPipeline({}, None, index).retrieve("refunds", {}, tenant_id="acme", top_k=3)
+    assert [h["chunk_id"] for h in found] == [h["chunk_id"] for h in hits]
     assert hits == [{"chunk_id": "pol#0", "policy_id": "POL-REF-1", "text": "Refunds within 14 days.", "score": 0.7}]
     method, url, body, headers = seen[-1]
     assert body["search_mode"] == "hybrid" and body["max_num_results"] == 3

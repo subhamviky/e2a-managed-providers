@@ -23,7 +23,7 @@
 
 The ogx_aws profile is the supported profile name for the OGX adapter. The legacy meta_llama_aws name is an alias. Offline coverage supports the stable wire contracts. A customer-hosted server, local weights, throughput and model quality require deployment-specific validation.
 
-Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.5.0 pins E2A core and adapter source v1.23.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

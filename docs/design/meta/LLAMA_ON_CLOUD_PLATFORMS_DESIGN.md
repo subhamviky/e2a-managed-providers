@@ -23,7 +23,7 @@
 
 Use ogx_aws for the implemented Bedrock Llama path. The packaged meta_llama_aws name is a compatibility alias for the same OGX bindings. Direct Google Cloud and Azure Llama scenarios remain documented. Model-lifecycle statements below retain their cited observation dates.
 
-Managed providers v0.3.0 pins E2A core and adapter source v1.18.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.5.0 pins E2A core and adapter source v1.23.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

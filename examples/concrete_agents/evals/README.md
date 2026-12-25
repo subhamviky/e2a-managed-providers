@@ -98,7 +98,7 @@ SDK path is tested against a fake upstream with temporary `fake_*` cassettes, an
 in the `gemini-record-replay` CI job, which installs the `gemini-api` extra. The test that
 replays a committed cassette skips with "no recorded live cassette" until one exists.
 
-## E2A names relied on (v1.18.0)
+## E2A names relied on (v1.23.0)
 
 `e2a.evals.EvalOutcome`, `e2a.evals.score_case`; `e2a.build_profile_llm` (through `InvoiceModel`, with a `bind_profile` binder in `live.py`); `e2a.BaseLLMAgentService`,
 `e2a.Identity`, `e2a.RequestContext`; `e2a.adaptive.TurnBudget`. Through
