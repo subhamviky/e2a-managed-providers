@@ -1,4 +1,5 @@
 """Pure output checks shared by the fixtures and governed examples."""
+import math
 import re
 from typing import Any
 
@@ -25,11 +26,17 @@ def validate_proposal(parsed: Any, invoice: dict[str, Any]) -> None:
         "status", "invoice_id", "discrepancy", "rationale"}:
         raise AgentError("model output violates contract")
     expected = round(float(invoice["invoice_amount"]) - float(invoice["settlement_amount"]), 2)
+    discrepancy = parsed["discrepancy"]
+    # json.loads accepts NaN/Infinity, and abs(NaN - expected) > tolerance is
+    # False, so a non-finite discrepancy would pass the recalculation below.
+    # Refuse it (and a non-finite expected value) explicitly (EMP-019).
     if (parsed["invoice_id"] != invoice["invoice_id"]
         or parsed["status"] not in ("review", "no_issue")
-        or isinstance(parsed["discrepancy"], bool)
-        or not isinstance(parsed["discrepancy"], (int, float))
-        or abs(parsed["discrepancy"] - expected) > 0.001
+        or isinstance(discrepancy, bool)
+        or not isinstance(discrepancy, (int, float))
+        or not math.isfinite(discrepancy)
+        or not math.isfinite(expected)
+        or abs(discrepancy - expected) > 0.001
         or parsed["status"] != ("review" if expected != 0 else "no_issue")
         or not isinstance(parsed["rationale"], str)
         or not 1 <= len(parsed["rationale"]) <= 1000):

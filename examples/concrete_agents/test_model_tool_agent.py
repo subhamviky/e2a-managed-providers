@@ -57,6 +57,34 @@ class ToolLoopTests(unittest.TestCase):
         result = run(transport=lambda *_: tool_response({"limit": 1}), max_steps=1)
         self.assertEqual(result["status"], "budget_exhausted")
 
+    def test_cut_off_and_blocked_answers_are_not_completed(self):
+        # EMP-017: length/content_filter must not report "completed".
+        for finish, status in (("length", "incomplete"), ("content_filter", "blocked")):
+            with self.subTest(finish_reason=finish):
+                response = {"choices": [{"finish_reason": finish, "message": {
+                    "role": "assistant", "content": "INV-101 has a discre"}}]}
+                result = run(transport=lambda *_, r=response: r)
+                self.assertEqual(result["status"], status)
+                self.assertIsNone(result["answer"])
+                self.assertEqual(result["finish_reason"], finish)
+
+    def test_truncated_tool_calls_are_not_executed(self):
+        api = InvoiceAPI()
+        response = tool_response({"carrier": "C1"})
+        response["choices"][0]["finish_reason"] = "length"
+        with patch("examples.concrete_agents.model_tool_agent.InvoiceAPI", return_value=api):
+            result = run(transport=lambda *_: response)
+        self.assertEqual(result["status"], "incomplete")
+        self.assertEqual(api.calls, 0)
+
+    def test_stop_with_text_completes_empty_answer_does_not(self):
+        done = {"choices": [{"finish_reason": "stop", "message": {
+            "role": "assistant", "content": "done"}}]}
+        self.assertEqual(run(transport=lambda *_: done)["status"], "completed")
+        empty = {"choices": [{"finish_reason": "stop", "message": {
+            "role": "assistant", "content": ""}}]}
+        self.assertEqual(run(transport=lambda *_: empty)["status"], "incomplete")
+
     def test_bad_parameter_rejected(self):
         with self.assertRaises(AgentError):
             run(transport=lambda *_: tool_response({"limit": 1000}))

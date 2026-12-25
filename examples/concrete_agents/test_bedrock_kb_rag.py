@@ -25,7 +25,27 @@ class BedrockKBTests(unittest.TestCase):
         result = self.call(client)
         self.assertEqual(result["status"], "evidence_ready")
         filt = client.kwargs["retrievalConfiguration"]["vectorSearchConfiguration"]["filter"]
-        self.assertEqual(filt, {"equals": {"key": "tenant_id", "value": "alpha"}})
+        self.assertEqual(filt, {"andAll": [
+            {"equals": {"key": "tenant_id", "value": "alpha"}},
+            {"equals": {"key": "active", "value": True}}]})
+
+    def test_retired_versions_do_not_hide_active_one(self):
+        # EMP-018: more retired versions than top_k rank above the active
+        # one; the provider-side filter must exclude them before ranking.
+        class RankingClient:
+            def __init__(self, rows):
+                self.rows = rows
+            def retrieve(self, **kwargs):
+                config = kwargs["retrievalConfiguration"]["vectorSearchConfiguration"]
+                conditions = config["filter"]["andAll"]
+                rows = [r for r in self.rows if all(
+                    r["metadata"].get(c["equals"]["key"]) == c["equals"]["value"]
+                    for c in conditions)]
+                return {"retrievalResults": rows[:config["numberOfResults"]]}
+        retired = [row(active=False) for _ in range(5)]
+        result = self.call(RankingClient(retired + [row(active=True)]))  # top_k=3
+        self.assertEqual(result["status"], "evidence_ready")
+        self.assertEqual(result["evidence"][0]["id"], "DOC-1")
 
     def test_cross_tenant_response_rejected(self):
         with self.assertRaises(AgentError):

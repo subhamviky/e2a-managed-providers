@@ -60,6 +60,13 @@ class MCPWireGateway:
                         raise AgentError("MCP response ID missing")
                 else:
                     raise AgentError("unsupported MCP response content type")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404 and self.session_id:
+                # The server ended the session: forget it so the next call
+                # initializes a new one instead of failing forever (EMP-016).
+                self.session_id = None
+                self._initialized = False
+            raise AgentError("MCP gateway request failed") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise AgentError("MCP gateway request failed") from exc
         if not isinstance(data, dict) or data.get("jsonrpc") != "2.0" or data.get("id") != self._next_id:
@@ -74,30 +81,37 @@ class MCPWireGateway:
     def _initialize(self) -> None:
         if self._initialized:
             return
-        result = self._rpc("initialize", {
-            "protocolVersion": "2025-06-18",
-            "capabilities": {},
-            "clientInfo": {"name": "e2a-concrete-agents", "version": "0.1"},
-        })
-        if not result.get("protocolVersion"):
-            raise AgentError("MCP negotiation failed")
+        try:
+            result = self._rpc("initialize", {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "e2a-concrete-agents", "version": "0.1"},
+            })
+            if not result.get("protocolVersion"):
+                raise AgentError("MCP negotiation failed")
+            # Stateless gateways may accept requests without a session; a stateful
+            # server requires the initialized notification before tools/list.
+            headers = {"Accept": "application/json, text/event-stream",
+                       "Content-Type": "application/json",
+                       "MCP-Protocol-Version": result["protocolVersion"]}
+            if self.token:
+                headers["Authorization"] = "Bearer " + self.token
+            if self.session_id:
+                headers["Mcp-Session-Id"] = self.session_id
+            with httpx.Client(transport=self.transport, timeout=self.timeout) as client:
+                try:
+                    response = client.post(self.endpoint, headers=headers, json={
+                        "jsonrpc": "2.0", "method": "notifications/initialized"})
+                    response.raise_for_status()
+                except httpx.HTTPError as exc:
+                    raise AgentError("MCP initialization notification failed") from exc
+        except AgentError:
+            # A failed handshake must not poison the client: drop the session
+            # and stay uninitialized so the next call starts over (EMP-016).
+            self.session_id = None
+            self._initialized = False
+            raise
         self._initialized = True
-        # Stateless gateways may accept requests without a session; a stateful
-        # server requires the initialized notification before tools/list.
-        headers = {"Accept": "application/json, text/event-stream",
-                   "Content-Type": "application/json",
-                   "MCP-Protocol-Version": result["protocolVersion"]}
-        if self.token:
-            headers["Authorization"] = "Bearer " + self.token
-        if self.session_id:
-            headers["Mcp-Session-Id"] = self.session_id
-        with httpx.Client(transport=self.transport, timeout=self.timeout) as client:
-            try:
-                response = client.post(self.endpoint, headers=headers, json={
-                    "jsonrpc": "2.0", "method": "notifications/initialized"})
-                response.raise_for_status()
-            except httpx.HTTPError as exc:
-                raise AgentError("MCP initialization notification failed") from exc
 
     def list_tools(self, *, tenant: str) -> list[dict[str, Any]]:
         if not tenant:
@@ -135,6 +149,7 @@ class MCPWireGateway:
             raise AgentError("tool not discovered or unauthorized")
         if not isinstance(arguments, dict) or "tenant" in arguments:
             raise AgentError("untrusted tool arguments")
+        self._initialize()   # no-op unless the session expired and was reset
         # The gateway is responsible for authoritative tenant identity/claims.
         # The caller must bind its token to the tenant; never trust a model field.
         result = self._rpc("tools/call", {"name": name, "arguments": arguments})

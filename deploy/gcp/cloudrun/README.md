@@ -9,7 +9,7 @@ this change: every `gcloud` step is the owner's, run by hand.
 
 | Resource | Setting | Why |
 | --- | --- | --- |
-| Cloud Run service | `--min-instances 0 --max-instances 1 --concurrency 8 --cpu-throttling --no-cpu-boost --cpu 1 --memory 512Mi --timeout 30` | Scales to zero. CPU is billed only while a request is in flight. At most one instance. |
+| Cloud Run service | `--min-instances 0 --max-instances 1 --concurrency 8 --cpu-throttling --no-cpu-boost --cpu 1 --memory 512Mi --timeout 30` | Scales to zero. CPU is billed only while a request is in flight. At most one instance. uvicorn's own `--limit-concurrency` is 16 (`CONCRETE_A2A_LIMIT_CONCURRENCY`), above the Cloud Run concurrency: uvicorn counts idle keep-alive connections too and answers 503 at its limit, so a limit of 8 would refuse the eighth request Cloud Run may send. |
 | Artifact Registry repo (docker) | one image | Image storage only. `teardown.sh` deletes the repository and its images. |
 | Secret Manager secret | the **public** key, one active version | `deploy.sh` adds a version only when the key changed. |
 | Service account | `roles/secretmanager.secretAccessor` on that one secret | Nothing else: no project roles. |
@@ -56,6 +56,9 @@ pip install --require-hashes --no-deps --only-binary=:all: -r deploy/gcp/cloudru
 
 OPERATOR=<your-name> ./deploy/gcp/cloudrun/capture_evidence.sh   # writes evidence/<UTC stamp>/
 ./deploy/gcp/cloudrun/teardown.sh   # idempotent; DELETE_LOCAL_KEYS=1 also removes .local/
+# teardown counts a resource as absent only on a NOT_FOUND answer; any other
+# gcloud failure (expired login, wrong project) stops it with an error and
+# deletes nothing, local keys included.
 ```
 
 `evidence/` is gitignored. `capture_evidence.sh` redacts the project id and
