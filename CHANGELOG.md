@@ -2,6 +2,13 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## java-v0.2.0
+
+Only the Java module `e2a-managed-llm`. The Python package stays v0.5.0.
+
+- **Built and tested with e2a-java 1.23.0** (before: 1.3.0). The adapters did not need a change. What changes for you comes from `e2a-core`: a workflow sends a material step once, and a key with an unknown outcome waits for a person. Read the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.23.0/CHANGELOG.md) from v1.21.0.
+- **New test: the adapters inside an E2A workflow.** An accepted answer posts once, and a repeat posts nothing. After a cut-off answer, a refusal or a passed deadline, nothing is posted.
+
 ## v0.5.0
 
 What did not happen is not reported as done, and a call that costs money is not repeated behind E2A's back. **Several defaults change. Read "To upgrade" first.**

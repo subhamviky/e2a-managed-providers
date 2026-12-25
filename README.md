@@ -181,7 +181,7 @@ e2a_managed/                     the vendor half; the neutral half is E2A's (doc
     azure/  services.py  terraform/
     gcp/    services.py  terraform/ (+ extensions/)
 java/                            LlmService adapters for e2a-core (Java) on the official SDKs; CI builds them
-                                 against e2a-java 1.3.0 (nothing they use changed since)
+                                 against e2a-java 1.23.0; released with their own tag, java-v0.2.0
 examples/                        run_landscape.py, run_project_suites.sh, live_smoke.py
 .github/workflows/               ci.yml (no accounts), deploy-{aws,azure,gcp}.yml (OIDC, inert by default)
 docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALLENGES, UPSTREAM
