@@ -181,12 +181,33 @@ async def test_a_gemma_model_is_sent_no_thinking_setting():
 
 # ------------------------------------------------------------------ provider error classes (P-2)
 @pytest.mark.parametrize("code", ["credit_balance_exhausted", "organization_spend_limit_exceeded",
-                                  "project_spend_limit_exceeded", "organization_usage_limit_exceeded"])
+                                  "project_spend_limit_exceeded", "organization_usage_limit_exceeded",
+                                  "api_key_spend_limit_exceeded"])
 async def test_an_openai_account_limit_fails_at_once_and_is_not_retried(code):
     svc, rt = offline_llm_service("openai_azure", lambda m: {"error_status": 429, "error_code": code})
     out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
     assert out["status"] == "FAILED" and out["error_kind"] == "deterministic"
     assert len(rt.requests) == 1                     # waiting would not clear it: no retry
+
+
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws"])
+@pytest.mark.parametrize("code,attempts", [("enforced_spend_limit_reached", 1), ("contract_spend_limit_reached", 1),
+                                           ("ramp_limit_exceeded", 2), (None, 2)])
+async def test_a_claude_spend_limit_fails_at_once_and_a_rate_limit_is_retried(profile, code, attempts):
+    """EMP-024: all of them are HTTP 429 with type rate_limit_error; error.details.error_code tells them apart."""
+    svc, rt = offline_llm_service(profile, lambda m: {"error_status": 429, "error_code": code}, llm_max_retries=1)
+    out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert out["status"] == "FAILED" and len(rt.requests) == attempts
+    assert out["error_kind"] == ("deterministic" if attempts == 1 else "throttled")
+
+
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "openai_azure"])
+async def test_an_unknown_429_code_is_retried_and_logged_once(profile, caplog, monkeypatch):
+    monkeypatch.setattr("e2a_managed.managed_llm._unknown_limits", set())
+    svc, rt = offline_llm_service(profile, lambda m: {"error_status": 429, "error_code": "new_limit"}, llm_max_retries=1)
+    out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert out["error_kind"] == "throttled" and len(rt.requests) == 2
+    assert sum("'new_limit'" in r.getMessage() for r in caplog.records) == 1
 
 
 async def test_an_openai_insufficient_quota_type_is_an_account_limit_too():

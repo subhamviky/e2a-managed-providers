@@ -4,6 +4,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 
 ## Unreleased
 
+- **Two more spend limits are not retried (EMP-024).** OpenAI `api_key_spend_limit_exceeded` and Claude `enforced_spend_limit_reached` / `contract_spend_limit_reached` were treated as throttling. They now end after one attempt as `deterministic`, also in the delegated runtimes. A 429 code that this package does not know is still retried, and logged once per process.
 - **Java adapters: unfinished answers, deadlines, reasoning effort (EMP-011, EMP-012, EMP-020).**
   A failed, cancelled or cut-off model answer is no longer returned as a normal
   `LlmResponse`: refusals (including a blocked Gemini prompt and an OpenAI chat

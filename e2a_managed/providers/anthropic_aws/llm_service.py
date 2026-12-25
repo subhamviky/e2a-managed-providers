@@ -30,10 +30,37 @@ from typing import Any, AsyncIterator, Dict, FrozenSet, List, Optional
 
 from ...capabilities import Capability as C
 from ...codec import ProviderResponseError, anthropic_to_result, messages_to_anthropic, tools_to_anthropic
-from ...managed_llm import ManagedLLMService, ModelRefusal
+from ...managed_llm import ManagedLLMService, ModelRefusal, log_unknown_limit
+from e2a import ErrorClass, classify_error
 
 MCP_BETA = "mcp-client-2025-11-20"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+# 429s that waiting will not clear (the spend limits among the RateLimitError classes of the
+# anthropic SDK, 2.25.0). The cause is in error.details.error_code; error.type is `rate_limit_error` for all.
+ACCOUNT_LIMIT_CODES = frozenset({"enforced_spend_limit_reached", "contract_spend_limit_reached"})
+RATE_LIMIT_CODES = frozenset({"ramp_limit_exceeded"})                     # clears after Retry-After: retried
+
+
+def claude_error_code(error: BaseException) -> Optional[str]:
+    """error.details.error_code of an Anthropic SDK error, read from the body (an SDK attribute only
+    in the later 2.x versions)."""
+    body = getattr(error, "body", None)
+    for key in ("error", "details", "error_code"):
+        body = body.get(key) if isinstance(body, dict) else None
+    return getattr(error, "error_code", None) or body
+
+
+def classify_claude_error(error: BaseException) -> ErrorClass:
+    """E2A's classification, except a spend limit: no call can succeed until somebody raises it, so
+    it is `deterministic` and not retried."""
+    if getattr(error, "status_code", None) == 429:
+        code = claude_error_code(error)
+        if code in ACCOUNT_LIMIT_CODES:
+            return ErrorClass("deterministic")
+        log_unknown_limit("anthropic", code, RATE_LIMIT_CODES)
+    return classify_error(error)
 
 
 class ClaudeMessagesLLMService(ManagedLLMService):
@@ -45,6 +72,9 @@ class ClaudeMessagesLLMService(ManagedLLMService):
     # E2A v1.6.1 features. Sampling is not declared: the transport never sends temperature
     # (current Claude models reject it), so there is nothing for E2A to drop.
     features = {"structured_output": "native", "reasoning": "effort"}
+
+    def _classify_error(self, error):
+        return classify_claude_error(error)
 
     def _betas(self, config: Dict[str, Any], kwargs: Dict[str, Any], mcp: bool) -> List[str]:
         betas = list(self._param("anthropic_betas", config, kwargs) or [])

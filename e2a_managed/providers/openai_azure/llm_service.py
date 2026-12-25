@@ -24,7 +24,7 @@ from typing import Any, AsyncIterator, Dict, FrozenSet, List
 from ...capabilities import Capability as C
 from ...codec import (ProviderResponseError, as_dict, messages_to_openai_responses, openai_responses_to_result,
                       tools_to_openai_responses)
-from ...managed_llm import ManagedLLMService
+from ...managed_llm import ManagedLLMService, log_unknown_limit
 from ...managed_rag import ManagedEmbeddingModel
 from e2a import ErrorClass, ModelRefusal, classify_error, resolve_config
 
@@ -33,7 +33,9 @@ COGNITIVE_SCOPE = "https://cognitiveservices.azure.com/.default"
 # OpenAI "Error codes": 429s that waiting will not clear (credit or spend or usage limit). Their
 # error.type can be `insufficient_quota`. Retried as throttling they would only burn the deadline.
 ACCOUNT_LIMIT_CODES = frozenset({"credit_balance_exhausted", "organization_spend_limit_exceeded",
-                                 "project_spend_limit_exceeded", "organization_usage_limit_exceeded"})
+                                 "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
+                                 "organization_usage_limit_exceeded"})
+RATE_LIMIT_CODES = frozenset({"rate_limit_exceeded", "slow_down"})        # 429s that do clear: retried
 
 
 def openai_error_code(error: BaseException) -> tuple:
@@ -52,6 +54,8 @@ def classify_openai_error(error: BaseException) -> ErrorClass:
     code, kind = openai_error_code(error)
     if status == 429 and (code in ACCOUNT_LIMIT_CODES or kind == "insufficient_quota"):
         return ErrorClass("deterministic")
+    if status == 429:
+        log_unknown_limit("openai", code, RATE_LIMIT_CODES)
     return classify_error(error)
 
 

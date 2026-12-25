@@ -6,7 +6,7 @@ import pytest
 from e2a import BaseAgent, BaseToolService
 
 from e2a_managed.delegated import MaterialToolRefused
-from e2a_managed.offline import ReplayTransport, offline_client
+from e2a_managed.offline import ReplayTransport, error_response, offline_client
 from e2a_managed.providers.anthropic_aws.delegated_runtime import ClaudeManagedAgentsRuntime
 from e2a_managed.providers.openai_azure.delegated_runtime import ResponsesAgentRuntime
 
@@ -66,6 +66,22 @@ async def test_runtime_tool_budget_is_enforced():
                                     client=offline_client("openai", rt), tools={"get_order": (ReadOrder(), SCHEMA)})
     out = await runtime.process_inference([{"role": "user", "content": "loop"}], tenant_id="acme")
     assert out["status"] == "FAILED" and out["error_type"] == "DelegatedTurnLimit"
+
+
+async def test_a_spend_limit_is_not_retried_by_the_delegated_runtimes_either():
+    """EMP-024"""
+    rt = ReplayTransport("openai_responses", lambda m: {"error_status": 429, "error_code": "api_key_spend_limit_exceeded"})
+    runtime = ResponsesAgentRuntime({"delegated_runtime_id": "gpt-5"}, client=offline_client("openai", rt))
+    out = await runtime.process_inference([{"role": "user", "content": "x"}], tenant_id="acme")
+    assert out["error_kind"] == "deterministic" and len(rt.requests) == 1
+
+    rt = ReplayTransport("anthropic", lambda m: {})
+    rt._handle = lambda *a: rt.requests.append(a) or error_response(
+        {"error_status": 429, "error_code": "enforced_spend_limit_reached"})
+    runtime = ClaudeManagedAgentsRuntime({"delegated_runtime_id": "a", "delegated_runtime_environment": "e"},
+                                         client=offline_client("anthropic", rt, {"platform": "claude_platform_aws"}))
+    out = await runtime.process_inference([{"role": "user", "content": "x"}], tenant_id="acme")
+    assert out["error_kind"] == "deterministic" and len(rt.requests) == 1
 
 
 class FakeSessions:

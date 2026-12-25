@@ -31,14 +31,17 @@ Subclasses implement:
     _stream(client, request)                          -> async iterator of text chunks
 """
 import abc
+import logging
 import threading
 from collections import OrderedDict
-from typing import Any, AsyncIterator, Callable, Dict, FrozenSet, List, Optional
+from typing import Any, AsyncIterator, Callable, Dict, FrozenSet, List, Optional, Set
 
 from e2a import BaseLLMAgentService, resolve_config
 from e2a import ModelRefusal as _E2AModelRefusal
 
 from . import config_keys  # noqa: F401
+
+_log = logging.getLogger("e2a.managed")
 
 
 # E2A's own since v1.6.0: raised here, it becomes status REFUSED (never retried, not a failure),
@@ -52,6 +55,17 @@ ModelRefusal = _E2AModelRefusal
 CONNECTION_KEYS = ("llm_sdk_max_retries", "llm_sdk_timeout", "aws_region", "anthropic_aws_workspace_id",
                    "azure_openai_endpoint", "azure_openai_api_key", "gcp_project", "gcp_location",
                    "gemini_api_key", "ogx_url", "ogx_api_key")
+
+
+_unknown_limits: Set[tuple] = set()
+
+
+def log_unknown_limit(provider: str, code: Any, known: FrozenSet[str]) -> None:
+    """Providers add 429 codes at any time. One that is not known is retried as throttling; it is
+    logged once per process, so that a new spend limit does not stay hidden behind the retries."""
+    if code and str(code) not in known | {"429"} and (provider, code) not in _unknown_limits:
+        _unknown_limits.add((provider, code))
+        _log.warning("%s answered HTTP 429 with the unknown code %r: treated as throttling and retried", provider, code)
 
 
 class ClientCache:

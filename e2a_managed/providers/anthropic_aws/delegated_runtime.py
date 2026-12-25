@@ -21,6 +21,7 @@ from e2a import ModelRefusal
 
 from ...codec import ProviderResponseError, result, split_system
 from ...delegated import DelegatedRuntime
+from .llm_service import classify_claude_error
 
 
 class ClaudeManagedAgentsRuntime(DelegatedRuntime):
@@ -31,6 +32,9 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
         return AsyncAnthropicAWS(aws_region=self._resolve_param("aws_region", config, kwargs),
                                  workspace_id=self._resolve_param("anthropic_aws_workspace_id", config, kwargs),
                                  max_retries=int(self._resolve_param("llm_sdk_max_retries", config, kwargs)))
+
+    def _classify_error(self, error):
+        return classify_claude_error(error)
 
     async def _run_session(self, messages: List[Dict[str, Any]], config, tenant_id, session, kwargs) -> Dict[str, Any]:
         cfg = {**self._config, **(config or {})}
