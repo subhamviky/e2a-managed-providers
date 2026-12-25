@@ -25,8 +25,8 @@ from typing import Any, Dict, FrozenSet, List, Optional
 from e2a import BasePromptRegistry, BaseRAGPipeline, resolve_config
 
 from ...capabilities import Capability as C
-from ...codec import result
-from ...delegated import DelegatedRuntime
+from ...codec import ProviderResponseError
+from ...delegated import DelegatedRuntime, delegated_result
 from ...guardrails import ManagedGuardrailStage, Verdict
 from ...managed_rag import (ManagedEmbeddingModel, ManagedReranker, ManagedVectorIndex,
                             lexical_groundedness)
@@ -277,7 +277,8 @@ class AgentCoreRuntime(DelegatedRuntime):
         resp = await asyncio.to_thread(client.invoke_agent_runtime, **args)
         body = resp["response"].read() if hasattr(resp.get("response"), "read") else resp.get("response", b"{}")
         data = json.loads(body or b"{}")
-        usage = data.get("usage") or {}
-        return result(data.get("text", ""), input_tokens=usage.get("input_tokens", 0),
-                      output_tokens=usage.get("output_tokens", 0), stop_reason=data.get("stop_reason", "end_turn"),
-                      request_id=(resp.get("ResponseMetadata") or {}).get("RequestId"))
+        if int(resp.get("statusCode") or 200) >= 400:
+            detail = data.get("errorMessage") or data.get("message") or "" if isinstance(data, dict) else ""
+            raise ProviderResponseError(self.provider, resp.get("statusCode"), str(detail))
+        return delegated_result(self.provider, data,
+                                request_id=(resp.get("ResponseMetadata") or {}).get("RequestId"))

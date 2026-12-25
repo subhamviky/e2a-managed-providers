@@ -22,7 +22,8 @@ import os
 from typing import Any, AsyncIterator, Dict, FrozenSet, List
 
 from ...capabilities import Capability as C
-from ...codec import messages_to_openai_responses, openai_responses_to_result, tools_to_openai_responses
+from ...codec import (ProviderResponseError, as_dict, messages_to_openai_responses, openai_responses_to_result,
+                      tools_to_openai_responses)
 from ...managed_llm import ManagedLLMService
 from ...managed_rag import ManagedEmbeddingModel
 from e2a import ErrorClass, ModelRefusal, classify_error, resolve_config
@@ -129,9 +130,26 @@ class OpenAIResponsesLLMService(ManagedLLMService):
 
     async def _stream(self, client, request) -> AsyncIterator[str]:
         stream = await client.responses.create(**request, stream=True)
+        finished = False
         async for event in stream:
-            if getattr(event, "type", "") == "response.output_text.delta":
-                yield event.delta
+            kind = getattr(event, "type", "") or as_dict(event).get("type", "")
+            if kind == "response.output_text.delta":
+                yield getattr(event, "delta", None) or as_dict(event).get("delta", "")
+            elif kind in ("response.completed", "response.incomplete", "response.failed", "response.cancelled"):
+                finished = True
+                # The terminal response decides (EMP-005): failed/cancelled and
+                # unfinished-incomplete raise in the codec, a content-filter
+                # incomplete is a refusal, max_output_tokens just ends the text.
+                final = self._parse(getattr(event, "response", None) or as_dict(event).get("response") or {})
+                if (final.get("metadata") or {}).get("stop_reason") == "refusal":
+                    raise ModelRefusal(self.provider, str(request.get("model", "")), final.get("text", ""),
+                                       str((final.get("metadata") or {}).get("refusal_category") or ""))
+            elif kind == "error":
+                error = as_dict(event)
+                raise ProviderResponseError(self.provider, error.get("code") or "error",
+                                            str(error.get("message") or ""))
+        if not finished:
+            raise ProviderResponseError(self.provider, "stream_ended_without_terminal_event")
 
 
 class AzureOpenAIResponsesLLMService(OpenAIResponsesLLMService):

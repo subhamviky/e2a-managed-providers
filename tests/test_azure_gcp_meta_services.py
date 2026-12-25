@@ -123,7 +123,8 @@ def ogx(responses):
         body = json.loads(request.content or b"{}") if request.headers.get("content-type", "").startswith(
             "application/json") else {}
         seen.append((request.method, str(request.url), body, dict(request.headers)))
-        for (method, needle), payload in responses.items():
+        # longest needle first: /vector_stores/vs_1/files must not match the /files upload
+        for (method, needle), payload in sorted(responses.items(), key=lambda kv: -len(kv[0][1])):
             if method == request.method and needle in str(request.url):
                 return httpx2.Response(200, json=payload(body) if callable(payload) else payload)
         return httpx2.Response(404, json={"error": "unexpected " + request.method + " " + str(request.url)})
