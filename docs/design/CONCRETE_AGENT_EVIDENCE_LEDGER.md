@@ -27,7 +27,7 @@ These examples are hands-on exercises that close practical gaps in using E2A (au
 | Custom HTTP remote delegation | [remote_delegation.py](../../examples/concrete_agents/remote_delegation.py) | Actual loopback HTTP CI | Production identity, durable tasks, timeouts and retry |
 | Official A2A SDK | [server](../../examples/concrete_agents/a2a_sdk_specialist.py), [client](../../examples/concrete_agents/a2a_sdk_client.py) | **SDK loopback interoperability + signed-JWT authenticated roundtrip CI** | Deployed identity integration, cancellation, persistence, restart recovery and deployment |
 | Cloud Run deployment of the JWT-authenticated A2A specialist | [a2a_cloud_run.py](../../examples/concrete_agents/a2a_cloud_run.py), [deploy/gcp/cloudrun](../../deploy/gcp/cloudrun/README.md); tests `test_a2a_cloud_run`; CI job `cloud-run-image` | **One owner run on 2026-12-21** ([redacted evidence](evidence/cloud-run-20261221/README.md)): deployed from `81654e4` to a free-trial project on synthetic data; all five smoke steps passed against the deployed service (401 without a token, 401 with a forged token, alpha evidence with 0 writes, cross-tenant rejection, 413); torn down after about 12 minutes; the owner's billing exports for 21–23 Dec show ₹0.044627 before the trial credit and ₹0.000273 after it ([evidence](evidence/cloud-run-20261221/README.md)). Offline as before: fail-closed settings, body cap, loopback SDK smoke and image build | Production identity provider, monitoring, durable tasks, scale and availability; origin of the service-level `maxScale` of 3 |
-| Streamlit architecture tour | [showcase](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/showcase/views/concrete_agents.py) | Source review only | Hosted page visual acceptance and actual recorded replay |
+| Showcase architecture tour | [agent patterns page](https://subhamviky.github.io/enterprise-agentic-showcase/agent-patterns/) | Source review only | Hosted page visual acceptance and actual recorded replay |
 
 ## Architectural ownership
 
@@ -44,7 +44,7 @@ Start with a disputed carrier invoice. The specialist retrieves all authorized i
 
 - Passing signed-JWT SDK loopback tests establish **local authenticated protocol interoperability and tenant denial**, not a secure production A2A service.
 - No Bedrock Knowledge Base, managed MCP gateway, or native Claude call has been verified against a live account.
-- The Streamlit page is an explanatory tour, not an execution-trace viewer.
+- The showcase page is an explanatory tour, not an execution-trace viewer.
 - The examples are portfolio demonstrations; they are not claims of professional production LLM platform operations.
 - The repository contains a model-directed function-calling loop, **not a verified LangChain/LangGraph implementation** in these examples. Other E2A orchestration modules are separate.
 - A future live-evidence exercise should use synthetic data, a cost ceiling, sanitized logs, timestamps, model/SDK versions and explicit pass/fail gates.
