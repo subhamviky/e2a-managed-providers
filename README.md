@@ -14,7 +14,7 @@
 Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the
 vendor-neutral E2A contracts, chosen by configuration. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
 
-For a read-only walkthrough of configuration-based provider selection behind the E2A model contract, see the [Agent Framework Studio](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/framework-studio). It does not call providers.
+For a read-only walkthrough of configuration-based provider selection behind the E2A model contract, see the [Agent Framework Studio](https://subhamviky.github.io/enterprise-agentic-showcase/framework-studio/). It does not call providers.
 
 > **Disclaimer.** Independent reference material for studying software architecture. There is
 > no affiliation with, sponsorship by or endorsement by Anthropic, OpenAI, Google, Meta,
@@ -72,7 +72,7 @@ Hands-on concrete agents built on E2A and these provider bindings: a carrier-inv
 | Forward deployed engineering, applied AI engineering | [business case, use cases and requirements](docs/design/CONCRETE_AGENTS_DESIGN.md) → [offline evals](examples/concrete_agents/evals/README.md) → [threat model](docs/design/CONCRETE_AGENT_THREAT_MODEL.md) → [evidence ledger](docs/design/CONCRETE_AGENT_EVIDENCE_LEDGER.md) |
 | Agentic AI platform architecture | [ownership and implementation map](docs/design/CONCRETE_AGENTS_DESIGN.md#4-high-level-design-and-ownership) → [governed capabilities on E2A](examples/concrete_agents/governed/README.md) → [Cloud Run deployment](docs/design/CLOUD_RUN_DEPLOYMENT.md) → [ADR 0009](docs/engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md) |
 | Charges, settlement and payment platforms | [data contracts, task lifecycle and failures](docs/design/CONCRETE_AGENTS_DESIGN.md#111-data-contracts-and-trust-boundaries) → the [finance reference applications](https://github.com/subhamviky/enterprise-agentic-showcase/blob/main/docs/PORTFOLIO_ARCHITECTURE_AND_NAVIGATION.md) |
-| A read-only visual tour | [agent patterns tour](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/agent-patterns) (explains the examples; does not run them) |
+| A read-only visual tour | [agent patterns tour](https://subhamviky.github.io/enterprise-agentic-showcase/agent-patterns/) (explains the examples; does not run them) |
 
 Managed coding agents (Claude Code, OpenAI Codex, the GitHub Copilot coding agent, Gemini CLI, GitLab Duo) work at build time and integrate with the family through A2C's standing context and `aidlc-verify` gate, not through this repository, which binds the platforms that run agents. See the [platform map, Section 4.1](docs/design/platforms/AGENTIC_PLATFORM_MAP.md#41-managed-coding-agents-on-github-and-gitlab-standing-context-and-the-change-gate).
 
