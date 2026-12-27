@@ -14,6 +14,8 @@
 Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the
 vendor-neutral E2A contracts, chosen by configuration. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
 
+**Positioning:** This is a production-derived enterprise extension layer around managed AI services, not a replacement for them. It applies 13+ years of enterprise platform, customer advisory and transactional-system experience to the domain contracts, governance, approvals, evaluation, auditability and transaction safety that sit around a provider's models, retrieval, guardrails and agent runtimes. Consume the managed capability first; extend it where enterprise invariants require; build only the validated gap.
+
 For a read-only walkthrough of configuration-based provider selection behind the E2A model contract, see the [Agent Framework Studio](https://subhamviky.github.io/enterprise-agentic-showcase/framework-studio/). It does not call providers.
 
 > **Disclaimer.** Independent reference material for studying software architecture. There is
