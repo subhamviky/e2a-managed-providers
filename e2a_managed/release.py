@@ -15,8 +15,12 @@ deployment two checks matter that a simulated build never needed:
     perfect score. A project with nothing to evaluate opts out with one setting, either
     `release_rag_eval_required: false` or E2A's own `release_gate_allow_missing_evals: true`;
     the deployment metadata then says NOT_EVALUATED, E2A's report says NOT_CONFIGURED for the stage,
-    and the score is empty. The first setting covers the RAG evaluation alone: a cloud pipeline without
-    attack cases stays INCOMPLETE.
+    and the score is empty. The first setting covers the RAG evaluation alone, and only a clear "false"
+    switches it off;
+  * the attack cases of the dynamic security stage are the project's: this package has none, so the stage
+    is NOT_CONFIGURED and the release INCOMPLETE (EMP-055) until a subclass implements
+    `_run_dynamic_security_checks` (True: all cases passed, False: one failed). A project without cases
+    opts out with `release_gate_allow_missing_evals: true`; the stage still says NOT_CONFIGURED.
 
 Each cloud subclass maps `_compile_artifact` to its registry (ECR / ACR / Artifact
 Registry) and `_execute_deployment_rollout` to its rollout (Lambda/ECS alias shift,
@@ -33,6 +37,7 @@ from e2a.pipeline import NOT_CONFIGURED
 
 from .bindings import bindings_from_profile
 from .capabilities import Capability
+from .config_keys import required_unless_false
 from .lifecycle import ModelRetired, check_profile
 
 
@@ -71,7 +76,10 @@ class ManagedReleasePipeline(BasePipeline):
         self._rag_eval_optional = False
 
     def _rag_eval_required(self, config: Dict[str, Any], kwargs: Dict[str, Any]) -> bool:
-        return resolve_config("release_rag_eval_required", {**self.config, **config}, kwargs)
+        try:                                 # E2A casts only an environment variable, not a value of a config
+            return required_unless_false(resolve_config("release_rag_eval_required", {**self.config, **config}, kwargs))
+        except ValueError as e:
+            raise ValueError(f"release_rag_eval_required (RELEASE_RAG_EVAL_REQUIRED): {e}") from None
 
     def _run_static_security_scans(self, config, **kwargs) -> bool:
         cfg = {**self.config, **config}
@@ -100,13 +108,14 @@ class ManagedReleasePipeline(BasePipeline):
         self.rag_evaluation = "NOT_EVALUATED"
         self._rag_eval_optional = not self._rag_eval_required(config, kwargs)
         score = float(self.rag_eval(config)) if self.rag_eval else math.nan
-        if not math.isnan(score):
+        evaluated = not math.isnan(score)
+        self._decide_after_the_attack_cases(evaluated)
+        if evaluated:
             self.rag_evaluation = "EVALUATED"
             return score
-        self._decide_after_the_attack_cases()
         return NOT_CONFIGURED                    # nothing was measured: INCOMPLETE, unless the project opted out
 
-    def _decide_after_the_attack_cases(self) -> None:
+    def _decide_after_the_attack_cases(self, evaluated: bool) -> None:
         """E2A has one setting for every missing evaluation, and reads it from the run, not from the project's
         config. `release_rag_eval_required: false` lets only the RAG evaluation be missing, so the answer
         depends on the attack cases: for this run their hook gives it."""
@@ -117,7 +126,8 @@ class ManagedReleasePipeline(BasePipeline):
             result = run_attacks(config, **kwargs)
             allowed = resolve_config(_ALLOW, {**self.config, **config}, kwargs) \
                 or (result != NOT_CONFIGURED and self._rag_eval_optional)
-            if result and allowed and kwargs.get(_ALLOW) is None:      # a value of the call is E2A's first choice
+            missing = not evaluated or result == NOT_CONFIGURED        # else E2A does not ask
+            if result and missing and allowed and kwargs.get(_ALLOW) is None:      # a value of the call is E2A's first choice
                 _AllowOnce(config)
             return result
         self._run_dynamic_security_checks = attacks
@@ -137,8 +147,9 @@ class ManagedReleasePipeline(BasePipeline):
         OIDC); here the step only checks the artifact is one the matrix knows."""
         return artifact_name in self.required_artifact_matrix
 
-    def _run_dynamic_security_checks(self, config, **kwargs) -> bool:
-        return True
+    def _run_dynamic_security_checks(self, config, **kwargs) -> Union[bool, str]:
+        """No attack case ran here, which is not a pass (EMP-055). A project with cases overrides this."""
+        return NOT_CONFIGURED
 
     def _execute_deployment_rollout(self, strategy, config, **kwargs) -> dict:
         return {"strategy": strategy, "rollout": self.rollout, "profile": self.profile,

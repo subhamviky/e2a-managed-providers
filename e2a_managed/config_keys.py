@@ -41,7 +41,7 @@ def strict_bool(v: Any) -> bool:
     raise ValueError(f"expected true or false, got {v!r}")
 
 
-def _required_unless_false(v: Any) -> bool:
+def required_unless_false(v: Any) -> bool:
     """For a protection that is on by default: only a clear "false" switches it off, an empty value does not."""
     return True if str(v).strip() == "" else strict_bool(v)
 
@@ -77,8 +77,8 @@ MANAGED_KEYS = [
               "(a retired model fails the release)"),
     ConfigKey("llm_sdk_timeout", "LLM_SDK_TIMEOUT", 60.0, float, _COMMON,
               "ManagedLLMService — SDK HTTP timeout; the E2A deadline still bounds every call"),
-    ConfigKey("release_rag_eval_required", "RELEASE_RAG_EVAL_REQUIRED", True, _bool, _COMMON,
-              "ManagedReleasePipeline — False: a project with nothing to evaluate releases without a rag_eval function (E2A's release_gate_allow_missing_evals does too)"),
+    ConfigKey("release_rag_eval_required", "RELEASE_RAG_EVAL_REQUIRED", True, required_unless_false, _COMMON,
+              "ManagedReleasePipeline — False: a project with nothing to evaluate needs no rag_eval function; an empty value counts as True, any other word is an error. E2A's release_gate_allow_missing_evals covers this and missing attack cases"),
     ConfigKey("fallback_model_id", "LLM_FALLBACK_MODEL_ID", None, str, _COMMON,
               "ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1)"),
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
@@ -130,7 +130,7 @@ MANAGED_KEYS = [
               "BedrockKnowledgeBaseRAGPipeline — fully managed retrieval"),
     ConfigKey("bedrock_knowledge_base_type", "BEDROCK_KNOWLEDGE_BASE_TYPE", "vector", str, _AWS,
               "BedrockKnowledgeBaseRAGPipeline — 'vector' (with its own vector store) or 'managed'"),
-    ConfigKey("bedrock_knowledge_base_user_required", "BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED", True, _required_unless_false, _AWS,
+    ConfigKey("bedrock_knowledge_base_user_required", "BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED", True, required_unless_false, _AWS,
               "BedrockKnowledgeBaseRAGPipeline — a managed knowledge base is searched only with retrieve(user_id=...); False: also without, for documents without rights of their own"),
     ConfigKey("s3_vector_bucket", "S3_VECTOR_BUCKET", None, str, _AWS, "S3VectorsIndex"),
     ConfigKey("bedrock_prompt_arn_prefix", "BEDROCK_PROMPT_ARN_PREFIX", None, str, _AWS,

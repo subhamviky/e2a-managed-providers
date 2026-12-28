@@ -14,7 +14,11 @@ on:
         type: boolean
         default: false
       skip_rag_eval:
-        description: Release without a RAG evaluation (the gate is INCOMPLETE otherwise; none is bound here)
+        description: Release without a RAG evaluation (none is bound here). It covers no missing attack cases, see allow_missing_evals
+        type: boolean
+        default: false
+      allow_missing_evals:
+        description: Release without attack cases and without a RAG evaluation (neither is bound here; the gate is INCOMPLETE otherwise)
         type: boolean
         default: false
 
@@ -60,6 +64,7 @@ jobs:
       - name: Release gate (static checks, profile verification, tests, RAG evaluation)
         env:
           RELEASE_RAG_EVAL_REQUIRED: ${{ !inputs.skip_rag_eval }}
+          E2A_RELEASE_GATE_ALLOW_MISSING_EVALS: ${{ inputs.allow_missing_evals }}
         run: python -c "from e2a_managed import bindings_from_profile as b; import sys; r=b('${{ inputs.profile }}').release_pipeline.run_pipeline({'faithfulness_threshold':0.8}); print(r['status'], r.get('error', '')); sys.exit(r['status']!='SUCCESS')"
       - name: Landing-zone variables from the profile
         run: python -c "from e2a_managed import bindings_from_profile as b; x=b('${{ inputs.profile }}'); type(x.infra_provisioner)(x.config(), out_dir='e2a_managed/clouds/azure/terraform').provision_landing_zone('${{ inputs.tenant }}','POOL','HIGH', config=x.profile.config)"
