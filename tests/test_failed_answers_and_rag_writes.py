@@ -367,6 +367,8 @@ class FakeVertex:
         self.points = {}
 
     def __call__(self, request):
+        if request.method == "GET":                   # the index itself, with its labels (EMP-039)
+            return httpx.Response(200, json={})
         body = json.loads(request.content)
         self.points.update({p["datapoint_id"]: p for p in body.get("datapoints", [])})
         for i in body.get("datapoint_ids", []):
@@ -514,6 +516,9 @@ class FakeS3Vectors:
     def put_vectors(self, vectors, **_):
         self.vectors.update({v["key"]: v for v in vectors})
 
+    def get_vectors(self, keys, **_):
+        return {"vectors": [self.vectors[k] for k in keys if k in self.vectors]}
+
     def list_vectors(self, **_):
         return {"vectors": list(self.vectors.values())}
 
@@ -530,7 +535,8 @@ def test_a_document_of_more_than_500_paragraphs_can_be_replaced_on_s3_vectors(pa
     long = "\n\n".join(f"p{i}" for i in range(paragraphs))
     assert pipeline.ingest([{"id": "long.md", "text": long}], tenant_id="acme")["failed_keys"] == []
     report = pipeline.ingest([{"id": "long.md", "text": "short"}], tenant_id="acme")
-    assert report["indexed"] == 1 and report["failed_keys"] == [] and len(client.vectors) == 1
+    assert report["indexed"] == 1 and report["failed_keys"] == []
+    assert sorted(client.vectors) == ["e2a-index-description", "rag_acme/long.md#0"]       # EMP-039: which model filled it
 
 
 # ----------------------------------------------------------------- EMP-010 release gate

@@ -33,7 +33,7 @@ from ...capabilities import Capability as C
 from ...codec import (ProviderResponseError, as_dict, closing_result, merge_chat_chunk, messages_to_openai_chat,
                       openai_chat_to_result, tools_to_openai_chat)
 from ...managed_llm import ManagedLLMService
-from ...managed_rag import ManagedEmbeddingModel, ManagedVectorIndex, VectorIndexWriteError
+from ...managed_rag import ManagedEmbeddingModel, ManagedVectorIndex, VectorIndexWriteError, filter_texts
 from ..openai_azure.delegated_runtime import ResponsesAgentRuntime
 
 TENANT_HEADER = "x-tenant-id"
@@ -156,8 +156,16 @@ class OGXVectorIndex(ManagedVectorIndex):
     (the old Llama Stack vector_io had no delete). OGX embeds the text with the store's
     embedding model (set when the store is created), so the vectors E2A computed are not
     sent. The namespace is also the OGX tenant of every call, so stores of different
-    namespaces sit in different tenant partitions."""
+    namespaces sit in different tenant partitions.
+
+    Filter (E2A-065): OGX's `filters` on the file attributes, inside the tenant's store. Attributes are stored as
+    text and always were, so a filter also works on documents that are in the store already. OGX 1.0 to 2.0
+    with pgvector (this distribution) makes it a condition of the SQL query; check another vector provider.
+    No description (EMP-039): OGX embeds passages and questions with the model that the store was created
+    with, so a changed `embedding_model_id` cannot mix two models in a store. It applies to new stores only.
+    No change numbers (E2A-064): the files API has no condition."""
     capabilities: FrozenSet[str] = frozenset({C.VECTOR_SEARCH, C.HYBRID_SEARCH})
+    supports_filter = True
     keyword_search = True               # E2A v1.23.0: a search works without a vector (OGX embeds the question)
 
     def __init__(self, config=None, client=None):
@@ -245,12 +253,18 @@ class OGXVectorIndex(ManagedVectorIndex):
         if store:
             self._remove(store, namespace, self._files_by(store, namespace, "doc_id", [doc_id]))
 
-    def search(self, namespace, query_text, query_vector, top_k):
+    def search(self, namespace, query_text, query_vector, top_k, filter=None):
+        fields = filter_texts(filter) if filter is not None else {}
+        conditions = [{"type": "in", "key": k, "value": v} for k, v in fields.items()]
+        if not all(c["value"] for c in conditions):
+            return []
         store = self._store(namespace, create=False)
         if not store:
             return []
         resp = as_dict(self.client.vector_stores.search(
             vector_store_id=store, query=query_text, max_num_results=int(top_k),
+            **({"filters": conditions[0] if len(conditions) == 1 else {"type": "and", "filters": conditions}}
+               if conditions else {}),
             extra_body={"search_mode": resolve_config("ogx_search_mode", self.config)},
             extra_headers=tenant_headers(namespace)))
         out = []

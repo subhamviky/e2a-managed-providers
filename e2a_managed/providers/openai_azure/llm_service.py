@@ -199,6 +199,7 @@ class AzureOpenAIResponsesLLMService(OpenAIResponsesLLMService):
 
 class AzureOpenAIEmbeddingModel(ManagedEmbeddingModel):
     default_model_id = "text-embedding-3-large"       # the Azure deployment name
+    max_input_tokens = 8191                           # every OpenAI embedding model; a deployment name says nothing
 
     def _build_client(self, config):
         from openai import OpenAI
