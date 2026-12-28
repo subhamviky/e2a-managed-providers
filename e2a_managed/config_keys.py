@@ -29,6 +29,18 @@ def _bool(v: Any) -> bool:
     return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1", "yes", "on")
 
 
+def strict_bool(v: Any) -> bool:
+    """For a setting that protects something: a value that is neither yes nor no is an error, not "off"."""
+    if isinstance(v, bool):
+        return v
+    text = str(v).strip().lower()
+    if text in ("true", "1", "yes", "on"):
+        return True
+    if text in ("false", "0", "no", "off", ""):
+        return False
+    raise ValueError(f"expected true or false, got {v!r}")
+
+
 def _list(v: Any) -> List[Any]:
     if isinstance(v, (list, tuple)):
         return list(v)
@@ -66,6 +78,8 @@ MANAGED_KEYS = [
               "ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1)"),
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
               "provider MCP connector — [{name, url, allowed_tools, token_env}] remote MCP servers the model may call; allowed_tools (the names of the read tools) is required"),
+    ConfigKey("require_user", "MCP_GATEWAY_REQUIRE_USER", False, strict_bool, _COMMON,
+              "MCP gateway tools — True: refuse a call without gateway_token (the user's token) instead of using the configured technical identity; nothing is sent. Leave it off for jobs without a person"),
     ConfigKey("embedding_model_id", "EMBEDDING_MODEL_ID", None, str, _COMMON,
               "Managed embedding models — provider model / deployment id"),
     ConfigKey("embedding_dimensions", "EMBEDDING_DIMENSIONS", None, _opt_int, _COMMON,

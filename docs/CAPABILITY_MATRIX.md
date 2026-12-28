@@ -45,6 +45,7 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | release_rag_eval_required | RELEASE_RAG_EVAL_REQUIRED | True | ManagedReleasePipeline — False: a project with nothing to evaluate releases without a rag_eval function (E2A's release_gate_allow_missing_evals does too) |
 | fallback_model_id | LLM_FALLBACK_MODEL_ID | None | ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1) |
 | mcp_servers | MCP_SERVERS | [] | provider MCP connector — [{name, url, allowed_tools, token_env}] remote MCP servers the model may call; allowed_tools (the names of the read tools) is required |
+| require_user | MCP_GATEWAY_REQUIRE_USER | False | MCP gateway tools — True: refuse a call without gateway_token (the user's token) instead of using the configured technical identity; nothing is sent. Leave it off for jobs without a person |
 | embedding_model_id | EMBEDDING_MODEL_ID | None | Managed embedding models — provider model / deployment id |
 | embedding_dimensions | EMBEDDING_DIMENSIONS | None | Managed embedding models — output dimensions where the model supports it |
 | vector_index_name | VECTOR_INDEX_NAME | 'e2a-knowledge' | Managed vector indexes — index / collection name (the tenant namespace is added) |

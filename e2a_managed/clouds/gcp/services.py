@@ -251,8 +251,8 @@ class _AmbientIdToken:
 
 class IAPGatewayTool(ManagedMCPGatewayTool):
     """An MCP server on Cloud Run behind IAP (or Apigee): a Google-signed ID token for the
-    service's audience; kwargs['gateway_token'] overrides per call. The token is kept per
-    audience until `workload_token_refresh_seconds` (300) before it expires."""
+    service's audience; kwargs['gateway_token'] overrides per call, and `require_user` demands it.
+    The token is kept per audience until `workload_token_refresh_seconds` (300) before it expires."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -271,6 +271,7 @@ class IAPGatewayTool(ManagedMCPGatewayTool):
             return self._id_tokens.headers(endpoint, scope=endpoint.split("/mcp")[0])
 
     async def _send_request(self, endpoint, body, token=None, timeout=None, config=None, **kwargs):
+        self._check_call(config, kwargs)                         # before the service's own token is fetched
         if kwargs.get("auth_headers") is None:
             kwargs["auth_headers"] = (self._auth_headers(endpoint, config, **kwargs)
                                       or await asyncio.to_thread(self._id_token_headers, endpoint))

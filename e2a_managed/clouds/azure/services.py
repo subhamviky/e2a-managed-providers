@@ -183,6 +183,10 @@ class AzureContentSafetyStage(_AzureRest, ManagedGuardrailStage):
 
 # ------------------------------------------------------------------------ APIM as MCP gateway
 class APIMGatewayTool(ManagedMCPGatewayTool):
+    """The subscription key names an application, not a person, and it is all this tool sends: with
+    `require_user` every call is refused. For a user's own token use BearerGatewayTool."""
+    sends_user_token = False
+
     def _auth_headers(self, endpoint, config=None, **kwargs):
         key = resolve_config("azure_apim_subscription_key", self._cfg(config), kwargs)
         return {"Ocp-Apim-Subscription-Key": key} if key else {}

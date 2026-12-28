@@ -22,6 +22,6 @@ jobs:
       - name: The newest SDKs, whatever the limits say (pip reports the conflicts and goes on)
         run: |
           pip install --upgrade $(python .github/newest_sdks.py)
-          { echo "Tested with:"; pip list --format=freeze | grep -E "^(anthropic|openai|google-|boto3|azure-|opentelemetry-)"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "Tested with:"; pip list --format=freeze | grep -E "^(anthropic|openai|google-|mcp|boto3|azure-|opentelemetry-)"; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Unit, contract and offline wire-replay tests (real SDKs, no account)
         run: pytest -q -rs
