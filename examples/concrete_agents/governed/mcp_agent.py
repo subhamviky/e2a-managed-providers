@@ -5,9 +5,8 @@ called with the trusted ``ctx.tenant_id`` (never a payload field) and must
 return a token the gateway binds to that tenant. Each allowed tenant gets its
 own ``BearerGatewayTool`` instance, created on first use and reused for later
 reads by the same ``PolicyGateway``, so no client object or credential is
-shared between tenants. This is a per-tenant HTTP client and token, not an MCP
-protocol session (``initialize`` / ``Mcp-Session-Id``), which the stateless
-gateway tool does not use.
+shared between tenants. With the extra ``mcp`` the tool may also hold an MCP
+protocol session (``Mcp-Session-Id``), which belongs to that tenant and token.
 """
 from collections.abc import Callable
 from urllib.parse import urlsplit

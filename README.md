@@ -263,6 +263,9 @@ python -m e2a_managed verify openai_azure
 python examples/run_landscape.py google_vertex          # needs the three projects installed
 ```
 
+The extra `mcp` lets the MCP gateway tools talk to servers with sessions and with protocol revision 2026-07-28
+([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#mcp-gateway-tools)). It is part of `dev`, not of `all`.
+
 The three skipped tests run the stores' contract, races included, on DynamoDB Local and the
 Firestore and Cosmos DB emulators. Start them and set `DYNAMODB_LOCAL_ENDPOINT`,
 `FIRESTORE_EMULATOR_HOST` and `COSMOS_EMULATOR_ENDPOINT`, as CI does

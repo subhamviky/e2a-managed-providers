@@ -26,7 +26,7 @@ jobs:
             'e2a-adapters[gcp] @ git+https://github.com/subhamviky/e2a-framework.git@v1.23.0#subdirectory=adapters'
           python -m pip check
           python -I -c 'import e2a_managed, e2a_adapters, e2a_orchestration.adaptive.agents'
-          python -I -m pytest -q integration/test_adaptive_gemini.py
+          python -I -m pytest -q integration/test_adaptive_gemini.py integration/test_gateway_without_mcp.py
   python:
     runs-on: ubuntu-latest
     steps:

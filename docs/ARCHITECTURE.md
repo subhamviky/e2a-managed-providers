@@ -88,6 +88,40 @@ screen → _prepare → decide → _apply_policy → _build_messages
   session uses the latest version: a warning says so at start, and
   `delegated_runtime_version_required` refuses to start.
 
+## MCP gateway tools
+
+`BearerGatewayTool`, `AgentCoreGatewayTool`, `IAPGatewayTool` and `APIMGatewayTool` send one `tools/call` per
+call and report `COMMITTED`, `NOT_COMMITTED` or `UNKNOWN` from the HTTP answer.
+
+| | Without the extra `mcp` | With `e2a-managed-providers[mcp]` (mcp 2.4 or later) |
+|---|---|---|
+| Server | only one that accepts a call without a session | with sessions, without them, and revision 2026-07-28 |
+| Revision | none is sent; `mcp_client_protocol_version` is refused | the newest that both sides speak, or exactly `mcp_client_protocol_version` |
+| Injected `transport` | httpx | httpx2. With an httpx transport the tool sends plain calls, as without the extra |
+
+- The first call asks the server for its revision and, before 2026-07-28, starts a session. Later calls of the
+  same tool object reuse what was agreed. A session belongs to one server, tenant, identity and token; the memory holds
+  a digest of the credentials, not the credentials. A renewed token starts a new session.
+- A material call is sent once: no redirect is followed and nothing repeats it. An answer that is lost or cannot
+  be read is `UNKNOWN`. When the connection could not be started, the tool was not called: `NOT_COMMITTED`.
+- When a session has ended (404), a read is sent once more in a new session. A material call checks an earlier
+  session with a `ping` first, so it finds that out before anything is posted. If the session ends just after
+  that check, the outcome is `NOT_COMMITTED`, and the next call starts a new session.
+- Sessions are not closed with a DELETE; the server ends them when they are idle. A tool whose credentials differ
+  in every call, such as signed requests, starts a session for each.
+- Not supported: the answers to `input_required`, tasks, and tools with `x-mcp-header` parameters, which a server
+  of revision 2026-07-28 refuses without their headers.
+- mcp 2 and langchain-mcp-adapters 0.3.2 cannot be installed together, so the extra is not part of `all`.
+
+`BearerGatewayTool` falls back to the configured `auth_token`, and `IAPGatewayTool` to the service's own ID token,
+when a call has no `gateway_token`. The rights of that technical identity then apply, not those of the person.
+Set `require_user: true` (`MCP_GATEWAY_REQUIRE_USER`) where people act: such a call is refused with a
+`PermissionError` before anything is sent. `APIMGatewayTool` sends only a subscription key, which names no person,
+so with `require_user` it refuses every call.
+
+All of this was tested against the server of mcp 2.4.1 in a local process with the revisions 2024-11-05 to
+2026-07-28, and with scripted answers. It was not tried with a gateway in a cloud account.
+
 ## Images and documents in a message
 
 The `content` of a user or tool message is a text or a list of parts, in E2A's form
