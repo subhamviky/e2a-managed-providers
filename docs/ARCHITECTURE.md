@@ -83,6 +83,9 @@ screen → _prepare → decide → _apply_policy → _build_messages
 * Runtimes that call tools themselves (AgentCore, Agent Engine) reach only the read
   targets declared in the gateway's IaC.
 * The run is bounded by `delegated_max_turns` and by E2A's request deadline.
+* A Claude managed agent runs in the version named by `delegated_runtime_version`. Without it every
+  session uses the latest version: a warning says so at start, and
+  `delegated_runtime_version_required` refuses to start.
 
 ## Images and documents in a message
 

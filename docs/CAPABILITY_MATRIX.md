@@ -62,6 +62,8 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 |---|---|---|---|
 | anthropic_aws_workspace_id | ANTHROPIC_AWS_WORKSPACE_ID | None | ClaudePlatformAWSLLMService — workspace of Claude Platform on AWS |
 | anthropic_betas | ANTHROPIC_BETAS | [] | Claude adapters — extra beta flags (e.g. mcp-client-2025-11-20) |
+| delegated_runtime_version | DELEGATED_RUNTIME_VERSION | None | ClaudeManagedAgentsRuntime — the version of the managed agent delegated_runtime_id that every session uses; unset: its latest version, with a warning |
+| delegated_runtime_version_required | DELEGATED_RUNTIME_VERSION_REQUIRED | False | ClaudeManagedAgentsRuntime — True: refuse to start with an agent id and no delegated_runtime_version (for production) |
 | bedrock_guardrail_id | BEDROCK_GUARDRAIL_ID | None | BedrockGuardrailStage |
 | bedrock_guardrail_version | BEDROCK_GUARDRAIL_VERSION | 'DRAFT' | BedrockGuardrailStage |
 | bedrock_knowledge_base_id | BEDROCK_KNOWLEDGE_BASE_ID | None | BedrockKnowledgeBaseRAGPipeline — fully managed retrieval |

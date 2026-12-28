@@ -51,6 +51,13 @@ jobs:
         env:
           ANTHROPIC_AWS_WORKSPACE_ID: ${{ vars.ANTHROPIC_AWS_WORKSPACE_ID }}
         run: ant apply --yes agents
+      - name: The versions of the managed agents (for DELEGATED_RUNTIME_VERSION)
+        if: inputs.profile == 'anthropic_claude_platform_aws'
+        env:
+          ANTHROPIC_AWS_WORKSPACE_ID: ${{ vars.ANTHROPIC_AWS_WORKSPACE_ID }}
+        run: |
+          python -m e2a_managed agents > "$RUNNER_TEMP/agents.md"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/agents.md"
       - name: Live smoke (one real model call per seam)
         if: inputs.live_smoke
         env:
