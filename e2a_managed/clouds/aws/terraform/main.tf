@@ -9,6 +9,12 @@ terraform {
       version = "~> 6.0"
     }
   }
+
+  # Remote state: deploy-aws.yml adds the rest with -backend-config. The storage and the way to move
+  # a local state are in docs/TERRAFORM_STATE.md; `terraform init -backend=false` is enough for tests.
+  backend "s3" {
+    encrypt = true
+  }
 }
 
 provider "aws" {
@@ -63,6 +69,50 @@ resource "aws_dynamodb_table" "state" {
   tags = local.tags
 }
 
+# ---- Messages (e2a-adapters' SQSBroker): the task queue and its parked messages. The name <queue>-dlq
+# is the broker's rule (sqs_dead_letter_suffix).
+resource "aws_sqs_queue" "parked" {
+  name                      = "${var.task_queue}-dlq"
+  message_retention_seconds = 1209600 # 14 days; the time in the task queue counts too
+  sqs_managed_sse_enabled   = true
+  tags                      = local.tags
+}
+
+resource "aws_sqs_queue" "tasks" {
+  name                       = var.task_queue
+  visibility_timeout_seconds = 300 # E2A's claim on a message (idempotency_lease_seconds)
+  sqs_managed_sse_enabled    = true
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.parked.arn
+    maxReceiveCount     = var.dlq_max_receives
+  })
+  tags = local.tags
+}
+
+resource "aws_cloudwatch_metric_alarm" "parked" {
+  alarm_name          = "${var.task_queue}-parked-messages"
+  alarm_description   = "Messages of ${var.task_queue} could not be processed and wait in ${var.task_queue}-dlq."
+  namespace           = "AWS/SQS"
+  metric_name         = "ApproximateNumberOfMessagesVisible"
+  dimensions          = { QueueName = aws_sqs_queue.parked.name }
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  period              = 300
+  evaluation_periods  = 1
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = var.alarm_topic_arns
+  tags                = local.tags
+}
+
+# ---- Tool credentials (e2a-adapters' SecretsManagerCredentialProvider): only looked up here, so that the
+# role can name each one. The secret and its value are yours, and are never part of this state.
+data "aws_secretsmanager_secret" "tool" {
+  for_each = toset(var.tool_secrets)
+  arn      = startswith(each.value, "arn:") ? each.value : null
+  name     = startswith(each.value, "arn:") ? null : each.value
+}
+
 # ---- Bedrock Guardrails: prompt attacks and harmful content blocked, PII masked or blocked
 resource "aws_bedrock_guardrail" "input" {
   name                      = "${local.name}-input"
@@ -109,7 +159,8 @@ resource "aws_bedrock_guardrail_version" "input" {
   description   = "released by CI"
 }
 
-# ---- Tier-2 role (orchestration + agents): model, guardrail, rerank, retrieval and state only
+# ---- Tier-2 role (orchestration + agents): model, guardrail, rerank, retrieval, state,
+# the task queue and the named secrets only
 data "aws_iam_policy_document" "tier2_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -151,6 +202,29 @@ data "aws_iam_policy_document" "tier2" {
     sid       = "State"
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"] # rows can be deleted
     resources = [for t in aws_dynamodb_table.state : t.arn]
+  }
+  statement {
+    sid       = "Outbox"
+    actions   = ["dynamodb:Query"] # the outbox reads its waiting records in order; no other store does
+    resources = [aws_dynamodb_table.state["state"].arn]
+  }
+  statement {
+    sid       = "Tasks"
+    actions   = ["sqs:GetQueueUrl", "sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"]
+    resources = [aws_sqs_queue.tasks.arn]
+  }
+  statement {
+    sid       = "ParkedMessages"
+    actions   = ["sqs:GetQueueUrl", "sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage"]
+    resources = [aws_sqs_queue.parked.arn]
+  }
+  dynamic "statement" {
+    for_each = length(var.tool_secrets) > 0 ? [1] : []
+    content {
+      sid       = "ToolSecrets"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = [for s in data.aws_secretsmanager_secret.tool : s.arn]
+    }
   }
   statement {
     sid       = "Prompts"

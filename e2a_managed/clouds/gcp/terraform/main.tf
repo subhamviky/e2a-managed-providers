@@ -10,6 +10,10 @@ terraform {
       version = "~> 6.0"
     }
   }
+
+  # Remote state: deploy-gcp.yml adds the rest with -backend-config. The storage and the way to move
+  # a local state are in docs/TERRAFORM_STATE.md; `terraform init -backend=false` is enough for tests.
+  backend "gcs" {}
 }
 
 provider "google" {

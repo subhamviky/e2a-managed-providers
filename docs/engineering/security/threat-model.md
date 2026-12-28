@@ -12,6 +12,8 @@
 | M6 | **Misuse of a profile**: binding a feature the provider lacks | CI step 'every profile binds and provides its features' | CI |
 | M7 | **Information disclosure**: a key or personal data saved in a live-model recording (concrete-agent examples) | the recorder refuses non-Gemini hosts, the key anywhere in the file, and deny-pattern matches in request and response bodies; it keeps only the content-type response header | `evals/cassette.py`, `evals/test_live.py` |
 | M8 | **Elevation of privilege**: the hosted A2A specialist reachable without identity (concrete-agent examples) | refuses to start without an HTTPS public URL, a public key, issuer and audience; JWT required on every request; body limit; owner-run teardown | `a2a_cloud_run.py`, `test_a2a_cloud_run`, CI job `cloud-run-image` |
+| M9 | **Information disclosure**: Terraform's state, which can hold secrets as plain text | the state is in a private, encrypted, versioned storage of the owner, never in the repository or an artifact; the workflows stop without it; who may read it is limited by the owner | `docs/TERRAFORM_STATE.md`, `tests/test_deployment.py` |
+| M10 | **Elevation of privilege**: the Tier-2 role on AWS reaches more than its bindings use | the state tables, the outbox, the queue, its parked messages and each tool secret are named; a test compares the rights with the calls. Residual: `bedrock:Rerank` and the prompts still use `*`; not tried in a real AWS account | `tests/test_deployment.py` |
 
 The concrete-agent examples have their own risk list: [concrete agent threat model](../../design/CONCRETE_AGENT_THREAT_MODEL.md) (13 risks, each mapped to controls and eval cases).
 

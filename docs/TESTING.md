@@ -8,9 +8,10 @@
 | 4. REST shapes | Azure AI Search / Content Safety, Vertex Vector Search / Ranking / Model Armor / Agent Engine, Llama Stack via httpx mocks | documented request bodies and response parsing |
 | 5. Store contract | the same claim/checkpoint tests on DynamoDB, Cosmos DB (ETag fake) and Firestore (precondition fake) | E2A's exactly-once semantics on each cloud |
 | 6. Project suites | the three projects' own pytest suites with `-p e2a_managed.pytest_plugin` | no project code changes; agents behave identically behind every provider |
-| 7. IaC | `terraform fmt`, `validate`, `test` with `mock_provider` | the landing zone and managed-AI resources plan cleanly |
+| 7. IaC | `terraform fmt`, `validate`, `test` with `mock_provider` | the landing zone and managed-AI resources plan cleanly; on AWS, that the queue, its alarm and the rights of the Tier-2 role are there |
 | 8. Java | each `LlmService` through anthropic-java / openai-java / google-genai against a local HTTP replay server | the Java gateway maps E2A messages and settings correctly |
 | 9. Live (opt-in) | `examples/live_smoke.py`, `E2A_SWAP_LIVE=true` | real service behaviour: needs credentials |
+| 10. After an installation on AWS (opt-in) | `examples/aws_bindings_check.py`, input `check_bindings` of `deploy-aws` | each store, the queue and the tool secrets work once, and IAM allows the same calls to the Tier-2 role. Run it before a consumer reads the queue. Offline it runs against moto (`tests/test_deployment.py`), which compares its calls with the policy in `main.tf`; it has not run in a real AWS account |
 
 The extras limit each SDK to the major versions that CI tests. The workflow `newest-sdks.yml` installs the
 newest versions without these limits every Monday and runs levels 1 to 5. A failure there blocks nothing: it
