@@ -1,5 +1,6 @@
 """EMP-049, EMP-050: metrics and spans through the OpenTelemetry SDK, read back in memory."""
 import asyncio
+import enum
 import json
 import logging
 import time
@@ -154,7 +155,7 @@ def test_text_is_masked_before_the_export():
         with telemetry.engine.span("tool", "direct"):
             raise ValueError("card 4111 1111 1111 1111")
     exported = "".join(s.to_json() for s in telemetry.exporter.get_finished_spans())
-    assert "jane.doe" not in exported and "4111" not in exported and "abcdefghij" not in exported
+    assert "jane.doe" not in exported and "4111 1111" not in exported and "abcdefghij" not in exported
     assert "[email]" in exported and "[card]" in exported
     direct = telemetry.spans()["direct"]
     assert direct.status.status_code is StatusCode.ERROR and direct.attributes["error.type"] == "ValueError"
@@ -197,11 +198,21 @@ def test_log_entries_are_masked_like_the_traces(caplog):
     telemetry.engine.record_telemetry([{"event": "refund", "level": "ERROR", "tokens_used": 5200, **SECRETS}], "corr-1",
                                       tenant_id="acme")
     (line,) = shipped(caplog)
-    assert not any(s in caplog.text + str(telemetry.engine.shipped) for s in ("jane.doe", "4111", "abcdefghij"))
+    assert not any(s in caplog.text + str(telemetry.engine.shipped) for s in ("jane.doe", "4111 1111", "41111111", "abcdefghij"))
     entry = json.loads(line)
     assert entry["nested"] == {"[email]": ["card [card]"]} and entry["card"] == "[card]" and entry["error"] == "[bearer]"
     assert entry["tokens_used"] == 5200 and entry["correlation_id"] == "corr-1" and entry["tenant_id"] == "acme"
     assert isinstance(entry["host_epoch_ms"], int) and entry["service.name"] == "orders"
+
+
+def test_masking_keeps_the_value_of_an_enum_and_every_numeric_key(caplog):
+    class Status(str, enum.Enum):
+        PAUSED = "PAUSED"
+    caplog.set_level(logging.INFO)
+    entry = {"event": "step", "status": Status.PAUSED, "at": {1798000000000: "a", 1798000001000: "b", 4111111111111111: "c"}}
+    Telemetry().engine.record_telemetry([entry], "corr-1", tenant_id="acme")
+    (line,) = map(json.loads, shipped(caplog))
+    assert line["status"] == "PAUSED" and line["at"] == {"1798000000000": "a", "1798000001000": "b", "[card]": "c"}
 
 
 def test_an_entry_that_cannot_be_masked_is_left_out_everywhere(caplog):

@@ -161,10 +161,10 @@ def _clean(value: Any) -> Any:
     if isinstance(value, (int, float)):
         return "[card]" if _is_card(value) else value
     if isinstance(value, dict):
-        return {redact(str(k)): _clean(v) for k, v in value.items()}
+        return {str(_clean(k)): _clean(v) for k, v in value.items()}
     if isinstance(value, (list, tuple, set, frozenset)):
         return [_clean(v) for v in value]
-    return redact(str(value))
+    return redact(value if isinstance(value, str) else str(value))     # str() of an enum is its name, not its text
 
 
 def _masked_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
