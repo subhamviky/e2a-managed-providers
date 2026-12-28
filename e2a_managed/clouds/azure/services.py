@@ -18,12 +18,13 @@ from pathlib import Path
 from typing import Any, Dict, FrozenSet, Optional
 
 import httpx
-from e2a import resolve_config
+from e2a import FilterNotSupported, resolve_config
 
 from ...capabilities import Capability as C
 from ...guardrails import ManagedGuardrailStage, Verdict
 from ...iac import TerraformInfraProvisioner
-from ...managed_rag import ManagedReranker, ManagedVectorIndex, VectorIndexWriteError
+from ...managed_rag import (ManagedReranker, ManagedVectorIndex, VectorIndexWriteError, description_entry, filter_texts,
+                            stored_description)
 from ...mcp_gateway import ManagedMCPGatewayTool
 from ...observability import ManagedObservability
 from ...release import ManagedReleasePipeline
@@ -60,8 +61,18 @@ def _literal(value: Any) -> str:
 class AzureAISearchIndex(_AzureRest, ManagedVectorIndex):
     """Index fields: id (key), namespace (filterable), doc_id (filterable), chunk_id, text
     (searchable), metadata (string, JSON), embedding (vector). Created by Terraform/REST
-    at provisioning time; this class only reads and writes documents."""
+    at provisioning time; this class only reads and writes documents.
+
+    Filter (E2A-065): Azure can filter only by fields of the index, not inside `metadata`. Add each field to
+    the index (Edm.String, filterable), name it in `azure_search_filter_fields`, and ingest the documents
+    again. `doc_id` works without that. A filter by another field is refused.
+    Description (EMP-039): one document for the whole index, with the key `e2a-index-description` and a
+    namespace that no tenant has.
+    No change numbers (E2A-064): the indexing call has no condition."""
     capabilities: FrozenSet[str] = frozenset({C.VECTOR_SEARCH, C.HYBRID_SEARCH, C.RERANK})
+    supports_filter = True
+    description_scope = "index"
+    _DESCRIPTION, _DESCRIPTION_SPACE = "e2a-index-description", "e2a:description"    # "<prefix>_<tenant>" has a "_"
 
     def __init__(self, config=None, transport=None, client=None):
         _AzureRest.__init__(self, config, transport)
@@ -97,10 +108,18 @@ class AzureAISearchIndex(_AzureRest, ManagedVectorIndex):
         if failed:
             raise VectorIndexWriteError("Azure AI Search", [str(f) for f in failed], detail)
 
+    def _filter_fields(self):
+        fields = resolve_config("azure_search_filter_fields", self.config)
+        own = {"id", "namespace", "doc_id", "chunk_id", "text", "metadata", "embedding"} & set(fields)
+        if own:
+            raise ValueError(f"azure_search_filter_fields: {', '.join(sorted(own))} already has a meaning in the index")
+        return fields
+
     def upsert(self, namespace, chunks, vectors):
         docs = [{"@search.action": "mergeOrUpload", "id": _key(f"{namespace}/{c['metadata']['chunk_id']}"),
                  "namespace": namespace, "doc_id": c["metadata"].get("doc_id"), "chunk_id": c["metadata"]["chunk_id"],
-                 "text": c["text"], "metadata": json.dumps(c["metadata"]), "embedding": list(v)}
+                 "text": c["text"], "metadata": json.dumps(c["metadata"]), "embedding": list(v),
+                 **{f: str(c["metadata"][f]) for f in self._filter_fields() if c["metadata"].get(f) is not None}}
                 for c, v in zip(chunks, vectors)]
         names = {d["id"]: d["chunk_id"] for d in docs}
         for i in range(0, len(docs), 1000):
@@ -120,13 +139,45 @@ class AzureAISearchIndex(_AzureRest, ManagedVectorIndex):
         raise VectorIndexWriteError("Azure AI Search", [str(doc_id)],
                                     "still present after 100 delete rounds of 1000")
 
-    def search(self, namespace, query_text, query_vector, top_k):
-        body = {"search": query_text, "filter": f"namespace eq {_literal(namespace)}", "top": int(top_k),
+    def read_description(self, namespace=None):
+        found = self._post("search", {"search": "*", "filter": f"namespace eq {_literal(self._DESCRIPTION_SPACE)}",
+                                      "select": "metadata", "top": 1}).get("value", [])
+        return stored_description(json.loads(found[0].get("metadata") or "{}")) if found else None
+
+    def _store_description(self, description, namespace):
+        self._index([{"@search.action": "mergeOrUpload", "id": self._DESCRIPTION, "namespace": self._DESCRIPTION_SPACE,
+                      "metadata": json.dumps(description_entry(description))}])
+
+    def is_empty(self, namespace=None):
+        return not self._post("search", {"search": "*", "filter": f"namespace ne {_literal(self._DESCRIPTION_SPACE)}",
+                                         "select": "id", "top": 1}).get("value")
+
+    def _condition(self, filter):
+        """The filter in OData, or None when nothing can satisfy it."""
+        fields = filter_texts(filter)
+        unknown = sorted(set(fields) - {"doc_id", *self._filter_fields()})
+        if unknown:
+            raise FilterNotSupported(f"AzureAISearchIndex cannot filter by {', '.join(unknown)}: add the field to the "
+                                     f"index, name it in azure_search_filter_fields and ingest the documents again")
+        if not all(fields.values()):
+            return None
+        return " and ".join(f"({' or '.join(f'{k} eq {_literal(v)}' for v in values)})" for k, values in fields.items())
+
+    def search(self, namespace, query_text, query_vector, top_k, filter=None):
+        condition = f"namespace eq {_literal(namespace)}"
+        if filter is not None:
+            extra = self._condition(filter)
+            if extra is None:
+                return []
+            condition += f" and {extra}"
+        body = {"search": query_text, "filter": condition, "top": int(top_k),
                 "select": "chunk_id,doc_id,text,metadata",
                 "vectorQueries": [{"kind": "vector", "vector": list(query_vector), "fields": "embedding",
-                                   "k": int(top_k) * 4}],
+                                   "k": max(int(top_k), int(resolve_config("azure_search_candidates", self.config)))}],
                 "queryType": "semantic",
                 "semanticConfiguration": resolve_config("azure_search_semantic_config", self.config)}
+        if filter is not None:                    # an index made before October 2023 filters after the vector search
+            body["vectorFilterMode"] = "preFilter"
         out = []
         for h in self._post("search", body).get("value", []):
             meta = json.loads(h.get("metadata") or "{}")
@@ -183,6 +234,10 @@ class AzureContentSafetyStage(_AzureRest, ManagedGuardrailStage):
 
 # ------------------------------------------------------------------------ APIM as MCP gateway
 class APIMGatewayTool(ManagedMCPGatewayTool):
+    """The subscription key names an application, not a person, and it is all this tool sends: with
+    `require_user` every call is refused. For a user's own token use BearerGatewayTool."""
+    sends_user_token = False
+
     def _auth_headers(self, endpoint, config=None, **kwargs):
         key = resolve_config("azure_apim_subscription_key", self._cfg(config), kwargs)
         return {"Ocp-Apim-Subscription-Key": key} if key else {}

@@ -24,8 +24,8 @@ import os
 from typing import Any, AsyncIterator, Dict, FrozenSet, List
 
 from ...capabilities import Capability as C
-from ...codec import (ProviderResponseError, as_dict, messages_to_openai_responses, openai_responses_to_result,
-                      tools_to_openai_responses)
+from ...codec import (ProviderResponseError, as_dict, closing_result, messages_to_openai_responses,
+                      openai_responses_to_result, tools_to_openai_responses)
 from ...managed_llm import ManagedLLMService, log_unknown_limit, restricted_mcp_servers
 from ...managed_rag import ManagedEmbeddingModel
 from e2a import ErrorClass, ModelRefusal, classify_error, resolve_config
@@ -137,13 +137,12 @@ class OpenAIResponsesLLMService(ManagedLLMService):
 
     async def _stream(self, client, request) -> AsyncIterator[str]:
         stream = await client.responses.create(**request, stream=True)
-        finished = False
+        final = None
         async for event in stream:
             kind = getattr(event, "type", "") or as_dict(event).get("type", "")
             if kind == "response.output_text.delta":
                 yield getattr(event, "delta", None) or as_dict(event).get("delta", "")
             elif kind in ("response.completed", "response.incomplete", "response.failed", "response.cancelled"):
-                finished = True
                 # The terminal response decides (EMP-005): failed/cancelled and
                 # unfinished-incomplete raise in the codec, a content-filter
                 # incomplete is a refusal, max_output_tokens just ends the text.
@@ -155,8 +154,9 @@ class OpenAIResponsesLLMService(ManagedLLMService):
                 error = as_dict(event)
                 raise ProviderResponseError(self.provider, error.get("code") or "error",
                                             str(error.get("message") or ""))
-        if not finished:
+        if final is None:
             raise ProviderResponseError(self.provider, "stream_ended_without_terminal_event")
+        yield closing_result(final)
 
 
 class AzureOpenAIResponsesLLMService(OpenAIResponsesLLMService):
@@ -199,6 +199,7 @@ class AzureOpenAIResponsesLLMService(OpenAIResponsesLLMService):
 
 class AzureOpenAIEmbeddingModel(ManagedEmbeddingModel):
     default_model_id = "text-embedding-3-large"       # the Azure deployment name
+    max_input_tokens = 8191                           # every OpenAI embedding model; a deployment name says nothing
 
     def _build_client(self, config):
         from openai import OpenAI

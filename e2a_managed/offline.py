@@ -90,7 +90,7 @@ def decode_openai_responses(body: Dict[str, Any]) -> List[Dict[str, Any]]:
         return msgs + [{"role": "user", "content": items}]
     for it in items or []:
         if it.get("type") == "function_call_output":
-            msgs.append({"role": "tool", "tool_call_id": it["call_id"], "content": it.get("output", "")})
+            msgs.append({"role": "tool", "tool_call_id": it["call_id"], "content": _text(it.get("output", ""))})
         elif it.get("type") == "function_call":
             call = {"id": it["call_id"], "name": it["name"], "arguments": json.loads(it.get("arguments") or "{}")}
             if msgs and msgs[-1]["role"] == "assistant":
@@ -149,14 +149,16 @@ def _answer(responder: Responder, messages) -> Dict[str, Any]:
     {"error_status": 429, "retry_after": 1} to answer the HTTP request with that status (the
     shape E2A's port contract kit, check_llm_service, uses). "error_code" / "error_type" set
     the provider's error code and type (for example an OpenAI spend limit, or Foundry's
-    content_filter)."""
+    content_filter). "usage" is the usage object of the answer in the provider's own fields; without it the
+    tokens are estimated."""
     out = responder(messages)
     if isinstance(out, str):
         return {"text": out, "tool_calls": []}
     if out.get("error_status"):
         return {"error_status": int(out["error_status"]), "retry_after": out.get("retry_after"),
                 "error_code": out.get("error_code"), "error_type": out.get("error_type")}
-    return {"text": out.get("text", ""), "tool_calls": out.get("tool_calls") or [], "stop_reason": out.get("stop_reason")}
+    return {"text": out.get("text", ""), "tool_calls": out.get("tool_calls") or [], "stop_reason": out.get("stop_reason"),
+            "usage": out.get("usage")}
 
 
 _ERROR_STATUS = {400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "PERMISSION_DENIED", 404: "NOT_FOUND",
@@ -194,7 +196,7 @@ def encode_anthropic(body, answer, messages) -> Dict[str, Any]:
     return {"id": f"msg_{uuid.uuid4().hex[:16]}", "type": "message", "role": "assistant", "model": body.get("model"),
             "content": content, "stop_reason": answer.get("stop_reason") or
             ("tool_use" if answer["tool_calls"] else "end_turn"), "stop_sequence": None,
-            "usage": {"input_tokens": inp, "output_tokens": out}}
+            "usage": answer.get("usage") or {"input_tokens": inp, "output_tokens": out}}
 
 
 def encode_openai_responses(body, answer, messages) -> Dict[str, Any]:
@@ -214,7 +216,8 @@ def encode_openai_responses(body, answer, messages) -> Dict[str, Any]:
             "status": "incomplete" if answer.get("stop_reason") == "max_tokens" else "completed",
             "incomplete_details": {"reason": "max_output_tokens"} if answer.get("stop_reason") == "max_tokens" else None,
             "output": output, "parallel_tool_calls": True, "tool_choice": "auto", "tools": [],
-            "usage": {"input_tokens": inp, "output_tokens": out, "total_tokens": inp + out,
+            "usage": answer.get("usage") or {
+                      "input_tokens": inp, "output_tokens": out, "total_tokens": inp + out,
                       "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": 0}}}
 
 
@@ -233,7 +236,7 @@ def encode_openai_chat(body, answer, messages) -> Dict[str, Any]:
               "length" if answer.get("stop_reason") == "max_tokens" else "stop")
     return {"id": f"chatcmpl-{uuid.uuid4().hex[:12]}", "object": "chat.completion", "created": 0,
             "model": body.get("model"), "choices": [{"index": 0, "message": msg, "finish_reason": finish}],
-            "usage": {"prompt_tokens": inp, "completion_tokens": out, "total_tokens": inp + out}}
+            "usage": answer.get("usage") or {"prompt_tokens": inp, "completion_tokens": out, "total_tokens": inp + out}}
 
 
 def encode_gemini(body, answer, messages) -> Dict[str, Any]:
@@ -242,7 +245,8 @@ def encode_gemini(body, answer, messages) -> Dict[str, Any]:
         {"functionCall": {"name": c["name"], "args": c.get("arguments", {})}} for c in answer["tool_calls"]]
     finish = {"refusal": "SAFETY", "max_tokens": "MAX_TOKENS"}.get(answer.get("stop_reason"), "STOP")
     return {"candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": finish, "index": 0}],
-            "usageMetadata": {"promptTokenCount": inp, "candidatesTokenCount": out, "totalTokenCount": inp + out},
+            "usageMetadata": answer.get("usage") or {"promptTokenCount": inp, "candidatesTokenCount": out,
+                                                     "totalTokenCount": inp + out},
             "modelVersion": "replay", "responseId": uuid.uuid4().hex[:12]}
 
 
@@ -253,22 +257,27 @@ def _sse(events: List[tuple]) -> bytes:
 
 
 def sse_anthropic(body, answer, messages) -> bytes:
-    msg = encode_anthropic(body, {**answer, "tool_calls": []}, messages)
-    start = dict(msg, content=[], stop_reason=None, usage={"input_tokens": msg["usage"]["input_tokens"], "output_tokens": 0})
-    chunks = [answer["text"][i:i + 16] for i in range(0, len(answer["text"]), 16)] or [""]
-    return _sse([("message_start", {"type": "message_start", "message": start}),
-                 ("content_block_start", {"type": "content_block_start", "index": 0,
-                                          "content_block": {"type": "text", "text": ""}})]
-                + [("content_block_delta", {"type": "content_block_delta", "index": 0,
-                                            "delta": {"type": "text_delta", "text": c}}) for c in chunks]
-                + [("content_block_stop", {"type": "content_block_stop", "index": 0}),
-                   ("message_delta", {"type": "message_delta", "delta": {"stop_reason": msg["stop_reason"], "stop_sequence": None},
-                                      "usage": {"output_tokens": msg["usage"]["output_tokens"]}}),
-                   ("message_stop", {"type": "message_stop"})])
+    msg = encode_anthropic(body, answer, messages)
+    start = dict(msg, content=[], stop_reason=None, usage={**msg["usage"], "output_tokens": 0})
+    events = [("message_start", {"type": "message_start", "message": start})]
+    for index, block in enumerate(msg["content"] or [{"type": "text", "text": ""}]):
+        if block["type"] == "text":
+            empty, whole, delta = {"type": "text", "text": ""}, block["text"], ("text_delta", "text")
+        else:
+            empty, whole, delta = {**block, "input": {}}, json.dumps(block["input"]), ("input_json_delta", "partial_json")
+        events.append(("content_block_start", {"type": "content_block_start", "index": index, "content_block": empty}))
+        events += [("content_block_delta", {"type": "content_block_delta", "index": index,
+                                            "delta": {"type": delta[0], delta[1]: whole[i:i + 16]}})
+                   for i in range(0, len(whole), 16) or [0]]
+        events.append(("content_block_stop", {"type": "content_block_stop", "index": index}))
+    events += [("message_delta", {"type": "message_delta", "delta": {"stop_reason": msg["stop_reason"], "stop_sequence": None},
+                                  "usage": {"output_tokens": msg["usage"]["output_tokens"]}}),
+               ("message_stop", {"type": "message_stop"})]
+    return _sse(events)
 
 
 def sse_openai_responses(body, answer, messages) -> bytes:
-    final = encode_openai_responses(body, {**answer, "tool_calls": []}, messages)
+    final = encode_openai_responses(body, answer, messages)
     chunks = [answer["text"][i:i + 16] for i in range(0, len(answer["text"]), 16)]
     events = [("response.created", {"type": "response.created", "sequence_number": 0,
                                     "response": dict(final, status="in_progress", output=[])})]
@@ -282,12 +291,23 @@ def sse_openai_responses(body, answer, messages) -> bytes:
 
 def sse_openai_chat(body, answer, messages) -> bytes:
     cid = f"chatcmpl-{uuid.uuid4().hex[:8]}"
-    finish = encode_openai_chat(body, {**answer, "tool_calls": []}, messages)["choices"][0]["finish_reason"]
+    whole = encode_openai_chat(body, answer, messages)
+    finish = whole["choices"][0]["finish_reason"]
     chunks = [answer["text"][i:i + 16] for i in range(0, len(answer["text"]), 16)]
     events = [(None, {"id": cid, "object": "chat.completion.chunk", "created": 0, "model": body.get("model"),
                       "choices": [{"index": 0, "delta": {"content": c}, "finish_reason": None}]}) for c in chunks]
+    for i, call in enumerate(whole["choices"][0]["message"].get("tool_calls") or []):     # name first, then the arguments
+        arguments = call["function"]["arguments"]
+        for delta in [{"id": call["id"], "type": "function", "function": {"name": call["function"]["name"], "arguments": ""}}] + \
+                [{"function": {"arguments": arguments[n:n + 16]}} for n in range(0, len(arguments), 16)]:
+            events.append((None, {"id": cid, "object": "chat.completion.chunk", "created": 0, "model": body.get("model"),
+                                  "choices": [{"index": 0, "delta": {"tool_calls": [{"index": i, **delta}]},
+                                               "finish_reason": None}]}))
     events.append((None, {"id": cid, "object": "chat.completion.chunk", "created": 0, "model": body.get("model"),
                           "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}))
+    if (body.get("stream_options") or {}).get("include_usage"):
+        events.append((None, {"id": cid, "object": "chat.completion.chunk", "created": 0, "model": body.get("model"),
+                              "choices": [], "usage": whole["usage"]}))
     events.append((None, "[DONE]"))
     return _sse(events)
 
@@ -295,7 +315,7 @@ def sse_openai_chat(body, answer, messages) -> bytes:
 def sse_gemini(body, answer, messages) -> bytes:
     chunks = [answer["text"][i:i + 16] for i in range(0, len(answer["text"]), 16)] or [""]
     return _sse([(None, {"candidates": [{"content": {"role": "model", "parts": [{"text": c}]}, "index": 0}]})
-                 for c in chunks] + [(None, encode_gemini(body, {**answer, "text": "", "tool_calls": []}, messages))])
+                 for c in chunks] + [(None, encode_gemini(body, {**answer, "text": ""}, messages))])
 
 
 WIRE = {

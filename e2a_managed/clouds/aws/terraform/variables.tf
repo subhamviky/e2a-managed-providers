@@ -59,3 +59,31 @@ variable "state_table" {
   type        = string
   default     = "e2a-state"
 }
+
+variable "task_queue" {
+  type        = string
+  description = "Name of the SQS queue for tasks. Messages that cannot be processed go to <name>-dlq."
+  default     = "e2a-tasks"
+}
+
+variable "dlq_max_receives" {
+  type        = number
+  description = "Deliveries before SQS itself parks a message. Keep it above consumer_max_deliveries (5): E2A parks a message with the reason, SQS without."
+  default     = 10
+}
+
+variable "alarm_topic_arns" {
+  type        = list(string)
+  description = "SNS topics that hear of parked messages (none: the alarm is only shown in CloudWatch)."
+  default     = []
+}
+
+variable "tool_secrets" {
+  type        = list(string)
+  description = "Existing Secrets Manager secrets, by name or ARN, that the tools read (E2A_SECRET_HEADERS). A missing one stops the plan."
+  default     = []
+  validation {
+    condition     = alltrue([for s in var.tool_secrets : trimspace(s) != "" && !strcontains(s, "*")])
+    error_message = "tool_secrets names each secret; it takes no pattern."
+  }
+}

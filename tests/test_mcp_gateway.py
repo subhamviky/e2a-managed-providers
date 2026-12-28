@@ -6,12 +6,15 @@ import time
 from types import SimpleNamespace
 
 import httpx
+import httpx2
 import pytest
 from e2a import BaseAgent, BaseWorkflow, Step, Steps
 from e2a_inmemory_adapters import InMemoryIdempotencyStore
 
+from e2a_managed.clouds.aws.bedrock import AgentCoreGatewayTool
 from e2a_managed.clouds.azure.services import APIMGatewayTool
 from e2a_managed.clouds.gcp.services import IAPGatewayTool
+from e2a_managed.mcp_gateway import BearerGatewayTool
 
 OK = {"isError": False, "content": []}
 
@@ -174,3 +177,67 @@ async def test_fetching_the_id_token_does_not_stop_other_requests(fetches):
     await iap([]).execute({}, {}, tenant_id="t1")
     other.cancel()
     assert max(b - a for a, b in zip(ticks, ticks[1:])) < 0.2
+
+
+# ------------------------------------------------------------------------ EMP-052: a person's token is required
+TECHNICAL = {"mcp_server_url": "https://gw.example/mcp", "agentcore_gateway_url": "https://gw.example/mcp",
+             "auth_token": "technical", "azure_apim_subscription_key": "technical"}
+TRANSPORTS = {"plain": httpx, "mcp client": httpx2}
+
+
+def user_tool(kind, sent, transport, **config):
+    library = TRANSPORTS[transport]
+    return kind({**TECHNICAL, **config}, tool_name="read", transport=library.MockTransport(
+        lambda request: sent.append(request) or library.Response(500)))
+
+
+@pytest.mark.parametrize("transport", TRANSPORTS)
+@pytest.mark.parametrize("kind", [BearerGatewayTool, AgentCoreGatewayTool, IAPGatewayTool, APIMGatewayTool])
+@pytest.mark.parametrize("token", [{}, {"gateway_token": None}, {"gateway_token": ""}, {"gateway_token": " "}], ids=str)
+async def test_with_require_user_a_call_without_the_users_token_stays_in_the_process(kind, transport, token, fetches):
+    sent = []
+    with pytest.raises(PermissionError, match="require_user"):
+        await user_tool(kind, sent, transport, require_user=True).execute({}, {}, tenant_id="t1", **token)
+    with pytest.raises(PermissionError, match="require_user"):       # nor when the transport hook is called directly
+        await user_tool(kind, sent, transport, require_user=True)._send_request(
+            "https://gw.example/mcp", {"id": 1, "params": {"name": "read"}}, token="technical", timeout=1, **token)
+    assert sent == [] and fetches.audiences == []
+
+
+@pytest.mark.parametrize("transport", TRANSPORTS)
+@pytest.mark.parametrize("kind", [BearerGatewayTool, AgentCoreGatewayTool, IAPGatewayTool])
+async def test_with_require_user_the_users_token_is_the_only_identity(kind, transport, fetches):
+    sent = []
+    await user_tool(kind, sent, transport, require_user=True).execute({}, {}, tenant_id="t1", gateway_token="ann")
+    assert sent and {r.headers["authorization"] for r in sent} == {"Bearer ann"} and fetches.audiences == []
+
+
+async def test_a_subscription_key_is_no_person():
+    sent = []
+    with pytest.raises(PermissionError, match="require_user.*APIMGatewayTool"):
+        await user_tool(APIMGatewayTool, sent, "plain", require_user=True).execute({}, {}, gateway_token="ann")
+    assert sent == []
+
+
+async def test_require_user_is_off_by_default_and_can_come_from_the_call_or_the_environment(monkeypatch):
+    sent = []
+    tool = user_tool(BearerGatewayTool, sent, "plain")
+    await tool.execute({}, {}, tenant_id="t1")                       # a job without a person
+    assert sent[0].headers["authorization"] == "Bearer technical"
+    with pytest.raises(PermissionError):
+        await tool.execute({}, {"require_user": "true"}, tenant_id="t1")
+    monkeypatch.setenv("MCP_GATEWAY_REQUIRE_USER", "on")
+    with pytest.raises(PermissionError):
+        await tool.execute({}, {}, tenant_id="t1")
+    with pytest.raises(ValueError, match="true or false"):           # a typing mistake does not switch it off
+        await tool.execute({}, {"require_user": "ture"}, tenant_id="t1")
+    assert len(sent) == 1
+
+
+def test_a_refused_posting_in_a_workflow_sends_nothing():
+    sent = []
+    tool = user_tool(BearerGatewayTool, sent, "plain", require_user=True)
+    tool.material = True
+    out = WriteOff().execute({"tenant_id": "t1"}, {"idempotency_store": InMemoryIdempotencyStore(), "tools": {"post": tool}})
+    assert out["failure"]["error"] == "PermissionError" and "require_user" in out["errors"][0]
+    assert out.get("outcome") != "UNKNOWN" and sent == []

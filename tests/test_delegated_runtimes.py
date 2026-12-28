@@ -283,3 +283,88 @@ async def test_a_session_that_has_ended_gets_no_interrupt(last, error):
     sessions = ScriptedSessions([last])
     out = await managed(sessions).process_inference(ASK, tenant_id="acme")
     assert out.get("error_type") == error and kinds(sessions) == ["user.message"]
+
+
+# ------------------------------------------------------------------ EMP-035: the version of the managed agent
+def versioned(**config):
+    sessions = FakeSessions()
+    runtime = ClaudeManagedAgentsRuntime({"delegated_runtime_environment": "env_01", **config},
+                                         client=SimpleNamespace(beta=SimpleNamespace(sessions=sessions)),
+                                         tools={"get_order": (ReadOrder(), SCHEMA)})
+    return runtime, sessions
+
+
+@pytest.fixture
+def warned(monkeypatch, caplog):
+    monkeypatch.setattr("e2a_managed.providers.anthropic_aws.delegated_runtime._unpinned", set())
+    return lambda: sum("delegated_runtime_version" in r.getMessage() for r in caplog.records)
+
+
+async def test_a_session_uses_the_configured_version_of_the_agent(warned):
+    runtime, sessions = versioned(delegated_runtime_id="agent_01", delegated_runtime_version="7",
+                                  delegated_runtime_version_required=True)
+    assert (await runtime.process_inference(ASK, tenant_id="acme"))["status"] == "SUCCESS"
+    await runtime.process_inference(ASK, tenant_id="acme", delegated_runtime_version=8)
+    assert [c["agent"] for c in sessions.created] == [{"type": "agent", "id": "agent_01", "version": v} for v in (7, 8)]
+    assert warned() == 0
+
+
+async def test_without_a_version_the_latest_one_is_used_and_one_warning_says_so(warned):
+    runtime, sessions = versioned(delegated_runtime_id="agent_01")
+    assert warned() == 1                               # at start, not with the first request
+    for _ in range(2):
+        await runtime.process_inference(ASK, tenant_id="acme")
+    assert [c["agent"] for c in sessions.created] == ["agent_01"] * 2 and warned() == 1
+
+
+def test_the_strict_setting_refuses_to_start_without_a_version(monkeypatch):
+    with pytest.raises(ValueError, match="DELEGATED_RUNTIME_VERSION"):
+        versioned(delegated_runtime_id="agent_01", delegated_runtime_version_required=True)
+    versioned(delegated_runtime_version_required=True)               # no managed agent is configured: nothing to pin
+    with pytest.raises(ValueError, match="1 or higher"):
+        versioned(delegated_runtime_id="agent_01", delegated_runtime_version=0)
+    from e2a_managed import bindings_from_profile
+    monkeypatch.setenv("DELEGATED_RUNTIME_ID", "agent_01")
+    monkeypatch.setenv("DELEGATED_RUNTIME_VERSION_REQUIRED", "true")
+    with pytest.raises(ValueError, match="DELEGATED_RUNTIME_VERSION"):
+        bindings_from_profile("anthropic_claude_platform_aws", verify=True)
+    monkeypatch.setenv("DELEGATED_RUNTIME_VERSION", "3")
+    bindings_from_profile("anthropic_claude_platform_aws", verify=True)
+
+
+async def test_the_version_of_one_agent_is_not_used_for_another(warned):
+    runtime, sessions = versioned(delegated_runtime_id="agent_01", delegated_runtime_version=7)
+    await runtime.process_inference(ASK, tenant_id="acme", delegated_runtime_id="agent_02")
+    assert sessions.created[0]["agent"] == "agent_02" and warned() == 1
+    strict, sessions = versioned(delegated_runtime_id="agent_01", delegated_runtime_version=7,
+                                 delegated_runtime_version_required=True)
+    out = await strict.process_inference(ASK, tenant_id="acme", delegated_runtime_id="agent_02")
+    assert out["error_kind"] == "deterministic" and sessions.created == []
+
+
+def test_the_real_sdk_sends_the_pinned_version():
+    import anthropic
+    import httpx2
+    seen = []
+
+    def handler(request):
+        seen.append(json.loads(request.content))
+        return httpx2.Response(500, json={})
+    client = anthropic.Anthropic(api_key="k", max_retries=0, http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    runtime, _ = versioned(delegated_runtime_id="agent_01", delegated_runtime_version=7)
+    with pytest.raises(anthropic.InternalServerError):
+        client.beta.sessions.create(agent=runtime._agent(runtime._config, {}), environment_id="env_01")
+    assert seen[0]["agent"] == {"type": "agent", "id": "agent_01", "version": 7}
+
+
+def test_the_agents_command_lists_the_versions_to_pin():
+    import anthropic
+    import httpx2
+    from e2a_managed.__main__ import _agents
+
+    def handler(request):
+        assert request.url.path == "/v1/agents"
+        return httpx2.Response(200, json={"data": [{"type": "agent", "id": "agent_01", "version": 7, "name": "advisor"}],
+                                          "next_page": None})
+    client = anthropic.Anthropic(api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    assert _agents(client).splitlines()[-1] == "| agent_01 | 7 | advisor |"

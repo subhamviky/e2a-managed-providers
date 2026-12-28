@@ -22,15 +22,15 @@ import uuid
 from urllib.parse import quote
 from typing import Any, Dict, FrozenSet, List, Optional
 
-from e2a import BasePromptRegistry, BaseRAGPipeline, resolve_config
+from e2a import BasePromptRegistry, resolve_config
 
 from ...capabilities import Capability as C
 from ...codec import ProviderResponseError
 from ...delegated import DelegatedRuntime, delegated_result
 from ...guardrails import ManagedGuardrailStage, Verdict
 from ...managed_llm import CONNECTION_KEYS
-from ...managed_rag import (ManagedEmbeddingModel, ManagedReranker, ManagedVectorIndex,
-                            lexical_groundedness)
+from ...managed_rag import (ManagedEmbeddingModel, ManagedRAGPipeline, ManagedReranker, ManagedVectorIndex,
+                            description_entry, filter_texts, page_number, stored_description)
 from ...mcp_gateway import BearerGatewayTool
 
 
@@ -75,7 +75,17 @@ class S3VectorsIndex(ManagedVectorIndex):
     namespace: fill a new index (see the changelog). SILO tenancy = one index per tenant, set via vector_index_name.
     S3 Vectors is vector-only, and so is this index: it declares vector_search, not
     hybrid_search. Keyword relevance is the reranker's job (BedrockReranker on E2A's
-    BaseReranker port; the AWS profiles recommend `rerank`), not a client-side fusion here."""
+    BaseReranker port; the AWS profiles recommend `rerank`), not a client-side fusion here.
+
+    Filter (E2A-065): a metadata filter of the query, together with the namespace. All metadata is
+    stored as text and always was, so a filter also works on documents that are in the index already. Only
+    `text` cannot be filtered by (see the Terraform extension).
+    Description (EMP-039): one vector for the whole index, with the key `e2a-index-description` and without
+    a namespace, so that no search finds it.
+    No change numbers (E2A-064): PutVectors has no condition."""
+    supports_filter = True
+    description_scope = "index"
+    _DESCRIPTION = "e2a-index-description"                   # every other key holds a "/"
 
     def _build_client(self, config):
         return _boto("s3vectors", config)
@@ -107,12 +117,40 @@ class S3VectorsIndex(ManagedVectorIndex):
         for i in range(0, len(keys), 500):                   # DeleteVectors takes at most 500 keys
             self.client.delete_vectors(vectorBucketName=self.bucket, indexName=self.index_name, keys=keys[i:i + 500])
 
-    def search(self, namespace, query_text, query_vector, top_k):
+    def read_description(self, namespace=None):
+        found = self.client.get_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
+                                        keys=[self._DESCRIPTION], returnMetadata=True).get("vectors", [])
+        return stored_description(found[0].get("metadata")) if found else None
+
+    def _store_description(self, description, namespace):
+        size = description.get("dimensions") or self.client.get_index(
+            vectorBucketName=self.bucket, indexName=self.index_name)["index"]["dimension"]
+        self.client.put_vectors(vectorBucketName=self.bucket, indexName=self.index_name, vectors=[
+            {"key": self._DESCRIPTION, "data": {"float32": [1.0] + [0.0] * (int(size) - 1)},     # zeros are refused
+             "metadata": description_entry(description)}])
+
+    def is_empty(self, namespace=None):
+        from botocore.exceptions import ClientError
+        try:
+            page = self.client.list_vectors(vectorBucketName=self.bucket, indexName=self.index_name, maxResults=2)
+        except ClientError as e:                             # a role that only searches may not list
+            if e.response["Error"]["Code"] in ("AccessDenied", "AccessDeniedException"):
+                return False
+            raise
+        return not page.get("nextToken") and all(v["key"] == self._DESCRIPTION for v in page.get("vectors", []))
+
+    def search(self, namespace, query_text, query_vector, top_k, filter=None):
+        condition: Dict[str, Any] = {"namespace": namespace}
+        if filter is not None:
+            fields = filter_texts(filter)
+            if not all(fields.values()):
+                return []
+            condition = {"$and": [condition, *({k: {"$in": v}} for k, v in fields.items())]}
         found, token = [], None
         while len(found) < int(top_k):                       # one page holds at most 100 results
             page = self.client.query_vectors(vectorBucketName=self.bucket, indexName=self.index_name,
                                              topK=int(top_k), queryVector={"float32": [float(x) for x in query_vector]},
-                                             filter={"namespace": namespace}, returnMetadata=True, returnDistance=True,
+                                             filter=condition, returnMetadata=True, returnDistance=True,
                                              **({"nextToken": token} if token else {}))
             found += page.get("vectors", [])
             token = page.get("nextToken")
@@ -147,15 +185,39 @@ class BedrockReranker(ManagedReranker):
 
 
 # ------------------------------------------------------------------------ fully managed RAG
-class BedrockKnowledgeBaseRAGPipeline(BaseRAGPipeline):
+def _location(result: Dict[str, Any]) -> Optional[str]:
+    """The address of the document: Retrieve has one member for each type of data source."""
+    for name, place in (result.get("location") or {}).items():
+        if isinstance(place, dict) and name != "sqlLocation":                 # that one is a query, not an address
+            address = place.get("uri") or place.get("url") or place.get("id")
+            if address:
+                return address
+    return (result.get("metadata") or {}).get("x-amz-bedrock-kb-source-uri") or result.get("documentId")
+
+
+class BedrockKnowledgeBaseRAGPipeline(ManagedRAGPipeline):
     """Knowledge Bases own chunking, embedding and hybrid search (data synced from S3), so
     _search_index calls Retrieve directly and no embedding port is used. Tenant isolation
-    is a metadata filter on `tenant_id` (written by the ingestion job)."""
+    is a metadata filter on `tenant_id` (written by the ingestion job).
+
+    `bedrock_knowledge_base_type` (EMP-040): 'vector' for a knowledge base with its own vector store,
+    'managed' for a managed one. HYBRID is asked of the first; a store that cannot do it searches by
+    vectors only, without an error. For the managed type pass `user_id` to retrieve(): the service returns only
+    documents that this user may read, and it trusts the id. Take it from a verified token (Identity.subject),
+    never from the request text. Without it the call is refused, unless
+    `bedrock_knowledge_base_user_required` is false.
+
+    `reranker` works as in ManagedRAGPipeline. A hit has `source` and `page` from the service, and `version` when
+    the metadata of the document has it (EMP-037). A `source` or `page` in that metadata wins. The address can be
+    confidential: show it only to a caller who may open the document.
+    A filter (E2A-065) is part of Retrieve, together with the tenant. Values keep their type: 4 is not '4'."""
     namespace_prefix = "kb"
     capabilities: FrozenSet[str] = frozenset({C.MANAGED_RETRIEVAL, C.HYBRID_SEARCH})
+    supports_filter = True
 
-    def __init__(self, config: Optional[Dict[str, Any]] = None, client: Any = None) -> None:
-        self.config, self._client = dict(config or {}), client
+    def __init__(self, config: Optional[Dict[str, Any]] = None, client: Any = None, reranker: Any = None) -> None:
+        super().__init__(config, reranker=reranker)
+        self._client = client
 
     @property
     def client(self):
@@ -166,25 +228,40 @@ class BedrockKnowledgeBaseRAGPipeline(BaseRAGPipeline):
     def _embed_query(self, query, config=None, **kwargs):
         return []                                            # embedded by the managed service
 
-    def _search_index(self, query_text, query_vector, config=None, tenant_id=None, **kwargs):
+    def _search_index(self, query_text, query_vector, config=None, tenant_id=None, user_id=None, filter=None, **kwargs):
         cfg = {**self.config, **(config or {})}
+        kind = resolve_config("bedrock_knowledge_base_type", cfg, kwargs)
+        if kind not in ("vector", "managed"):
+            raise ValueError(f"bedrock_knowledge_base_type is 'vector' or 'managed', not {kind!r}")
+        if user_id and kind != "managed":
+            raise ValueError("user_id: only a managed knowledge base checks the rights of a user "
+                             "(bedrock_knowledge_base_type)")
+        if kind == "managed" and not user_id and resolve_config("bedrock_knowledge_base_user_required", cfg, kwargs):
+            raise ValueError("a managed knowledge base needs retrieve(user_id=...), the verified user, to apply the rights "
+                             "of the documents; without such rights set bedrock_knowledge_base_user_required to false")
+        condition: Dict[str, Any] = {"equals": {"key": "tenant_id", "value": tenant_id}}
+        if filter is not None:
+            condition = {"andAll": [condition, *(
+                {"equals": {"key": k, "value": v[0]}} if len(v) == 1 else
+                {"orAll": [{"equals": {"key": k, "value": one}} for one in v]} for k, v in filter.conditions)]}
+        search = {"numberOfResults": int(kwargs.get("top_k", resolve_config("rag_top_k", cfg, kwargs))),
+                  "filter": condition}
         resp = self.client.retrieve(
             knowledgeBaseId=resolve_config("bedrock_knowledge_base_id", cfg, kwargs),
             retrievalQuery={"text": query_text},
-            retrievalConfiguration={"vectorSearchConfiguration": {
-                "numberOfResults": int(kwargs.get("top_k", resolve_config("rag_top_k", cfg, kwargs))),
-                "overrideSearchType": "HYBRID",
-                "filter": {"equals": {"key": "tenant_id", "value": tenant_id}}}})
-        return [{"chunk_id": (r.get("metadata") or {}).get("x-amz-bedrock-kb-chunk-id", str(i)),
-                 "text": r["content"]["text"], "score": float(r.get("score", 0.0)),
-                 **{k: v for k, v in (r.get("metadata") or {}).items() if not k.startswith("x-amz")}}
-                for i, r in enumerate(resp.get("retrievalResults", []))]
+            retrievalConfiguration={"managedSearchConfiguration": search} if kind == "managed" else
+                                   {"vectorSearchConfiguration": {**search, "overrideSearchType": "HYBRID"}},
+            **({"userContext": {"userId": str(user_id)}} if user_id else {}))
+        return [self._hit(i, r) for i, r in enumerate(resp.get("retrievalResults", []))]
 
-    def _rerank(self, results, config=None, **kwargs):
-        return sorted(results, key=lambda r: -r["score"])[:int(kwargs.get("rerank_top_n", 3))]
-
-    def _evaluate_answer(self, answer, config=None, **kwargs):
-        return lexical_groundedness(answer, kwargs.get("retrieved", []))
+    @staticmethod
+    def _hit(i: int, r: Dict[str, Any]) -> Dict[str, Any]:
+        meta = r.get("metadata") or {}
+        found = {"source": _location(r), "page": page_number(meta.get("x-amz-bedrock-kb-document-page-number"))}
+        return {"chunk_id": meta.get("x-amz-bedrock-kb-chunk-id", str(i)),
+                "text": r["content"]["text"], "score": float(r.get("score", 0.0)),
+                **{k: v for k, v in found.items() if v is not None},
+                **{k: v for k, v in meta.items() if not k.startswith("x-amz")}}
 
 
 # ------------------------------------------------------------------------ guardrails

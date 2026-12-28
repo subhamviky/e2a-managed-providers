@@ -52,7 +52,7 @@ For a read-only walkthrough of configuration-based provider selection behind the
 | Cross-tenant retrieval | Vector search and knowledge bases filter by tenant (S3 Vectors, Bedrock KB, Vertex, OGX) | [AWS](tests/test_aws_services.py), [GCP, Azure, Meta](tests/test_azure_gcp_meta_services.py) |
 | One tenant's key or region used for another | One provider client per set of connection values; a value passed for a call holds for that call | [connections](tests/test_client_per_connection.py) |
 | Retired models in production | A model lifecycle table; the release pipeline refuses a retired model | [lifecycle](tests/test_lifecycle.py) |
-| A release nobody evaluated | Without a RAG evaluation, or with one that returns NaN, the release is INCOMPLETE and nothing is rolled out, unless the project opts out (`release_rag_eval_required: false`) | [release gate](tests/test_failed_answers_and_rag_writes.py) |
+| A release nobody evaluated | Without a RAG evaluation, or with one that returns NaN, the release is INCOMPLETE and nothing is rolled out, unless the project opts out (`release_rag_eval_required: false`); the report then says NOT_EVALUATED and gives no score | [release gate](tests/test_failed_answers_and_rag_writes.py) |
 | Secrets in profiles | The release gate refuses literal secrets; keys come from the environment | [release](tests/test_iac_release_conformance.py) |
 | **AI-specific (probabilistic)** | | |
 | Providers that answer differently | Every adapter, through the provider's real SDK on a replayed wire, passes E2A's model contract: text, tools, structured output, stream, refusal, DLP, throttle, truncation | [contract](tests/test_llm_contract.py) |
@@ -169,6 +169,7 @@ e2a_managed/                     the vendor half; the neutral half is E2A's (doc
   guardrails.py                  E2A's ManagedGuardrailStage (v1.6.1), re-exported; providers add _screen
   delegated.py                   E2A's DelegatedRuntime (v1.6.1), re-exported; bound per agent with a scope
   mcp_gateway.py                 ManagedMCPGatewayTool(MCPToolService)
+  mcp_client.py                  its transport on the official MCP client (extra `mcp`)
   observability.py  iac.py  release.py                          BaseObservability / BaseInfraProvisioner / BasePipeline
   offline.py  swap.py  pytest_plugin.py                         offline wire replay through the real SDKs
   providers/
@@ -184,9 +185,9 @@ e2a_managed/                     the vendor half; the neutral half is E2A's (doc
     gcp/    services.py  terraform/ (+ extensions/)
 java/                            LlmService adapters for e2a-core (Java) on the official SDKs; CI builds them
                                  against e2a-java 1.23.0; released with their own tag, java-v0.2.0
-examples/                        run_landscape.py, run_project_suites.sh, live_smoke.py
-.github/workflows/               ci.yml (no accounts), deploy-{aws,azure,gcp}.yml (OIDC, inert by default)
-docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALLENGES, UPSTREAM
+examples/                        run_landscape.py, run_project_suites.sh, live_smoke.py, aws_bindings_check.py
+.github/workflows/               ci.yml, newest-sdks.yml (no accounts), deploy-{aws,azure,gcp}.yml (OIDC, inert by default)
+docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALLENGES, TERRAFORM_STATE, UPSTREAM
 ```
 
 ## Evidence
@@ -197,21 +198,22 @@ Everything below runs with no account (in CI on every push):
 
 | Check | Result |
 |---|---|
-| This package's tests: profiles, every LLM adapter through its **real SDK** (unary, streaming, tool round trip, structured output, per-call override, refusal and fallback, E2A DLP still applied), AWS services against AWS's own API models (botocore Stubber), Azure/GCP/Llama Stack REST shapes, **E2A's model contract (`check_llm_service`, 10 scenarios) on every profile**, the claim and checkpoint stores (e2a-adapters) against **E2A's own contract kit** (`e2a.port_contract`) on moto and, races included, on DynamoDB Local and the Firestore and Cosmos DB emulators, delegated runtimes, IaC manifests, release gate, E2A conformance | 360 tests: 357 passed and 3 skipped without the emulators; CI runs the 3 on them |
-| The three projects' **own** test suites, at their latest `main`, each in its own venv with this package and its E2A (v1.7.0 or later) installed over the project's pins, with the model binding swapped to each of the 5 profiles; O2C and audit-ai a second time with their state on the Firestore and Cosmos DB emulators | O2C 45 + 45, reconciliation 44, audit-ai 26 + 29, on every profile; no project file changed. CI writes the full table to each run's summary (`EVIDENCE_FILE`). |
-| Landscape scenario per profile (`examples/run_landscape.py`): policy answer, payment exceptions, order placed, order paused for four-eyes approval, audit finding flagged and explained | all 5 profiles |
-| Java adapters (anthropic-java, openai-java, google-genai) against local wire replay | 14 tests, run in CI |
-| Terraform `fmt`, `validate` and `test` with mock providers, every module | AWS 3, GCP 2, Azure 2 tests pass (locally and in CI) |
+| This package's tests: profiles, every LLM adapter through its **real SDK** (unary, streaming, tool round trip, structured output, per-call override, refusal and fallback, E2A DLP still applied), AWS services against AWS's own API models (botocore Stubber), Azure/GCP/Llama Stack REST shapes, **E2A's model contract (`check_llm_service`, 10 scenarios) on every profile**, the claim and checkpoint stores (e2a-adapters) against **E2A's own contract kit** (`e2a.port_contract`) on moto and, races included, on DynamoDB Local and the Firestore and Cosmos DB emulators, delegated runtimes, IaC manifests, release gate, E2A conformance | all pass; 3 are skipped without the emulators, and CI runs those 3 on them |
+| The three projects' **own** test suites, at their latest `main`, each in its own venv with this package and the E2A release that the project pins (v1.22.0 when v0.6.0 was made), with the model binding swapped to each profile; O2C and audit-ai a second time with their state on the Firestore and Cosmos DB emulators | pass on every profile; no project file changed. CI writes the full table to each run's summary (`EVIDENCE_FILE`). |
+| Landscape scenario per profile (`examples/run_landscape.py`): policy answer, payment exceptions, order placed, order paused for four-eyes approval, audit finding flagged and explained | every profile |
+| Java adapters (anthropic-java, openai-java, google-genai) against local wire replay | run in CI |
+| Terraform `fmt`, `validate` and `test` with mock providers | run in CI for AWS (7 tests), Google Cloud (2), Azure (2) and OGX (2) |
 
 ### Supported E2A versions
 
-Managed providers v0.5.0 pins the Python core (1.23.0) and the adapters (1.15.0) to the E2A v1.23.0 Git tag, the
-version orchestration v0.5.3 pins too, so they install together. v0.4.1 pins E2A v1.22.0, like A2C v1.17.0
+Managed providers v0.6.0 pins the Python core (1.25.0) and the adapters (1.16.0) to the E2A v1.25.0 Git tag, the
+version orchestration v0.5.4 pins too, so they install together. v0.5.0 pins E2A v1.23.0, like orchestration
+v0.5.3. v0.4.1 pins E2A v1.22.0, like A2C v1.17.0
 and orchestration v0.5.2. v0.4.0 and v0.3.3 pin E2A v1.20.2, and v0.3.2 remains the pin for E2A v1.20.1.
 Use the same Git source in consumer manifests, including the adapters subdirectory.
 Consumers on an earlier E2A release should keep their compatible provider tag.
 
-Optional orchestration v0.5.3 uses the same core source. CI checks that its
+Optional orchestration v0.5.4 uses the same core source. CI checks that its
 adaptive extra and this package's Gemini extra can be installed together. Neither is
 required for other provider profiles. Java pins remain unchanged. v0.2.6 with
 orchestration v0.3.1 remains the pair for E2A v1.16.0.
@@ -237,9 +239,9 @@ service is E2A's too, and this package keeps only the vendor half:
 This package is registered as an E2A provider package (entry point `e2a.providers`), which is
 what lets profiles bind its classes.
 
-The project suites run each project on this package's E2A release (the runner installs this
-package with its `[all]` extra into each project's venv), which also proves the projects' own
-suites pass on it.
+The project suites install this package with its `[all]` extra into each project's venv and then the project, whose
+own E2A pin wins. So they also prove that the model adapters still work with that earlier E2A. What needs E2A
+v1.25.0, such as filters, spans and the release pipeline, does not work there.
 
 ### Retries
 
@@ -262,6 +264,9 @@ python -m e2a_managed profiles
 python -m e2a_managed verify openai_azure
 python examples/run_landscape.py google_vertex          # needs the three projects installed
 ```
+
+The extra `mcp` lets the MCP gateway tools talk to servers with sessions and with protocol revision 2026-07-28
+([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#mcp-gateway-tools)). It is part of `dev`, not of `all`.
 
 The three skipped tests run the stores' contract, races included, on DynamoDB Local and the
 Firestore and Cosmos DB emulators. Start them and set `DYNAMODB_LOCAL_ENDPOINT`,

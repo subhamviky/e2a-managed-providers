@@ -46,4 +46,8 @@ config:
   bedrock_prompt_arn_prefix: ${BEDROCK_PROMPT_ARN_PREFIX}
   delegated_runtime_id: ${DELEGATED_RUNTIME_ID}
   delegated_runtime_environment: ${DELEGATED_RUNTIME_ENVIRONMENT}
+  # The version of the managed agent that every session uses; unset = its latest version, with a warning.
+  # DELEGATED_RUNTIME_VERSION_REQUIRED=true refuses to start without it (for production).
+  delegated_runtime_version: ${DELEGATED_RUNTIME_VERSION}
+  delegated_runtime_version_required: ${DELEGATED_RUNTIME_VERSION_REQUIRED:-false}
   otel_service_name: ${OTEL_SERVICE_NAME:-e2a-service}

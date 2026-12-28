@@ -14,6 +14,7 @@ REST calls carry an ADC bearer token; the httpx transport is injectable for test
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import threading
 from pathlib import Path
@@ -28,7 +29,8 @@ from ...codec import ProviderResponseError
 from ...delegated import DelegatedRuntime, delegated_result
 from ...guardrails import ManagedGuardrailStage, Verdict
 from ...iac import TerraformInfraProvisioner
-from ...managed_rag import ManagedReranker, ManagedVectorIndex, content_words
+from ...managed_rag import (ManagedReranker, ManagedVectorIndex, VectorIndexWriteError, content_words, description_entry,
+                            field_texts, filter_texts, page_number, stored_description)
 from ...mcp_gateway import ManagedMCPGatewayTool
 from ...observability import ManagedObservability
 from ...release import ManagedReleasePipeline
@@ -50,11 +52,14 @@ class _GoogleRest:
                  token: Optional[str] = None) -> None:
         self.config, self.transport, self._token = dict(config or {}), transport, token
 
-    def _post(self, url: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    def _request(self, method: str, url: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         with httpx.Client(transport=self.transport, timeout=30.0) as http:
-            resp = http.post(url, json=body, headers={"Authorization": f"Bearer {self._token or adc_token()}"})
+            resp = http.request(method, url, json=body, headers={"Authorization": f"Bearer {self._token or adc_token()}"})
             resp.raise_for_status()
             return resp.json() if resp.content else {}
+
+    def _post(self, url: str, body: Dict[str, Any]) -> Dict[str, Any]:
+        return self._request("POST", url, body)
 
     @property
     def location(self) -> str:
@@ -79,13 +84,26 @@ def sparse_vector(text: str) -> Dict[str, List]:
 class VertexVectorSearchIndex(_GoogleRest, ManagedVectorIndex):
     """Streaming-update index (upsertDatapoints/removeDatapoints) + public index endpoint
     (findNeighbors). Tenants are a `namespace` restrict on every datapoint; the passage
-    text and metadata live in `embedding_metadata` (returned with the neighbours)."""
+    text and metadata live in `embedding_metadata` (returned with the neighbours).
+
+    Filter (E2A-065): each simple metadata field is a restrict too, and the query names the allowed values next
+    to the tenant's namespace. Datapoints written before v0.6.0 have no such restricts: a filter does not find
+    them until the documents are ingested again (`doc_id` works at once).
+    Description (EMP-039): the labels `e2a_embedding_model` and `e2a_embedding_dimensions` of the Index. They
+    are compared, but never written by themselves, because the service gives no dependable sign that an index
+    is still empty. Store them once with write_description(), for which the account needs
+    aiplatform.indexes.update. Without the labels, or without the right to read them, there is a warning.
+    No change numbers (E2A-064): upsertDatapoints has no condition."""
     capabilities: FrozenSet[str] = frozenset({C.VECTOR_SEARCH, C.HYBRID_SEARCH})
+    supports_filter = True
+    description_scope = "index"
+    _OWN_FIELDS = frozenset({"namespace", "doc_id", "chunk_id", "text"})       # never a second restrict of these names
 
     def __init__(self, config=None, transport=None, token=None, client=None):
         _GoogleRest.__init__(self, config, transport, token)
         ManagedVectorIndex.__init__(self, config, client)
-        self._written: Dict[tuple, set] = {}
+        self._written: Dict[tuple, set] = {}           # (namespace, doc id) -> datapoint ids; empty: deleted
+        self._warned = False
 
     def _build_client(self, config):
         return None
@@ -97,13 +115,15 @@ class VertexVectorSearchIndex(_GoogleRest, ManagedVectorIndex):
         points = [{"datapoint_id": f"{namespace}/{c['metadata']['chunk_id']}", "feature_vector": list(v),
                    "sparse_embedding": sparse_vector(c["text"]),
                    "restricts": [{"namespace": "namespace", "allow_list": [namespace]},
-                                 {"namespace": "doc_id", "allow_list": [str(c["metadata"].get("doc_id"))]}],
+                                 {"namespace": "doc_id", "allow_list": [str(c["metadata"].get("doc_id"))]},
+                                 *({"namespace": k, "allow_list": [str(value)]} for k, value in c["metadata"].items()
+                                   if k not in self._OWN_FIELDS and isinstance(value, (str, int, float)))],
                    "embedding_metadata": {**c["metadata"], "text": c["text"]}}
                   for c, v in zip(chunks, vectors)]
-        self._post(self._api(resolve_config("vertex_index", self.config), "upsertDatapoints"), {"datapoints": points})
-        for c in chunks:
+        for c in chunks:                                     # before the call: after a timeout they may be there
             self._written.setdefault((namespace, str(c["metadata"].get("doc_id"))), set()).add(
                 f"{namespace}/{c['metadata']['chunk_id']}")
+        self._post(self._api(resolve_config("vertex_index", self.config), "upsertDatapoints"), {"datapoints": points})
 
     def delete(self, namespace, doc_id):
         """removeDatapoints takes ids only. Ids written by this process are remembered.
@@ -114,19 +134,41 @@ class VertexVectorSearchIndex(_GoogleRest, ManagedVectorIndex):
         and an id of another document must stay. Ids of another form need the
         mapping. Without an id for the document, the
         paragraph-chunker ids '<doc>#0..N' are removed (removing an absent id is a
-        no-op), N = vertex_max_chunks_per_doc."""
+        no-op), N = vertex_max_chunks_per_doc, and VectorIndexWriteError is raised (EMP-054):
+        nobody knows whether that was all, so ingest() lists the document in failed_keys."""
+        if not self._remove(namespace, str(doc_id)):
+            limit = int(resolve_config("vertex_max_chunks_per_doc", self.config) or 256)
+            raise VectorIndexWriteError("Vertex AI Vector Search", [str(doc_id)],
+                                        f"another process wrote it, so its number of passages is not known; #0 to #{limit - 1} "
+                                        f"are removed. Name its ids in vertex_delete_ids and delete it again")
+
+    def delete_before_write(self, namespace, doc_id):
+        """The same removal before a document is written, without the error. A new document is unknown too, and
+        the service cannot tell it from one that another process wrote, so an error would stop every first
+        write. What can stay behind is the end of an older version with more than N passages: name its ids in
+        vertex_delete_ids. Logged once for each index object."""
+        if not self._remove(namespace, str(doc_id)) and not self._warned:
+            self._warned = True
+            logging.warning("VertexVectorSearchIndex: %r was not written by this process. If another one wrote a version of "
+                            "it with more than vertex_max_chunks_per_doc passages, the rest stays searchable: name the ids "
+                            "in vertex_delete_ids. This holds for every such document and is logged once.", str(doc_id))
+
+    def _remove(self, namespace: str, doc_id: str) -> bool:
+        """Remove the datapoints of the document. False: its ids are not known, and a range was guessed."""
         configured = self.config.get("vertex_delete_ids")
         if configured is None:
             configured = (self.config.get("profile_settings") or {}).get("vertex_delete_ids")
         if configured is None:
             configured = resolve_config("vertex_delete_ids", self.config)
         if isinstance(configured, dict):
-            configured = configured.get(doc_id) or configured.get(str(doc_id)) or []
+            configured = next((ids for name, ids in configured.items() if str(name) == doc_id), None) or []
         else:
             configured = [c for c in configured or []
-                          if str(c).removeprefix(f"{namespace}/").rpartition("#")[0] == str(doc_id)]
-        ids = set(self._written.get((namespace, doc_id), set()))
+                          if str(c).removeprefix(f"{namespace}/").rpartition("#")[0] == doc_id]
+        own = self._written.get((namespace, doc_id))
+        ids = set(own or ())
         ids |= {str(c) if str(c).startswith(f"{namespace}/") else f"{namespace}/{c}" for c in configured or []}
+        known = own is not None or bool(ids)
         if not ids:
             limit = int(resolve_config("vertex_max_chunks_per_doc", self.config) or 256)
             ids = {f"{namespace}/{doc_id}#{i}" for i in range(limit)}
@@ -134,19 +176,63 @@ class VertexVectorSearchIndex(_GoogleRest, ManagedVectorIndex):
         for i in range(0, len(ids), 1000):
             self._post(self._api(resolve_config("vertex_index", self.config), "removeDatapoints"),
                        {"datapoint_ids": ids[i:i + 1000]})
-        self._written.pop((namespace, doc_id), None)
+        if known:
+            self._written[(namespace, doc_id)] = set()       # so a repeated deletion is no failure
+        return known
 
-    def search(self, namespace, query_text, query_vector, top_k):
+    def _index_url(self) -> str:
+        return f"https://{self.location}-aiplatform.googleapis.com/v1/{resolve_config('vertex_index', self.config)}"
+
+    def read_description(self, namespace=None):
+        if not resolve_config("vertex_index", self.config):  # a service that only searches needs just the endpoint
+            return None
+        try:
+            return self._described(self._request("GET", self._index_url()))
+        except httpx.HTTPError as e:
+            logging.warning("VertexVectorSearchIndex: the labels of the index could not be read (%s), so its embedding "
+                            "model is not compared", e)
+            return None
+
+    @staticmethod
+    def _described(index: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        labels = index.get("labels") or {}
+        return stored_description({k: labels.get(f"e2a_{name}") for k, name in
+                                   (("embedding_model", "embedding_model"), ("dimensions", "embedding_dimensions"))})
+
+    def write_description(self, description, namespace=None):
+        index = self._request("GET", self._index_url())
+        if self._described(index) is not None:
+            return
+        entry = description_entry(description)
+        if not re.fullmatch(r"[a-z0-9_-]{1,63}", entry["embedding_model"]):
+            raise ValueError(f"{entry['embedding_model']!r} cannot be a label of a Google Cloud resource (lowercase letters, "
+                             f"digits, '_' and '-', at most 63)")
+        labels = {**(index.get("labels") or {}), "e2a_embedding_model": entry["embedding_model"],
+                  **({"e2a_embedding_dimensions": entry["dimensions"]} if "dimensions" in entry else {})}
+        # the etag makes a change by somebody else in between an error
+        self._request("PATCH", f"{self._index_url()}?updateMask=labels",
+                      {"labels": labels, **({"etag": index["etag"]} if index.get("etag") else {})})
+
+    def search(self, namespace, query_text, query_vector, top_k, filter=None):
+        fields = filter_texts(filter) if filter is not None else {}
+        if not all(fields.values()):
+            return []
         body = {"deployed_index_id": resolve_config("vertex_deployed_index_id", self.config),
                 "return_full_datapoint": True,
                 "queries": [{"neighbor_count": int(top_k), "rrf": {"alpha": 0.5},
                              "datapoint": {"feature_vector": list(query_vector),
                                            "sparse_embedding": sparse_vector(query_text),
-                                           "restricts": [{"namespace": "namespace", "allow_list": [namespace]}]}}]}
+                                           "restricts": [{"namespace": "namespace", "allow_list": [namespace]},
+                                                         *({"namespace": k, "allow_list": v} for k, v in fields.items())]}}]}
         resp = self._post(self._api(resolve_config("vertex_index_endpoint", self.config), "findNeighbors"), body)
         out = []
         for n in (resp.get("nearestNeighbors") or [{}])[0].get("neighbors", []):
             meta = dict((n.get("datapoint") or {}).get("embeddingMetadata") or {})
+            # the restricts select; this only makes sure that a passage without the field never passes
+            if not all(k in meta and set(field_texts(meta[k])) & set(v) for k, v in fields.items()):
+                continue
+            if "page" in meta:
+                meta["page"] = page_number(meta["page"])
             out.append({**meta, "chunk_id": meta.get("chunk_id") or n["datapoint"]["datapointId"],
                         "text": meta.pop("text", ""), "score": float(n.get("distance", 0.0)),
                         "sparse": n.get("sparseDistance")})
@@ -251,8 +337,8 @@ class _AmbientIdToken:
 
 class IAPGatewayTool(ManagedMCPGatewayTool):
     """An MCP server on Cloud Run behind IAP (or Apigee): a Google-signed ID token for the
-    service's audience; kwargs['gateway_token'] overrides per call. The token is kept per
-    audience until `workload_token_refresh_seconds` (300) before it expires."""
+    service's audience; kwargs['gateway_token'] overrides per call, and `require_user` demands it.
+    The token is kept per audience until `workload_token_refresh_seconds` (300) before it expires."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -271,6 +357,7 @@ class IAPGatewayTool(ManagedMCPGatewayTool):
             return self._id_tokens.headers(endpoint, scope=endpoint.split("/mcp")[0])
 
     async def _send_request(self, endpoint, body, token=None, timeout=None, config=None, **kwargs):
+        self._check_call(config, kwargs)                         # before the service's own token is fetched
         if kwargs.get("auth_headers") is None:
             kwargs["auth_headers"] = (self._auth_headers(endpoint, config, **kwargs)
                                       or await asyncio.to_thread(self._id_token_headers, endpoint))

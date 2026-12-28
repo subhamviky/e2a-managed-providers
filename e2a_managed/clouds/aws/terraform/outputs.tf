@@ -22,3 +22,8 @@ output "DYNAMODB_STATE_TABLE" {
 output "TIER2_ROLE_ARN" {
   value = aws_iam_role.tier2.arn
 }
+
+# not a profile variable: the queue name that the application gives to the message broker
+output "TASK_QUEUE" {
+  value = aws_sqs_queue.tasks.name
+}

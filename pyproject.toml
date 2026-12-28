@@ -4,17 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "e2a-managed-providers"
-version = "0.5.0"
+version = "0.6.0"
 description = "Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the vendor-neutral E2A contracts, selected by configuration."
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
   # The E2A contracts this package implements. Pin the same tag the projects use.
-  "e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.23.0",
+  "e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@v1.25.0",
   # E2A's cloud adapters and cloud profiles (stores, broker, secret store, identity claims), which
   # every provider profile extends. Their cloud SDKs come with the extras below: each cloud's extra
   # installs what its cloud profile binds.
-  "e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.23.0#subdirectory=adapters",
+  "e2a-adapters @ git+https://github.com/subhamviky/e2a-framework.git@v1.25.0#subdirectory=adapters",
   "pyyaml>=6.0",
   "httpx>=0.27",
 ]
@@ -24,19 +24,24 @@ dependencies = [
 e2a_managed = "e2a_managed"
 
 # Each provider's SDKs are optional: a deployment installs only the profile it runs.
+# The upper limit is the next major version of what CI tests, so that a new major version comes in with a
+# change here (EMP-030). .github/workflows/newest-sdks.yml tries the newest versions without limits every week.
 [project.optional-dependencies]
-anthropic-aws = ["anthropic[bedrock,aws]>=2.0", "boto3>=1.40"]
-openai-azure = ["openai>=3.0", "e2a-managed-providers[azure]"]
-google-vertex = ["google-genai>=3.0", "e2a-managed-providers[gcp]"]
-gemini-api = ["google-genai>=3.0", "e2a-managed-providers[gcp]"]   # GCP-01: Gemini Developer API, free tier
-ogx = ["openai>=3.0", "boto3>=1.40"]
+anthropic-aws = ["anthropic[bedrock,aws]>=2.0,<3", "boto3>=1.40,<2"]
+openai-azure = ["openai>=3.0,<4", "e2a-managed-providers[azure]"]
+google-vertex = ["google-genai>=3.0,<4", "e2a-managed-providers[gcp]"]
+gemini-api = ["google-genai>=3.0,<4", "e2a-managed-providers[gcp]"]   # GCP-01: Gemini Developer API, free tier
+ogx = ["openai>=3.0,<4", "boto3>=1.40,<2"]
 meta-llama = ["e2a-managed-providers[ogx]"]   # alias, kept for one release
-aws = ["boto3>=1.40"]
-azure = ["azure-identity>=1.19", "azure-cosmos>=4.7", "azure-servicebus>=7.12", "azure-keyvault-secrets>=4.8"]
-gcp = ["google-auth>=2.30", "google-cloud-firestore>=2.16", "google-cloud-pubsub>=2.21", "google-cloud-secret-manager>=2.20"]
-otel = ["opentelemetry-sdk>=1.30", "opentelemetry-exporter-otlp>=1.30"]
+aws = ["boto3>=1.40,<2"]
+azure = ["azure-identity>=1.19,<2", "azure-cosmos>=4.7,<5", "azure-servicebus>=7.12,<8", "azure-keyvault-secrets>=4.8,<5"]
+gcp = ["google-auth>=2.30,<3", "google-cloud-firestore>=2.16,<3", "google-cloud-pubsub>=2.21,<3", "google-cloud-secret-manager>=2.20,<3"]
+otel = ["opentelemetry-sdk>=1.30,<2", "opentelemetry-exporter-otlp>=1.30,<2"]
+# Sessions and protocol revisions for the MCP gateway tools (EMP-045). Not in `all`: mcp 2 and
+# langchain-mcp-adapters (0.3.2 needs mcp 1) cannot be installed together, and a project may use the second.
+mcp = ["mcp>=2.4,<3"]
 all = ["e2a-managed-providers[anthropic-aws,openai-azure,google-vertex,gemini-api,ogx,otel]"]
-dev = ["pytest>=8.2", "pytest-asyncio>=0.24", "respx>=0.21", "moto[dynamodb]>=5.0", "e2a-managed-providers[all]"]
+dev = ["pytest>=8.2", "pytest-asyncio>=0.24", "respx>=0.21", "moto[dynamodb]>=5.0", "e2a-managed-providers[all,mcp]"]
 
 [tool.setuptools.packages.find]
 include = ["e2a_managed*"]

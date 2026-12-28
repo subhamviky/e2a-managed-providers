@@ -5,17 +5,37 @@ Azure: Azure Monitor OpenTelemetry -> Application Insights; GCP: Cloud Trace / C
 Logging OTLP endpoints). So one BaseObservability subclass serves all of them; a cloud
 subclass only adds its resource attributes. Without the OTel SDK installed (CI, offline
 runs) it falls back to structured logging, never to a no-op.
+
+    metrics   e2a.llm.inference_total, e2a.llm.tokens (direction: input, output, cache_read, cache_write)
+              and e2a.llm.cost_usd for each model call, by service, agent, model and status; also by tenant
+              when `otel_metrics_tenant_label` is set
+    traces    one span each for the agent run, the model call and the tool call, with its real times and
+              its error; names and attributes follow the OpenTelemetry GenAI conventions, which are still
+              in development, else e2a.*. All text is masked (e2a.evals.redact) before it is exported
+
+The application sets up the OpenTelemetry SDK (providers, exporter, resource); this class uses the global
+providers and exports nothing without them.
 """
+import contextlib
 import json
 import logging
+import threading
 from typing import Any, Dict, FrozenSet, List, Optional
 
 from e2a import BaseObservability, resolve_config
+from e2a.evals import redact
+
+try:
+    from e2a import SpanHandle
+except ImportError:                                    # E2A before v1.25.0: it opens no spans
+    SpanHandle = object
 
 from . import config_keys  # noqa: F401
 from .capabilities import Capability
 
 log = logging.getLogger("e2a.managed.telemetry")
+
+_UNITS = {"e2a.llm.tokens": "{token}", "e2a.llm.cost_usd": "USD"}
 
 
 class ManagedObservability(BaseObservability):
@@ -31,6 +51,8 @@ class ManagedObservability(BaseObservability):
             self._tracer, self._meter = trace.get_tracer("e2a"), metrics.get_meter("e2a")
         except ImportError:
             pass
+        self._instruments: Dict[str, Any] = {}
+        self._lock = threading.Lock()
         self.shipped: List[dict] = []                  # last batch, for tests and debugging
 
     def _resource(self) -> Dict[str, str]:
@@ -42,19 +64,101 @@ class ManagedObservability(BaseObservability):
             log.log(logging.ERROR if entry.get("level") == "ERROR" else logging.INFO,
                     json.dumps({**self._resource(), **entry}, default=str))
 
+    # ------------------------------------------------------------ metrics
+    def _instrument(self, kind: str, name: str) -> Any:
+        """Each instrument is created once per engine; `kind` is counter, histogram or gauge."""
+        with self._lock:
+            if name not in self._instruments:
+                self._instruments[name] = getattr(self._meter, f"create_{kind}")(name, unit=_UNITS.get(name, "1"))
+            return self._instruments[name]
+
+    def _labels(self, dimensions, config) -> Dict[str, Any]:
+        """The tenant is left out: one time series for each tenant is slow and dear with many of them."""
+        tenant = resolve_config("otel_metrics_tenant_label", {**self.config, **(config or {})})
+        return {"service": self.service_name, **{k: v for k, v in (dimensions or {}).items()
+                                                 if v is not None and (tenant or k != "tenant_id")}}
+
+    def _emit(self, kind: str, method: str, name: str, value: float, dimensions, config) -> None:
+        labels = self._labels(dimensions, config)
+        if self._meter is None:
+            log.info(json.dumps({"metrics": {name: value}, **labels, **self._resource()}, default=str))
+        else:
+            getattr(self._instrument(kind, name), method)(value, labels)
+
     def _emit_metrics(self, metrics, config, **kwargs) -> None:
         if self._meter is None:
             log.info(json.dumps({"metrics": metrics, **self._resource()}))
             return
         for name, value in metrics.items():
-            self._meter.create_counter(f"e2a.{name}").add(value, {"service": self.service_name})
+            self._emit("counter", "add", f"e2a.{name}", value, None, config)
+
+    def _emit_counter(self, name, value, dimensions=None, config=None, **kwargs) -> None:
+        self._emit("counter", "add", name, value, dimensions, config)
+
+    def _emit_histogram(self, name, value, dimensions=None, config=None, **kwargs) -> None:
+        self._emit("histogram", "record", name, value, dimensions, config)
+
+    def _emit_gauge(self, name, value, dimensions=None, config=None, **kwargs) -> None:
+        self._emit("gauge", "set", name, value, dimensions, config)
+
+    # ------------------------------------------------------------ traces
+    @contextlib.contextmanager
+    def span(self, kind: str, name: str, attributes: Optional[Dict[str, Any]] = None):
+        """A real span around the agent run, the model call or the tool call that E2A is doing (EMP-050).
+        It is a child of the span that is current, so an HTTP server's span stays the root."""
+        if self._tracer is None:
+            yield SpanHandle()
+            return
+        from opentelemetry.trace import SpanKind
+        facts = {k: v for k, v in self.cloud_resource.items() if k.startswith("cloud.")} if kind == "run" else {}
+        # no exception is recorded by OpenTelemetry itself: its message and stack trace are not masked
+        with self._tracer.start_as_current_span(
+                redact(name), kind=SpanKind.CLIENT if kind == "model" else SpanKind.INTERNAL,
+                attributes=_masked({**facts, **(attributes or {})}),
+                record_exception=False, set_status_on_exception=False) as span:
+            handle = _Span(span)
+            try:
+                yield handle
+            except Exception as error:          # E2A reports its errors itself; this is for other callers
+                handle.record_error(type(error).__name__, str(error))
+                raise
 
     def _export_traces(self, correlation_id, logs, config, **kwargs) -> None:
+        """The spans are made while the work is done (see span). The log of the run is added, masked, to
+        the span of the application that is still open, such as that of the HTTP request; no span of its
+        own is made for it."""
         if self._tracer is None:
             return
-        with self._tracer.start_as_current_span("e2a.request") as span:
-            span.set_attribute("e2a.correlation_id", correlation_id)
-            span.set_attribute("e2a.tenant_id", str(kwargs.get("tenant_id", "")))
+        from opentelemetry import trace
+        span = trace.get_current_span()
+        if span.is_recording():
             for entry in logs:
-                span.add_event(str(entry.get("event", "log")),
-                               {k: str(v) for k, v in entry.items() if k not in ("event",)})
+                span.add_event(redact(str(entry.get("event", "log"))),
+                               _masked({k: v for k, v in entry.items() if k != "event"}))
+
+
+def _masked(attributes: Dict[str, Any]) -> Dict[str, Any]:
+    """Attributes that OpenTelemetry accepts, with personal data and credentials replaced in every text."""
+    out = {}
+    for key, value in attributes.items():
+        if value is None:
+            continue
+        value = redact(value)
+        if isinstance(value, list) and all(isinstance(v, str) for v in value):
+            out[key] = value
+        else:
+            out[key] = value if isinstance(value, (bool, int, float)) else redact(str(value))
+    return out
+
+
+class _Span(SpanHandle):
+    def __init__(self, span: Any) -> None:
+        self._span = span
+
+    def set_attributes(self, attributes: Dict[str, Any]) -> None:
+        self._span.set_attributes(_masked(attributes))
+
+    def record_error(self, error_type: str, message: Optional[str] = None) -> None:
+        from opentelemetry.trace import Status, StatusCode
+        self._span.set_attribute("error.type", redact(str(error_type)))
+        self._span.set_status(Status(StatusCode.ERROR, redact(str(message)) if message else None))

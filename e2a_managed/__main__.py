@@ -4,6 +4,7 @@
     verify <profile>         bind every seam and check the profile's required features
     env <profile>            the environment variables a deployment of <profile> sets (.env template)
     reference                configuration reference for every managed key (markdown)
+    agents                   id, version and name of each Claude managed agent in the workspace (needs access to it)
     matrix                   capability matrix of all profiles (markdown, generated from the bindings)
     lifecycle <profile>      configured model ids against their published retirement dates
                              (exit 1 when one is retired)
@@ -11,7 +12,7 @@
 import re
 import sys
 
-from e2a import E2A_CONFIG
+from e2a import E2A_CONFIG, resolve_config
 
 from . import available_profiles, bindings_from_profile
 from .config_keys import MANAGED_KEYS
@@ -54,6 +55,14 @@ def _matrix() -> str:
     return "\n".join(rows)
 
 
+def _agents(client=None) -> str:
+    if client is None:
+        from anthropic import AnthropicAWS
+        client = AnthropicAWS(aws_region=resolve_config("aws_region"), workspace_id=resolve_config("anthropic_aws_workspace_id"))
+    rows = ["| DELEGATED_RUNTIME_ID | DELEGATED_RUNTIME_VERSION | Name |", "|---|---|---|"]
+    return "\n".join(rows + [f"| {a.id} | {a.version} | {a.name} |" for a in client.beta.agents.list()])
+
+
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help"):
@@ -71,6 +80,8 @@ def main(argv=None) -> int:
         print(f"OK: {args[1]} provides every required feature")
     elif cmd == "env":
         print(_env(args[1]))
+    elif cmd == "agents":
+        print(_agents())
     elif cmd == "matrix":
         print(_matrix())
     elif cmd == "reference":

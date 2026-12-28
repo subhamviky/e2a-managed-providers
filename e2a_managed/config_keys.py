@@ -29,6 +29,23 @@ def _bool(v: Any) -> bool:
     return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1", "yes", "on")
 
 
+def strict_bool(v: Any) -> bool:
+    """For a setting that protects something: a value that is neither yes nor no is an error, not "off"."""
+    if isinstance(v, bool):
+        return v
+    text = str(v).strip().lower()
+    if text in ("true", "1", "yes", "on"):
+        return True
+    if text in ("false", "0", "no", "off", ""):
+        return False
+    raise ValueError(f"expected true or false, got {v!r}")
+
+
+def _required_unless_false(v: Any) -> bool:
+    """For a protection that is on by default: only a clear "false" switches it off, an empty value does not."""
+    return True if str(v).strip() == "" else strict_bool(v)
+
+
 def _list(v: Any) -> List[Any]:
     if isinstance(v, (list, tuple)):
         return list(v)
@@ -66,12 +83,20 @@ MANAGED_KEYS = [
               "ManagedLLMService — the model a refusal is routed to: becomes E2A's model_routes [{on: [refusal], to: <id>}] when model_routes is not set (E2A 1.6.1)"),
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
               "provider MCP connector — [{name, url, allowed_tools, token_env}] remote MCP servers the model may call; allowed_tools (the names of the read tools) is required"),
+    ConfigKey("require_user", "MCP_GATEWAY_REQUIRE_USER", False, strict_bool, _COMMON,
+              "MCP gateway tools — True: refuse a call without gateway_token (the user's token) instead of using the configured technical identity; nothing is sent. Leave it off for jobs without a person, and for a tool that a governed E2A workflow calls: E2A v1.25.0 passes no user token there, so every call would be refused"),
     ConfigKey("embedding_model_id", "EMBEDDING_MODEL_ID", None, str, _COMMON,
               "Managed embedding models — provider model / deployment id"),
     ConfigKey("embedding_dimensions", "EMBEDDING_DIMENSIONS", None, _opt_int, _COMMON,
               "Managed embedding models — output dimensions where the model supports it"),
     ConfigKey("vector_index_name", "VECTOR_INDEX_NAME", "e2a-knowledge", str, _COMMON,
               "Managed vector indexes — index / collection name (the tenant namespace is added)"),
+    ConfigKey("chunk_max_chars", "CHUNK_MAX_CHARS", None, _opt_int, _COMMON,
+              "ParagraphIndexingPipeline — a longer paragraph is split; unset: 3 characters for each token the embedding model accepts (Titan V2 24576, gemini-embedding-001 6144), no limit for an unknown model; 0: no limit. Chinese or Japanese text needs about a third"),
+    ConfigKey("chunk_overlap_chars", "CHUNK_OVERLAP_CHARS", 200, int, _COMMON,
+              "ParagraphIndexingPipeline — characters that a piece of a split paragraph repeats from the one before (at most a quarter of the limit)"),
+    ConfigKey("chunk_join_headings", "CHUNK_JOIN_HEADINGS", False, _bool, _COMMON,
+              "ParagraphIndexingPipeline — True: a Markdown heading is a part of the text that follows it. This changes the chunks: ingest all documents again"),
     ConfigKey("rerank_model_id", "RERANK_MODEL_ID", None, str, _COMMON,
               "Managed rerankers — provider rerank model"),
     ConfigKey("delegated_runtime_id", "DELEGATED_RUNTIME_ID", None, str, _COMMON,
@@ -80,18 +105,33 @@ MANAGED_KEYS = [
               "Delegated runtimes — environment / endpoint qualifier"),
     ConfigKey("otel_service_name", "OTEL_SERVICE_NAME", "e2a-service", str, _COMMON,
               "ManagedObservability — service.name resource attribute"),
+    ConfigKey("otel_metrics_tenant_label", "OTEL_METRICS_TENANT_LABEL", False, _bool, _COMMON,
+              "ManagedObservability — add tenant_id as a label to the model metrics. Only with few tenants: every tenant makes its own time series"),
     ConfigKey("otlp_endpoint", "OTEL_EXPORTER_OTLP_ENDPOINT", None, str, _COMMON,
               "ManagedObservability — OTLP collector (ADOT, Azure Monitor agent, Cloud Trace collector)"),
+
+    ConfigKey("image_token_estimate", "IMAGE_TOKEN_ESTIMATE", 1600, int, _COMMON,
+              "context budget and quota — tokens counted for one image of a message before the call (the provider's own count follows with the answer)"),
+    ConfigKey("document_token_estimate", "DOCUMENT_TOKEN_ESTIMATE", 10000, int, _COMMON,
+              "context budget and quota — tokens counted for one document (PDF) of a message before the call; raise it for long documents"),
 
     # ---- AWS (Anthropic on Bedrock / Claude Platform on AWS, OGX on AWS)
     ConfigKey("anthropic_aws_workspace_id", "ANTHROPIC_AWS_WORKSPACE_ID", None, str, _AWS,
               "ClaudePlatformAWSLLMService — workspace of Claude Platform on AWS"),
     ConfigKey("anthropic_betas", "ANTHROPIC_BETAS", [], _list, _AWS,
               "Claude adapters — extra beta flags (e.g. mcp-client-2025-11-20)"),
+    ConfigKey("delegated_runtime_version", "DELEGATED_RUNTIME_VERSION", None, _opt_int, _AWS,
+              "ClaudeManagedAgentsRuntime — the version of the managed agent delegated_runtime_id that every session uses; unset: its latest version, with a warning"),
+    ConfigKey("delegated_runtime_version_required", "DELEGATED_RUNTIME_VERSION_REQUIRED", False, strict_bool, _AWS,
+              "ClaudeManagedAgentsRuntime — True: refuse to start with an agent id and no delegated_runtime_version (for production)"),
     ConfigKey("bedrock_guardrail_id", "BEDROCK_GUARDRAIL_ID", None, str, _AWS, "BedrockGuardrailStage"),
     ConfigKey("bedrock_guardrail_version", "BEDROCK_GUARDRAIL_VERSION", "DRAFT", str, _AWS, "BedrockGuardrailStage"),
     ConfigKey("bedrock_knowledge_base_id", "BEDROCK_KNOWLEDGE_BASE_ID", None, str, _AWS,
               "BedrockKnowledgeBaseRAGPipeline — fully managed retrieval"),
+    ConfigKey("bedrock_knowledge_base_type", "BEDROCK_KNOWLEDGE_BASE_TYPE", "vector", str, _AWS,
+              "BedrockKnowledgeBaseRAGPipeline — 'vector' (with its own vector store) or 'managed'"),
+    ConfigKey("bedrock_knowledge_base_user_required", "BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED", True, _required_unless_false, _AWS,
+              "BedrockKnowledgeBaseRAGPipeline — a managed knowledge base is searched only with retrieve(user_id=...); False: also without, for documents without rights of their own"),
     ConfigKey("s3_vector_bucket", "S3_VECTOR_BUCKET", None, str, _AWS, "S3VectorsIndex"),
     ConfigKey("bedrock_prompt_arn_prefix", "BEDROCK_PROMPT_ARN_PREFIX", None, str, _AWS,
               "BedrockPromptRegistry — prompt ids are resolved under this ARN prefix"),
@@ -109,6 +149,10 @@ MANAGED_KEYS = [
     ConfigKey("azure_search_api_key", "AZURE_SEARCH_API_KEY", None, str, _AZURE, "AzureAISearchIndex", secret=True),
     ConfigKey("azure_search_semantic_config", "AZURE_SEARCH_SEMANTIC_CONFIG", "default", str, _AZURE,
               "AzureAISearchIndex — semantic ranker configuration"),
+    ConfigKey("azure_search_filter_fields", "AZURE_SEARCH_FILTER_FIELDS", [], _list, _AZURE,
+              "AzureAISearchIndex — metadata fields that the index has as filterable Edm.String fields; they are written with each chunk and can be used in retrieve(filter=...)"),
+    ConfigKey("azure_search_candidates", "AZURE_SEARCH_CANDIDATES", 50, int, _AZURE,
+              "AzureAISearchIndex — nearest passages (k) that go into the fusion and to the semantic ranker, at least top_k"),
     ConfigKey("azure_content_safety_endpoint", "AZURE_CONTENT_SAFETY_ENDPOINT", None, str, _AZURE,
               "AzureContentSafetyStage — Prompt Shields + text analysis"),
     ConfigKey("azure_content_safety_key", "AZURE_CONTENT_SAFETY_KEY", None, str, _AZURE,
@@ -136,7 +180,7 @@ MANAGED_KEYS = [
               "'<doc>#..' of the document being deleted apply"),
     ConfigKey("vertex_max_chunks_per_doc", "VERTEX_MAX_CHUNKS_PER_DOC", 256, int, _GCP,
               "VertexVectorSearchIndex.delete — how many paragraph-chunker ids ('<doc>#0..N') to "
-              "remove for a document this process did not write and vertex_delete_ids does not name"),
+              "remove for a document this process did not write and vertex_delete_ids does not name. A deletion is then reported in failed_keys, because more may be left"),
 
     # ---- Google (Gemini Developer API, GCP-01): the free-tier route to Gemini
     ConfigKey("gemini_api_key", "GEMINI_API_KEY", None, str, _GCP,

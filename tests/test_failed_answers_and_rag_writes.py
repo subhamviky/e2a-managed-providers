@@ -155,7 +155,8 @@ async def test_gemini_stream_abnormal_finish_and_missing_finish_raise():
     with pytest.raises(ProviderResponseError):
         await collect(svc._stream(client, {"model": "gemini"}))
     svc, client = gemini_stream_service([gemini(None, "ok"), gemini("STOP", "")])
-    assert await collect(svc._stream(client, {"model": "gemini"})) == ["ok"]
+    text, closing = await collect(svc._stream(client, {"model": "gemini"}))
+    assert text == "ok" and closing["stop_reason"] == "end_turn"
 
 
 async def test_ogx_chat_stream_content_filter_is_a_refusal():
@@ -366,6 +367,8 @@ class FakeVertex:
         self.points = {}
 
     def __call__(self, request):
+        if request.method == "GET":                   # the index itself, with its labels (EMP-039)
+            return httpx.Response(200, json={})
         body = json.loads(request.content)
         self.points.update({p["datapoint_id"]: p for p in body.get("datapoints", [])})
         for i in body.get("datapoint_ids", []):
@@ -513,6 +516,9 @@ class FakeS3Vectors:
     def put_vectors(self, vectors, **_):
         self.vectors.update({v["key"]: v for v in vectors})
 
+    def get_vectors(self, keys, **_):
+        return {"vectors": [self.vectors[k] for k in keys if k in self.vectors]}
+
     def list_vectors(self, **_):
         return {"vectors": list(self.vectors.values())}
 
@@ -529,7 +535,8 @@ def test_a_document_of_more_than_500_paragraphs_can_be_replaced_on_s3_vectors(pa
     long = "\n\n".join(f"p{i}" for i in range(paragraphs))
     assert pipeline.ingest([{"id": "long.md", "text": long}], tenant_id="acme")["failed_keys"] == []
     report = pipeline.ingest([{"id": "long.md", "text": "short"}], tenant_id="acme")
-    assert report["indexed"] == 1 and report["failed_keys"] == [] and len(client.vectors) == 1
+    assert report["indexed"] == 1 and report["failed_keys"] == []
+    assert sorted(client.vectors) == ["e2a-index-description", "rag_acme/long.md#0"]       # EMP-039: which model filled it
 
 
 # ----------------------------------------------------------------- EMP-010 release gate
@@ -566,7 +573,7 @@ def test_a_project_can_opt_out_and_the_report_invents_no_score(where, key, value
         **(off if where == "call" else {}))
     assert report["status"] == "SUCCESS", report.get("error")
     assert report["deployment_metadata"]["rag_evaluation"] == "NOT_EVALUATED"
-    assert math.isnan(report["rag_eval_score"])
+    assert report["rag_eval_score"] is None and report["stages"]["ragas_gate"] == "NOT_CONFIGURED"
 
 
 def test_a_missing_attack_set_is_incomplete_too_and_only_e2as_setting_covers_both():
@@ -581,7 +588,30 @@ def test_a_missing_attack_set_is_incomplete_too_and_only_e2as_setting_covers_bot
     assert both["status"] == attacks["status"] == "INCOMPLETE"
     assert "no rag_eval function is bound" in both["error"] and "no cases for dynamic_security:" in both["error"]
     assert "rag_eval" not in attacks["error"] and "dynamic_security" in attacks["error"]
+    assert "deployment_metadata" not in attacks
     assert run(release_gate_allow_missing_evals=True)["status"] == "SUCCESS"
+
+
+@pytest.mark.parametrize("project", [{"release_rag_eval_required": False}, {"release_gate_allow_missing_evals": True}])
+def test_an_opt_out_leaves_the_callers_config_as_it_was_also_when_the_run_fails(project):
+    """The config of a run may be used again, for a project that did not opt out."""
+    class Failing(ManagedReleasePipeline):
+        def _compile_artifact(self, artifact_name, config, **kwargs):
+            return False
+
+    class FailedAttack(ManagedReleasePipeline):
+        def _run_dynamic_security_checks(self, config, **kwargs):
+            return False
+    for before in ({"faithfulness_threshold": 0.5}, {"release_gate_allow_missing_evals": False}):
+        config, own = dict(before), {k: v for k, v in project.items() if k not in before}
+        for kind in (Failing, FailedAttack):
+            assert kind(project, profile=None).run_pipeline(config, skip_tests=True)["status"] == "FAILED"
+            assert config == before
+        pipeline = ManagedReleasePipeline(project, profile=None)
+        for _ in range(2):
+            status = pipeline.run_pipeline(config, skip_tests=True)["status"]
+            assert status == ("SUCCESS" if own else "INCOMPLETE") and config == before      # the run's own value wins
+        assert ManagedReleasePipeline({}, profile=None).run_pipeline(config, skip_tests=True)["status"] == "INCOMPLETE"
 
 
 def test_an_opt_out_does_not_switch_off_an_evaluation_that_is_bound():
@@ -602,7 +632,7 @@ def test_an_evaluation_that_cannot_score_is_incomplete_unless_the_project_opts_o
         assert report["status"] == "INCOMPLETE" and "NaN" in report["error"]
         assert "deployment_metadata" not in report
     else:
-        assert report["status"] == "SUCCESS" and math.isnan(report["rag_eval_score"])
+        assert report["status"] == "SUCCESS" and report["rag_eval_score"] is None
         assert report["deployment_metadata"]["rag_evaluation"] == "NOT_EVALUATED"
 
 
