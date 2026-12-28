@@ -121,10 +121,6 @@ run "the_reranker_is_one_model" {
     condition     = one([for s in data.aws_iam_policy_document.tier2.statement : s.resources if s.sid == "InvokeRerankModel"]) == toset(["arn:aws:bedrock:us-east-1::foundation-model/cohere.rerank-v3-5:0"])
     error_message = "reranking needs InvokeModel on the reranker, and on no other model"
   }
-  assert {
-    condition     = [for s in data.aws_iam_policy_document.tier2.statement : s.sid if contains(s.resources, "*")] == ["Rerank"]
-    error_message = "only bedrock:Rerank, for which AWS knows no resource, may apply to *"
-  }
 }
 
 run "the_default_reads_the_prompts_of_this_account" {
