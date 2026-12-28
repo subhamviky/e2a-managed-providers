@@ -83,6 +83,7 @@ screen → _prepare → decide → _apply_policy → _build_messages
 * Runtimes that call tools themselves (AgentCore, Agent Engine) reach only the read
   targets declared in the gateway's IaC.
 * The run is bounded by `delegated_max_turns` and by E2A's request deadline.
+
 * A Claude managed agent runs in the version named by `delegated_runtime_version`. Without it every
   session uses the latest version: a warning says so at start, and
   `delegated_runtime_version_required` refuses to start.
@@ -115,7 +116,7 @@ form for raises `UnsupportedContentError` before anything is sent.
   replay server, not to a live service. Whether a model, or a server behind OGX, reads images or PDFs
   is up to that model. Whether Bedrock accepts a `url` or a `file_id` was not confirmed.
 
-## Tokens and cost
+## Tokens, cost, metrics and traces
 
 * Every result has `usage` with `input_tokens`, `output_tokens`, `cache_read_tokens` and
   `cache_write_tokens`. They do not overlap: `input_tokens` is the input at the normal price. OpenAI and
@@ -124,6 +125,13 @@ form for raises `UnsupportedContentError` before anything is sent.
 * There is one price for each kind. Different prices for long prompts, for a cache of one hour or for
   a priority tier are not covered, and storage of a Gemini context cache is not part of a call.
 * A stream ends with the same facts for `process_inference_stream(..., include_result=True)`.
+* Metrics: `e2a.llm.inference_total`, `e2a.llm.tokens` (label `direction`) and `e2a.llm.cost_usd`, by
+  service, agent, model and status. The tenant is a label only with `otel_metrics_tenant_label`.
+* Traces: one span each for the agent run, the model call and each tool call, with real times and the
+  error, named after the OpenTelemetry GenAI conventions (still in development). All text in them is
+  masked with `e2a.evals.redact`: e-mail addresses, card, phone and US social security numbers and
+  bearer tokens. Names and postal addresses are not recognised.
+* The application sets up the OpenTelemetry SDK. Its providers and exporter decide where the data goes.
 
 ## Composition (the reusable part)
 

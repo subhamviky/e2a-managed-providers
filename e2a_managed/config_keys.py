@@ -80,6 +80,8 @@ MANAGED_KEYS = [
               "Delegated runtimes — environment / endpoint qualifier"),
     ConfigKey("otel_service_name", "OTEL_SERVICE_NAME", "e2a-service", str, _COMMON,
               "ManagedObservability — service.name resource attribute"),
+    ConfigKey("otel_metrics_tenant_label", "OTEL_METRICS_TENANT_LABEL", False, _bool, _COMMON,
+              "ManagedObservability — add tenant_id as a label to the model metrics. Only with few tenants: every tenant makes its own time series"),
     ConfigKey("otlp_endpoint", "OTEL_EXPORTER_OTLP_ENDPOINT", None, str, _COMMON,
               "ManagedObservability — OTLP collector (ADOT, Azure Monitor agent, Cloud Trace collector)"),
 
