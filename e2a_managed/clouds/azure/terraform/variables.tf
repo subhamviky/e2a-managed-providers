@@ -56,3 +56,15 @@ variable "search_index" {
   type    = string
   default = "e2a-knowledge"
 }
+
+variable "task_queue" {
+  type        = string
+  description = "Name of the Service Bus queue for tasks, in the tenant's own namespace."
+  default     = "e2a-tasks"
+}
+
+variable "dlq_max_receives" {
+  type        = number
+  description = "Deliveries before Service Bus itself parks a message. Keep it above consumer_max_deliveries (5): E2A parks a message with its own reason, Service Bus with MaxDeliveryCountExceeded."
+  default     = 10
+}
