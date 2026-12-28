@@ -1,5 +1,6 @@
 # Deploys an AWS profile (anthropic_bedrock, anthropic_claude_platform_aws, ogx_aws).
-# Inert until the repository variable E2A_DEPLOY_ENABLED is 'true' and an OIDC role exists.
+# Inert until the repository variable E2A_DEPLOY_ENABLED is 'true' and an OIDC role exists. It also needs
+# a place for Terraform's state: TF_STATE_BUCKET, TF_STATE_REGION, TF_STATE_LOCK_TABLE (docs/TERRAFORM_STATE.md).
 name: deploy-aws
 on:
   workflow_dispatch:
@@ -10,6 +11,10 @@ on:
       tenant:
         default: acme
       live_smoke:
+        type: boolean
+        default: false
+      check_bindings:
+        description: Use each store, the queue and the secrets once after the installation (before a consumer runs)
         type: boolean
         default: false
       skip_rag_eval:
@@ -26,8 +31,28 @@ jobs:
     if: vars.E2A_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: ${{ inputs.profile }}
+    concurrency: deploy-aws-${{ inputs.tenant }} # one deployment of a tenant at a time
     steps:
       - uses: actions/checkout@v4
+      - name: Terraform's state has a place outside this runner
+        env:
+          TENANT: ${{ inputs.tenant }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_REGION: ${{ vars.TF_STATE_REGION }}
+          TF_STATE_LOCK_TABLE: ${{ vars.TF_STATE_LOCK_TABLE }}
+        run: |
+          if ! [[ "$TENANT" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::Nothing was deployed. The tenant may have a-z, 0-9 and hyphens only; it names the state and the resources."
+            exit 1
+          fi
+          missing=""
+          for name in TF_STATE_BUCKET TF_STATE_REGION TF_STATE_LOCK_TABLE; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Nothing was deployed. Set these variables first (docs/TERRAFORM_STATE.md):$missing"
+            exit 1
+          fi
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
@@ -41,10 +66,38 @@ jobs:
           RELEASE_RAG_EVAL_REQUIRED: ${{ !inputs.skip_rag_eval }}
         run: python -c "from e2a_managed import bindings_from_profile as b; import sys; r=b('${{ inputs.profile }}').release_pipeline.run_pipeline({'faithfulness_threshold':0.8}); print(r['status'], r.get('error', '')); sys.exit(r['status']!='SUCCESS')"
       - name: Landing-zone variables from the profile
+        env:
+          E2A_SECRET_HEADERS: ${{ vars.E2A_SECRET_HEADERS }} # the role may read the secrets named here
         run: python -c "from e2a_managed import bindings_from_profile as b; x=b('${{ inputs.profile }}'); type(x.infra_provisioner)(x.config(), out_dir='e2a_managed/clouds/aws/terraform').provision_landing_zone('${{ inputs.tenant }}','POOL','HIGH', config=x.profile.config)"
       - uses: hashicorp/setup-terraform@v3
-      - working-directory: e2a_managed/clouds/aws/terraform
-        run: terraform init && terraform plan -out plan.tfplan && terraform apply -auto-approve plan.tfplan
+        with:
+          terraform_version: 1.9.8 # the version that ci.yml tests with
+          terraform_wrapper: false # its extra output would end up in the role's ARN below
+      - name: Terraform
+        working-directory: e2a_managed/clouds/aws/terraform
+        env:
+          TENANT: ${{ inputs.tenant }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_STATE_REGION: ${{ vars.TF_STATE_REGION }}
+          TF_STATE_LOCK_TABLE: ${{ vars.TF_STATE_LOCK_TABLE }}
+          TF_VAR_alarm_topic_arns: ${{ vars.ALARM_TOPIC_ARNS || '[]' }}
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="key=e2a-managed-providers/aws/$TENANT.tfstate" \
+            -backend-config="region=$TF_STATE_REGION" \
+            -backend-config="dynamodb_table=$TF_STATE_LOCK_TABLE"
+          terraform plan -input=false -lock-timeout=5m -out plan.tfplan
+          terraform apply -input=false -lock-timeout=5m plan.tfplan
+      - name: Use each infrastructure binding once, and ask IAM whether the Tier-2 role may do the same
+        if: inputs.check_bindings
+        env:
+          E2A_PROVIDER_PROFILE: ${{ inputs.profile }}
+          E2A_SECRET_HEADERS: ${{ vars.E2A_SECRET_HEADERS }}
+          TENANT: ${{ inputs.tenant }}
+        run: |
+          python examples/aws_bindings_check.py --variables "e2a_managed/clouds/aws/terraform/$TENANT.auto.tfvars.json" \
+            --role "$(terraform -chdir=e2a_managed/clouds/aws/terraform output -raw TIER2_ROLE_ARN)"
       - name: Claude Managed Agents (ant apply)
         if: inputs.profile == 'anthropic_claude_platform_aws'
         working-directory: e2a_managed/providers/anthropic_aws/managed_agents

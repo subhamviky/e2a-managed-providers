@@ -184,9 +184,9 @@ e2a_managed/                     the vendor half; the neutral half is E2A's (doc
     gcp/    services.py  terraform/ (+ extensions/)
 java/                            LlmService adapters for e2a-core (Java) on the official SDKs; CI builds them
                                  against e2a-java 1.23.0; released with their own tag, java-v0.2.0
-examples/                        run_landscape.py, run_project_suites.sh, live_smoke.py
+examples/                        run_landscape.py, run_project_suites.sh, live_smoke.py, aws_bindings_check.py
 .github/workflows/               ci.yml (no accounts), deploy-{aws,azure,gcp}.yml (OIDC, inert by default)
-docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALLENGES, UPSTREAM
+docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALLENGES, TERRAFORM_STATE, UPSTREAM
 ```
 
 ## Evidence
@@ -201,7 +201,7 @@ Everything below runs with no account (in CI on every push):
 | The three projects' **own** test suites, at their latest `main`, each in its own venv with this package and its E2A (v1.7.0 or later) installed over the project's pins, with the model binding swapped to each of the 5 profiles; O2C and audit-ai a second time with their state on the Firestore and Cosmos DB emulators | O2C 45 + 45, reconciliation 44, audit-ai 26 + 29, on every profile; no project file changed. CI writes the full table to each run's summary (`EVIDENCE_FILE`). |
 | Landscape scenario per profile (`examples/run_landscape.py`): policy answer, payment exceptions, order placed, order paused for four-eyes approval, audit finding flagged and explained | all 5 profiles |
 | Java adapters (anthropic-java, openai-java, google-genai) against local wire replay | 14 tests, run in CI |
-| Terraform `fmt`, `validate` and `test` with mock providers, every module | AWS 3, GCP 2, Azure 2 tests pass (locally and in CI) |
+| Terraform `fmt`, `validate` and `test` with mock providers, every module | AWS 7, GCP 2, Azure 2 tests pass (in CI) |
 
 ### Supported E2A versions
 

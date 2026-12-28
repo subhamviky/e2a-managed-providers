@@ -38,7 +38,7 @@ class AWSInfraProvisioner(TerraformInfraProvisioner):
 
     def _define_data_perimeter_substrate(self, networks, tenant_id, tenancy_model, config=None, **kwargs):
         suffix = f"-{tenant_id}" if tenancy_model == "SILO" else ""
-        return {"intake_topic": f"e2a-intake{suffix}", "task_queue": f"e2a-tasks{suffix}", "dlq_max_receives": 3,
+        return {"intake_topic": f"e2a-intake{suffix}", "task_queue": f"e2a-tasks{suffix}", "dlq_max_receives": 10,
                 "idempotency_table": f"e2a-idempotency{suffix}", "checkpoint_table": f"e2a-checkpoints{suffix}"}
 
     def _define_compute_tiers(self, networks, data_meta, config=None, **kwargs):
@@ -48,7 +48,10 @@ class AWSInfraProvisioner(TerraformInfraProvisioner):
     def _define_iam_governance_framework(self, compute, data_meta, config=None, **kwargs):
         return {"tier1": ["sns:Publish (intake topic)"],
                 "tier2": ["bedrock:InvokeModel*", "bedrock:ApplyGuardrail", "bedrock:Rerank", "s3vectors:QueryVectors",
-                          "dynamodb:GetItem/PutItem (state tables)", "bedrock-agentcore:InvokeAgentRuntime"],
+                          "dynamodb:GetItem/PutItem/UpdateItem/DeleteItem (state tables)", "dynamodb:Query (outbox)",
+                          "sqs:Send/Receive/Delete (task queue and its -dlq)",
+                          "secretsmanager:GetSecretValue (named tool secrets)",
+                          "bedrock-agentcore:InvokeAgentRuntime"],
                 "tier4": ["sqs:ReceiveMessage", "s3vectors:PutVectors/DeleteVectors", "bedrock:InvokeModel (embeddings)"]}
 
     def _managed_ai_resources(self, config):
@@ -65,7 +68,10 @@ class AWSInfraProvisioner(TerraformInfraProvisioner):
                 "embedding_model_id": tm["managed_ai"]["embedding_model_id"],
                 "vector_index_name": tm["managed_ai"]["s3_vector_index"],
                 "idempotency_table": tm["data_perimeter"]["idempotency_table"],
-                "checkpoint_table": tm["data_perimeter"]["checkpoint_table"]}
+                "checkpoint_table": tm["data_perimeter"]["checkpoint_table"],
+                "task_queue": tm["data_perimeter"]["task_queue"],
+                "dlq_max_receives": tm["data_perimeter"]["dlq_max_receives"],
+                "tool_secrets": sorted({s["secret"] for s in resolve_config("secret_headers", config) or []})}
 
 
 class AWSReleasePipeline(ManagedReleasePipeline):
