@@ -12,6 +12,10 @@ Terraform remembers in its state what it has created. Each run is on a new machi
 
 The three AWS profiles of one tenant share a state, because their resources have the same names. AWS uses a DynamoDB table because these modules are tested with Terraform 1.9.8, and S3 locks without a table only from 1.10. The workflows install the same 1.9.8.
 
+**One tenant per AWS account and region.** `deploy-aws` uses the tenancy `POOL`, in which the tables and the queue have the
+same names for every tenant, but each tenant has a state of its own. A second tenant in the same account and region
+therefore fails on the names that exist already.
+
 ## Create the storage, once
 
 **A state can contain secrets as plain text.** Keep the storage private and versioned, and let only the deployment identity and the few people who repair deployments read it. All three clouds encrypt it by default.

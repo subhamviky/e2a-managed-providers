@@ -2,6 +2,109 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.6.0
+
+A picture reaches the model, a filter limits the search, and cost, time and errors are visible. **Several defaults change. Read "To upgrade" first.** Nothing here was tried in a real cloud account.
+
+**Versions**
+
+- **Pin E2A core v1.25.0 and adapters 1.16.0.** It installs together with orchestration v0.5.4 and A2C v1.20.0. The Java module is unchanged (java-v0.2.0). What matters here:
+  - `retrieve()` refuses an unknown argument, and a filter that the index does not support;
+  - a tenant or table name that contains `#` has a new key in the DynamoDB, Firestore and Cosmos DB stores;
+  - the firewall searches every text field of a request for injected instructions; name exceptions with `trusted_fields`.
+
+**Release gate**
+
+- **`release_rag_eval_required: false` works with E2A v1.24.0 and later.** E2A now fails a score of NaN, which this package used for "not evaluated". The report of such a release now has an empty `rag_eval_score` (it was NaN) and `ragas_gate: NOT_CONFIGURED` (it was `PASSED`); the deployment metadata says `NOT_EVALUATED`, as before. The setting covers only the RAG evaluation: a pipeline of your own without attack cases stays INCOMPLETE.
+
+**Messages, tokens and streams**
+
+- **Images and PDF documents reach the model (EMP-023). Behaviour change.** A message with a list of parts was sent as the printed form of that list, so the model never saw the image, and no error appeared. Text, image and document parts of a user or tool message are now sent in each provider's own form, as base64 data, as a URL or as a file id where the provider has one (table in [ARCHITECTURE.md](docs/ARCHITECTURE.md)). Every other part raises `UnsupportedContentError` before anything is sent. The context budget and the quota count `image_token_estimate` (1,600) and `document_token_estimate` (10,000) instead of the length of the base64 text. E2A's checks and the managed guardrails do not read what is inside an image or a PDF. Checked against the SDKs' types and a replay server, not against live services.
+- **`cost_usd` is right for every provider, with cached tokens (EMP-025). Behaviour change: recorded costs rise.** Claude, OpenAI and OGX priced every token as input. Every result now has a `usage` of four counts that do not overlap: `input_tokens` (at the normal price), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`. The delegated runtimes report them too. `usage.input_tokens` of Gemini no longer contains the cached tokens, and `tokens_used` of Claude now does. One price for each kind: higher prices for long prompts, one-hour caches or priority tiers are not covered.
+- **A stream ends with its stop reason, tool calls and usage (E2A-063, the adapters' side).** Read them with E2A's `process_inference_stream(..., include_result=True)`; without the option a caller gets only text, as before. The OGX adapter now asks for the usage with `stream_options`.
+
+**Managed agents**
+
+- **The version of a Claude managed agent can be pinned (EMP-035).** A session named only the agent id, which means its latest version, so a change of the agent reached the application without a release. Set `delegated_runtime_version`. Without it nothing changes, except one warning. `delegated_runtime_version_required: true` refuses to start without it; use it in production. `python -m e2a_managed agents` lists ids and versions, and `deploy-aws.yml` writes them into its summary (not tried in a real workspace).
+
+**Metrics and traces**
+
+- **Calls, tokens and cost of the model reach the metrics (EMP-049).** `e2a.llm.inference_total`, `e2a.llm.tokens` and `e2a.llm.cost_usd`, by service, agent, model and status. The tenant is a label only with `otel_metrics_tenant_label`: with many tenants it makes many time series.
+- **Traces show times and errors, and their text is masked (EMP-050). Security. Behaviour change.** The agent run, the model call and each tool call now have their own span, with names of the OpenTelemetry GenAI conventions. The single span `e2a.request`, made after the run with a copy of the message log, is gone. When the application has a span open, such as that of the HTTP request, the log is added to it as events. Names, attributes, events and error messages are masked with `e2a.evals.redact` before they are exported. The gateway tools switch off the spans of the MCP client, which carried the server's error text unmasked. The masking knows e-mail addresses, card, phone and US social security numbers and bearer tokens, not the names of people.
+
+**Dependencies and tests**
+
+- **This package still runs beside an earlier E2A that a project pins,** as far as the model adapters and the gateway tools go (tested with the three projects on E2A v1.22.0).
+- **Each SDK stops before its next major version (EMP-030).** The new workflow `newest-sdks.yml` runs the offline tests every Monday with the newest versions, without these limits. It blocks nothing.
+- The offline replay (`e2a_managed/offline.py`) streams tool calls, and a responder can give the `usage` of an answer.
+- The Cosmos emulator test no longer fails when the emulator refuses to delete the test container after the contract has passed.
+
+**Retrieval**
+
+- **A filter limits the search inside a tenant (E2A-065). Security. Behaviour change.** `retrieve(filter={"department": "hr"})` was accepted and ignored. It is now part of the query of S3 Vectors, Azure AI Search, Vertex Vector Search, OGX and Bedrock Knowledge Bases, together with the tenant. Azure can filter only by fields that the index has: name them in `azure_search_filter_fields`, else the call is refused. An unknown argument of `retrieve()` raises a `TypeError`.
+- **Every hit can say its source, page and version (EMP-037).** `ParagraphIndexingPipeline` stores `source`, `page`, `version` and the fields of `metadata` of a document. Bedrock Knowledge Bases returns the address and the page of the service; both were dropped. An address can be confidential: show it only to callers who may open the document.
+- **The groundedness score sees negations and changed figures (EMP-038). Behaviour change.** "Refunds are not issued within 14 days" and "within 41 days" scored 1.0 against "Refunds are issued within 14 days". Both are now 0. The older measure is `word_overlap()`. It is still a comparison of words, for English negations only; the docstring of `lexical_groundedness()` lists what it cannot see.
+- **Another embedding model is refused on a filled index (EMP-039). Behaviour change.** The first ingestion into an empty S3 Vectors or Azure index stores the model with it. A different model then raises a `ValueError`. An index without an entry gives a warning and works as before. On Vertex the entry is two labels that you store once by hand. OGX needs none, because a store embeds both passages and questions with its own model.
+- **A long paragraph is split (EMP-042). Behaviour change.** The limit is `chunk_max_chars`, by default 3 characters for each token that the embedding model accepts, with an overlap of `chunk_overlap_chars` (200). Shorter paragraphs keep their chunk ids. `chunk_join_headings` puts a Markdown heading before its text; it is off.
+- **The reranker chooses from 20 passages, not from 5 (EMP-043). Behaviour change.** This is E2A's new `rag_candidates`. Azure takes 50 nearest passages into its fusion and semantic ranker (`azure_search_candidates`); it was four times the number of results.
+- **Bedrock: managed knowledge bases, and the reranker works (EMP-040).** `bedrock_knowledge_base_type: managed` sends the request in the managed form with the user of `retrieve(user_id=...)`, so that the service applies the rights of the documents. Take the id from a verified token. Without it the call is refused, unless `bedrock_knowledge_base_user_required` is false; an empty value counts as true. `BedrockKnowledgeBaseRAGPipeline(config, reranker=...)` uses the reranker, and `rerank_top_n` from the settings counts.
+- **Vertex: a deletion that may be incomplete is reported (EMP-054). Behaviour change.** Deleting a document that another process wrote removes the ids `#0` to `#255` and now puts the document in `failed_keys`. With `vertex_delete_ids`, or for a document that this process wrote, it succeeds as before. Writing a document still succeeds, because a new document cannot be told from one that another process wrote; a warning is logged once.
+- **No index here keeps change numbers (E2A-064).** None of the services can compare a number and replace a whole document in one step. A document with a `change_number` therefore goes to `failed_keys`. `ParagraphIndexingPipeline` passes the numbers on to an index of your own that keeps them.
+
+Nothing of this was tried in a real cloud account. The requests were checked against the SDKs' types and stand-ins.
+
+**MCP gateway tools**
+
+- **The gateway tools work with servers that have sessions, and with protocol revision 2026-07-28 (EMP-045).** Until now they sent one bare `tools/call`, which a server with sessions refuses with 400. Install the new extra `e2a-managed-providers[mcp]` (mcp 2.4 or later), and the official MCP client agrees on the revision and starts the session. **Behaviour change when mcp 2.4 or later is installed:** the first call to a server sends one or more extra requests, and a gateway that answers nothing but `tools/call` no longer works; inject an httpx transport to keep the plain call. `mcp_client_protocol_version` (E2A v1.25.0) demands one revision. A session belongs to one server, tenant, identity and token. A material call is still sent once, and a lost answer is `UNKNOWN`. Without the extra nothing changes, except that the 400 now says what to install. An injected transport must be an httpx2 one for the MCP client. mcp 2 and langchain-mcp-adapters 0.3.2 cannot be installed together, so the extra is in `dev`, not in `all`. Tested against the server of mcp 2.4.1 in a local process with the revisions 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28; not with a gateway in a cloud account.
+- **`require_user` refuses a gateway call without the user's token (EMP-052). Security. Off by default.** Without `gateway_token` a call goes out with the configured technical identity (`auth_token`, or the service's own ID token with IAP), and its rights apply instead of the person's. With `require_user: true` (`MCP_GATEWAY_REQUIRE_USER`) such a call raises `PermissionError` and nothing is sent, not even the start of a session. `APIMGatewayTool` sends only a subscription key, so with the setting it refuses every call. Leave it off for jobs without a person, and for the tools of a governed E2A workflow: E2A v1.25.0 cannot pass a user's token to a tool there, so every such call is refused. A value that is neither true nor false is an error.
+
+**Deployment** (none of this has run in a real cloud account)
+
+The three deployment workflows are still switched off by default.
+
+- **A second deployment knows the first one (EMP-047). Behaviour change.** `deploy-aws`, `deploy-gcp` and `deploy-azure` lost Terraform's state with their machine, so a second run tried to create everything again. The state is now in S3 (with a DynamoDB lock table), Google Cloud Storage or Azure Blob Storage, one per tenant. A workflow stops at its first step, and names what is missing, until the variables for that storage are set; it never creates the storage. It installs Terraform 1.9.8, the version of the tests, runs one deployment of a tenant at a time, and accepts only `a-z`, `0-9` and hyphens in a tenant.
+- **The AWS landing zone has what the profile's outbox, message broker and tool secrets need (EMP-048). Security. Behaviour change.** The Tier-2 role could not read the outbox, and there was no queue. New are: `dynamodb:Query` on the state table; the queue `e2a-tasks` and its `e2a-tasks-dlq`, with the rights that the broker uses; a CloudWatch alarm when one parked message waits; and the right to read the secrets that `E2A_SECRET_HEADERS` names. Each of these rights names its resource.
+- **New check after an installation on AWS (EMP-048).** `examples/aws_bindings_check.py`, or the input `check_bindings` of `deploy-aws`, uses each store, the queue and the secrets once, and asks IAM whether the Tier-2 role may do the same. Run it before a consumer reads the queue.
+
+**To upgrade**
+
+Everybody:
+
+1. Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.25.0/CHANGELOG.md) for v1.24.0 and v1.25.0.
+2. A script that reads `rag_eval_score` of a release without an evaluation gets `None`, not NaN.
+
+Model calls, metrics and traces:
+
+- Check budgets and alerts on `cost_usd` and `tokens_used`; the old numbers were too low. Add `cache_read_per_mtok` and `cache_write_per_mtok` to `model_price_table`: without them cached tokens cost the input price.
+- Change dashboards that look for the span `e2a.request`.
+- A message part that is not `text`, `image` or `document` is now an error, for example an `image_url` part in OpenAI's own form. Send a text file as a text part.
+- In production, set `DELEGATED_RUNTIME_VERSION` and `DELEGATED_RUNTIME_VERSION_REQUIRED=true` when you use Claude managed agents.
+- A project that needs a newer major version of an SDK than the extras allow has to wait for a release of this package.
+
+Retrieval:
+
+- **Did a call pass a filter?** It had no effect until now: check what those users could see. For the filter to find documents that are already stored: S3 Vectors and OGX need nothing if the field was stored with the chunks. Azure needs the field in the index (`Edm.String`, filterable), its name in `azure_search_filter_fields`, and a new ingestion. Vertex needs a new ingestion. `ParagraphIndexingPipeline` stored no extra fields before, so its documents have to be ingested again on every index.
+- To get `source`, `page` and `version` in hits, add them to the documents and ingest again. Bedrock Knowledge Bases needs nothing.
+- `metadata`, `source`, `page` and `version` of a document were ignored by `ParagraphIndexingPipeline` and are now stored. Take out what should not be. S3 Vectors limits the filterable metadata of a vector.
+- **Thresholds on the groundedness score mean something else.** Most scores stay equal or fall. Measure your golden answers again before you set a threshold, or call `word_overlap()` in `_evaluate_answer` to keep the old measure.
+- If you know which model filled an existing index, store it once: `index.write_description({"embedding_model": ..., "dimensions": ...})`. To change the model, fill a new index.
+- `managed_rag()` now reads the index when it is built, so the index must exist and be reachable at the start.
+- A document with a paragraph over the limit gets new chunk ids at its next ingestion; the old chunks are removed. Set `chunk_max_chars` to 0 to switch the splitting off, and to about a third of the default for Chinese or Japanese text.
+- Set `rag_candidates` to 5 to keep the old number of candidates. A reranker may bill by the number of passages.
+- Vertex: a consumer that deletes documents written by another process now sees them in `failed_keys`. Give it `vertex_delete_ids`.
+- An index class of your own with its own `search()` keeps working. It needs `supports_filter = True` and the argument `filter` before a filter can be used.
+
+MCP gateway tools:
+
+- To use servers with sessions, install the extra `mcp`. If a package of yours already brings mcp 2.4 or later, the tools use its client from now on: try them against your gateway first.
+
+Deployment (only if you deploy with these Terraform modules or workflows)
+
+1. Create the storage for the state, set its variables, and move a state that you have on your own machine **before** the first run. The commands are in [`docs/TERRAFORM_STATE.md`](docs/TERRAFORM_STATE.md). A state can contain secrets as plain text, so limit who can read it.
+2. Create the secrets of your tools in Secrets Manager yourself and set `E2A_SECRET_HEADERS` as a variable of the repository too. A secret that does not exist stops the plan. Set `ALARM_TOPIC_ARNS` to be told of parked messages.
+3. The deployment role on AWS must also manage SQS queues and CloudWatch alarms, and call `secretsmanager:DescribeSecret`.
+4. Costs on AWS, outside the free tier (list prices as known when this was written; check them for your region): the alarm about 0.10 USD a month; the two queues nothing while idle, then about 0.40 USD per million requests; a tool secret about 0.40 USD a month; the state bucket and its lock table a few cents.
+
 ## java-v0.2.0
 
 Only the Java module `e2a-managed-llm`. The Python package stays v0.5.0.

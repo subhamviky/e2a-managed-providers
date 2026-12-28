@@ -119,6 +119,10 @@ Set `require_user: true` (`MCP_GATEWAY_REQUIRE_USER`) where people act: such a c
 `PermissionError` before anything is sent. `APIMGatewayTool` sends only a subscription key, which names no person,
 so with `require_user` it refuses every call.
 
+**With `require_user`, a gateway tool that a governed E2A workflow or agent calls is always refused today.** E2A
+v1.25.0 has no way to hand the user's token to a tool call made there (`io_read.call(...)`, `io_modify.call(...)`). Use the setting where
+your own code calls `tool.execute(..., gateway_token=...)`, and give the tools of a workflow a configuration without it.
+
 All of this was tested against the server of mcp 2.4.1 in a local process with the revisions 2024-11-05 to
 2026-07-28, and with scripted answers. It was not tried with a gateway in a cloud account.
 
@@ -199,6 +203,9 @@ types and stand-ins that evaluate the requests, not in a cloud account.
   error, named after the OpenTelemetry GenAI conventions (still in development). All text in them is
   masked with `e2a.evals.redact`: e-mail addresses, card, phone and US social security numbers and
   bearer tokens. Names and postal addresses are not recognised.
+* The MCP client of the extra `mcp` makes spans of its own, with the server's error text unmasked. The gateway tools
+  switch them off; the tool span has the call, and the server still gets the trace context. Other instrumentation
+  that you install, such as for httpx or a provider's SDK, exports what it exports: this package does not mask it.
 * The application sets up the OpenTelemetry SDK. Its providers and exporter decide where the data goes.
 
 ## Composition (the reusable part)
