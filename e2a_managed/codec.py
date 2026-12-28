@@ -6,9 +6,15 @@ pydantic objects, which `as_dict` flattens), so adapters stay thin and the four
 mappings can be read side by side.
 
 Canonical conversation
-    {"role": "system" | "user" | "assistant" | "tool", "content": str,
+    {"role": "system" | "user" | "assistant" | "tool", "content": str | [part, ...],
      "tool_calls": [{"id", "name", "arguments": dict}],      # assistant only
      "tool_call_id": str}                                     # tool only
+Canonical parts of a user or tool message (e2a.llm_types; system and assistant messages hold text only)
+    {"type": "text", "text"}
+    {"type": "image", "media_type", "data" (base64) | "url" | "file_id"}
+    {"type": "document", "media_type" (application/pdf), "data" (base64) | "url" | "file_id"}
+What a provider has no form for raises UnsupportedContentError before anything is sent. A text file goes
+in a text part: E2A's checks read text, not what is inside an image or a document.
 A tool call of a result may carry "provider_data": what the provider needs back with the tool
 result (Claude's thinking blocks, OpenAI's reasoning items, Gemini's thought signatures). Send the
 result's tool_calls back unchanged. It is opaque, only the provider that made it reads it, and it
@@ -17,12 +23,21 @@ Canonical tool declaration (BaseLLMAgentService._compile_tool_schemas)
     {"name", "description", "parameters": <JSON schema>}
 Canonical result (what _dispatch_upstream_call returns to the E2A base class)
     {"text": str, "tool_calls": [...], "metadata": {"tokens_used", "input_tokens",
-     "output_tokens", "stop_reason", "provider_request_id", "model"}}
+     "output_tokens", "stop_reason", "provider_request_id", "model"},
+     "usage": {"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"}}
+usage is there when the provider reported it. Its four numbers do not overlap, each has its own price, and
+tokens_used is their sum: input_tokens is the input at the normal price. OpenAI and Gemini count cached
+tokens inside their input, Claude counts them outside. metadata.input_tokens is all the input.
 """
 import base64
+import binascii
 import json
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from e2a import resolve_config
+
+from . import config_keys  # noqa: F401
 
 Msg = Dict[str, Any]
 
@@ -35,6 +50,15 @@ class ProviderResponseError(RuntimeError):
     def __init__(self, provider: str, status: Any, detail: str = "") -> None:
         self.provider, self.status = provider, status
         super().__init__(f"{provider} response ended as {status}" + (f": {detail}" if detail else ""))
+
+
+class UnsupportedContentError(ValueError):
+    """A message part that the provider has no form for (EMP-023). Raised before anything is sent. The
+    content itself is never in the message."""
+
+    def __init__(self, provider: str, kind: Any, reason: str) -> None:
+        self.provider, self.kind = provider, kind
+        super().__init__(f"{provider} cannot be sent this {kind} part: {reason}")
 
 
 def as_dict(obj: Any) -> Dict[str, Any]:
@@ -72,14 +96,123 @@ def split_system(messages: List[Msg]) -> Tuple[str, List[Msg]]:
 
 
 def result(text: str = "", tool_calls: Optional[list] = None, *, input_tokens: int = 0,
-           output_tokens: int = 0, stop_reason: Optional[str] = None, request_id: Optional[str] = None,
-           model: Optional[str] = None) -> Dict[str, Any]:
+           output_tokens: int = 0, cache_read_tokens: int = 0, cache_write_tokens: int = 0,
+           stop_reason: Optional[str] = None, request_id: Optional[str] = None,
+           model: Optional[str] = None, usage_reported: bool = True) -> Dict[str, Any]:
+    """input_tokens is the input at the normal price, without the cached tokens (EMP-025)."""
+    usage = {"input_tokens": int(input_tokens or 0), "output_tokens": int(output_tokens or 0),
+             "cache_read_tokens": int(cache_read_tokens or 0), "cache_write_tokens": int(cache_write_tokens or 0)}
+    total = sum(usage.values())
     out: Dict[str, Any] = {"text": text or "", "metadata": {
-        "tokens_used": int(input_tokens or 0) + int(output_tokens or 0), "input_tokens": int(input_tokens or 0),
-        "output_tokens": int(output_tokens or 0), "stop_reason": stop_reason,
+        "tokens_used": total, "input_tokens": total - usage["output_tokens"],
+        "output_tokens": usage["output_tokens"], "stop_reason": stop_reason,
         "provider_request_id": request_id, "model": model}}
+    if usage_reported:                    # missing usage is not zero usage
+        out["usage"] = usage
     if tool_calls:
         out["tool_calls"] = tool_calls
+    return out
+
+
+def claude_usage(usage: Any) -> Dict[str, Any]:
+    """Claude's input_tokens leaves out what was read from and written to the cache."""
+    u = as_dict(usage)
+    return {"input_tokens": u.get("input_tokens"), "output_tokens": u.get("output_tokens"),
+            "cache_read_tokens": u.get("cache_read_input_tokens"),
+            "cache_write_tokens": u.get("cache_creation_input_tokens"), "usage_reported": bool(u)}
+
+
+def _openai_usage(usage: Optional[Msg], inputs: str, outputs: str) -> Dict[str, Any]:
+    """OpenAI's input count includes both kinds of cached tokens; <inputs>_details tells them apart."""
+    u = usage or {}
+    details = u.get(f"{inputs}_details") or {}
+    read, write = int(details.get("cached_tokens") or 0), int(details.get("cache_write_tokens") or 0)
+    return {"input_tokens": max(0, int(u.get(inputs) or 0) - read - write), "output_tokens": u.get(outputs),
+            "cache_read_tokens": read, "cache_write_tokens": write, "usage_reported": bool(u)}
+
+
+def with_usage_of(out: Dict[str, Any], calls: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The last result of a loop, with the tokens of all its model calls (one usage dict each)."""
+    summed = {k: sum(u.get(k) or 0 for u in calls)
+              for k in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")}
+    whole = result(**summed, usage_reported=any(calls))
+    counts = {k: whole["metadata"][k] for k in ("tokens_used", "input_tokens", "output_tokens")}
+    return {**out, "metadata": {**out["metadata"], **counts}, **({"usage": whole["usage"]} if any(calls) else {})}
+
+
+def closing_result(raw: Dict[str, Any]) -> Dict[str, Any]:
+    """The last element of a stream: the result without its text, which was streamed piece by piece."""
+    return {**raw, "text": "", "stop_reason": raw["metadata"]["stop_reason"]}
+
+
+# ----------------------------------------------------------------------- images and documents
+def estimate_tokens(message: Msg, config: Msg, of_text: Callable[[Msg], int]) -> int:
+    """E2A's estimate for the context budget and the quota, before the call. The printed form of a base64
+    image is far longer than what the model reads, so an image and a document count as a configured number."""
+    content = message.get("content")
+    if not isinstance(content, (list, tuple)):
+        return of_text(message)
+    kinds = [p.get("type") if isinstance(p, dict) else None for p in content]
+    rest = [p for p, kind in zip(content, kinds) if kind not in ("image", "document")]
+    return (of_text({**message, "content": rest}) + kinds.count("image") * int(resolve_config("image_token_estimate", config))
+            + kinds.count("document") * int(resolve_config("document_token_estimate", config)))
+
+
+def _source(provider: str, part: Msg, sources: Tuple[str, ...], media_types: Tuple[str, ...],
+            schemes: Tuple[str, ...] = ("https", "http")) -> Tuple[str, str, str]:
+    """(source, value, media type) of an image or document part that the provider can take."""
+    def refuse(reason: str):
+        raise UnsupportedContentError(provider, part["type"], reason)
+    given = [k for k in ("data", "url", "file_id") if part.get(k)]
+    if len(given) != 1 or not isinstance(part[given[0]], str):
+        refuse("it needs exactly one of data (base64 text), url or file_id")
+    source, value, media_type = given[0], part[given[0]], str(part.get("media_type") or "").lower()
+    if source not in sources:
+        refuse(f"{source} is not supported, use {' or '.join(sources)}")
+    if media_type not in media_types and (media_type or source == "data"):
+        refuse(f"the media type {media_type or 'is missing'!r} is not one of {', '.join(media_types)}"
+               + (" (send a text file as a text part)" if media_type.startswith("text/") else ""))
+    if source == "data":
+        try:
+            base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError):
+            refuse("data is not base64 text")
+    if source == "url" and value.partition("://")[0].lower() not in schemes:
+        refuse(f"the url must start with {' or '.join(s + '://' for s in schemes)}")
+    return source, value, media_type
+
+
+def _parts(provider: str, message: Msg, convert: Callable[[Msg], Msg]) -> Any:
+    """The content of a user or tool message: text as text, a list as the provider's own parts. A list
+    from a tool that holds no parts is the tool's data, and goes as text."""
+    content = message.get("content")
+    listed = isinstance(content, (list, tuple))
+    if listed and message.get("role") == "tool":
+        listed = any(isinstance(p, dict) and "type" in p for p in content)
+    if not listed:
+        return "" if content is None else str(content)
+    out = []
+    for part in content:
+        kind = part.get("type") if isinstance(part, dict) else type(part).__name__
+        if kind not in ("text", "image", "document"):
+            raise UnsupportedContentError(provider, kind, "a part is of type text, image or document")
+        if kind == "text" and not isinstance(part.get("text"), str):
+            raise UnsupportedContentError(provider, kind, "it has no text")
+        out.append(convert(part))
+    return out or ""
+
+
+def _flat(provider: str, messages: List[Msg]) -> List[Msg]:
+    """System and assistant messages with their text parts joined: no provider takes an image there."""
+    out = []
+    for m in messages:
+        if m.get("role") in ("system", "assistant") and isinstance(m.get("content"), (list, tuple)):
+            other = next((p for p in m["content"] if not (isinstance(p, dict) and p.get("type") == "text")), None)
+            if other is not None:
+                raise UnsupportedContentError(provider, other.get("type") if isinstance(other, dict) else type(other).__name__,
+                                              f"a {m['role']} message holds text only")
+            m = {**m, "content": "".join(str(p.get("text") or "") for p in m["content"])}
+        out.append(m)
     return out
 
 
@@ -130,13 +263,41 @@ def tools_to_anthropic(tools: Optional[List[Msg]], strict: bool = False) -> List
     return out
 
 
+def _anthropic_part(part: Msg) -> Msg:
+    if part["type"] == "text":
+        return {"type": "text", "text": part["text"]}
+    media = ("image/jpeg", "image/png", "image/gif", "image/webp") if part["type"] == "image" else ("application/pdf",)
+    source, value, media_type = _source("anthropic", part, ("data", "url", "file_id"), media)
+    return {"type": part["type"], "source": {
+        "data": {"type": "base64", "media_type": media_type, "data": value},
+        "url": {"type": "url", "url": value}, "file_id": {"type": "file", "file_id": value}}[source]}
+
+
+def user_text_and_parts(messages: List[Msg]) -> List[Msg]:
+    """One list of Claude content blocks for a runtime that takes a single user message: the system text,
+    then the user messages. Neighbouring texts become one block."""
+    system, rest = split_system(_flat("anthropic", messages))
+    blocks: List[Msg] = [{"type": "text", "text": f"Context from the operator:\n{system}"}] if system else []
+    for m in rest:
+        if m.get("role") != "user":
+            continue
+        content = _parts("anthropic", m, _anthropic_part)
+        for block in [{"type": "text", "text": content}] if isinstance(content, str) else content:
+            if blocks and block["type"] == blocks[-1]["type"] == "text":
+                blocks[-1] = {"type": "text", "text": f"{blocks[-1]['text']}\n\n{block['text']}"}
+            else:
+                blocks.append(block)
+    return blocks or [{"type": "text", "text": ""}]
+
+
 def messages_to_anthropic(messages: List[Msg], cache_system: bool = False) -> Tuple[Any, List[Msg]]:
-    system, rest = split_system(messages)
+    system, rest = split_system(_flat("anthropic", messages))
     wire: List[Msg] = []
     for m in rest:
         role = m.get("role")
         if role == "tool":
-            block = {"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": str(m.get("content", ""))}
+            block = {"type": "tool_result", "tool_use_id": m["tool_call_id"],
+                     "content": _parts("anthropic", m, _anthropic_part)}
             if wire and wire[-1]["role"] == "user" and isinstance(wire[-1]["content"], list) and \
                     all(b.get("type") == "tool_result" for b in wire[-1]["content"]):
                 wire[-1]["content"].append(block)        # parallel results go back in ONE user message
@@ -153,7 +314,8 @@ def messages_to_anthropic(messages: List[Msg], cache_system: bool = False) -> Tu
                 blocks += [use(c) for c in m["tool_calls"]]
             wire.append({"role": "assistant", "content": blocks})
         else:
-            wire.append({"role": "assistant" if role == "assistant" else "user", "content": str(m.get("content", ""))})
+            wire.append({"role": "assistant" if role == "assistant" else "user",
+                         "content": _parts("anthropic", m, _anthropic_part)})
     system_param: Any = system or None
     if system and cache_system:
         system_param = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
@@ -175,10 +337,8 @@ def anthropic_to_result(message: Any, request_id: Optional[str] = None) -> Dict[
         elif block.get("type") in ("thinking", "redacted_thinking"):
             turn.append({"item": {k: v for k, v in block.items() if v is not None}})
     _keep_turn("anthropic", turn, calls)
-    usage = m.get("usage") or {}
-    return result("".join(text), calls, input_tokens=usage.get("input_tokens", 0),
-                  output_tokens=usage.get("output_tokens", 0), stop_reason=m.get("stop_reason"),
-                  request_id=request_id, model=m.get("model"))
+    return result("".join(text), calls, stop_reason=m.get("stop_reason"), request_id=request_id,
+                  model=m.get("model"), **claude_usage(m.get("usage")))
 
 
 # ----------------------------------------------------------------------- OpenAI Responses API
@@ -187,14 +347,31 @@ def tools_to_openai_responses(tools: Optional[List[Msg]]) -> List[Msg]:
              "parameters": t["parameters"], "strict": False} for t in tools or []]
 
 
+_OPENAI_IMAGES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+
+
+def _responses_part(part: Msg) -> Msg:
+    if part["type"] == "text":
+        return {"type": "input_text", "text": part["text"]}
+    image = part["type"] == "image"
+    source, value, media_type = _source("openai", part, ("data", "url", "file_id"),
+                                        _OPENAI_IMAGES if image else ("application/pdf",))
+    if source == "data":
+        value = f"data:{media_type};base64,{value}"
+    if image:
+        return {"type": "input_image", "detail": "auto", "file_id" if source == "file_id" else "image_url": value}
+    return {"type": "input_file", **({"filename": "document.pdf"} if source == "data" else {}),
+            {"data": "file_data", "url": "file_url", "file_id": "file_id"}[source]: value}
+
+
 def messages_to_openai_responses(messages: List[Msg]) -> Tuple[Optional[str], List[Msg]]:
-    system, rest = split_system(messages)
+    system, rest = split_system(_flat("openai", messages))
     items: List[Msg] = []
     for m in rest:
         role = m.get("role")
         if role == "tool":
             items.append({"type": "function_call_output", "call_id": m["tool_call_id"],
-                          "output": str(m.get("content", ""))})
+                          "output": _parts("openai", m, _responses_part)})
         elif role == "assistant" and m.get("tool_calls"):
             call = lambda c: {"type": "function_call", "call_id": c["id"], "name": c["name"],
                               "arguments": json.dumps(c.get("arguments", {}))}
@@ -207,7 +384,8 @@ def messages_to_openai_responses(messages: List[Msg]) -> Tuple[Optional[str], Li
                     items.append({"role": "assistant", "content": m["content"]})
                 items += [call(c) for c in m["tool_calls"]]
         else:
-            items.append({"role": "assistant" if role == "assistant" else "user", "content": str(m.get("content", ""))})
+            items.append({"role": "assistant" if role == "assistant" else "user",
+                          "content": _parts("openai", m, _responses_part)})
     return system or None, items
 
 
@@ -249,12 +427,10 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
                           "arguments": _args(item.get("arguments"))})
             turn.append({"call": calls[-1]["id"]})
     _keep_turn("openai", turn, calls)
-    usage = r.get("usage") or {}
     stop = "tool_use" if calls else ("max_tokens" if (r.get("incomplete_details") or {}).get("reason") ==
                                      "max_output_tokens" else "end_turn")
-    return result("".join(text), calls, input_tokens=usage.get("input_tokens", 0),
-                  output_tokens=usage.get("output_tokens", 0), stop_reason=stop, request_id=request_id,
-                  model=r.get("model"))
+    return result("".join(text), calls, stop_reason=stop, request_id=request_id, model=r.get("model"),
+                  **_openai_usage(r.get("usage"), "input_tokens", "output_tokens"))
 
 
 # ----------------------------------------------------------------------- OpenAI Chat Completions
@@ -263,12 +439,31 @@ def tools_to_openai_chat(tools: Optional[List[Msg]]) -> List[Msg]:
                                               "parameters": t["parameters"]}} for t in tools or []]
 
 
+def _chat_part(part: Msg) -> Msg:
+    if part["type"] == "text":
+        return {"type": "text", "text": part["text"]}
+    if part["type"] == "image":
+        source, value, media_type = _source("openai chat", part, ("data", "url"), _OPENAI_IMAGES)
+        return {"type": "image_url", "image_url": {
+            "url": f"data:{media_type};base64,{value}" if source == "data" else value}}
+    source, value, media_type = _source("openai chat", part, ("data", "file_id"), ("application/pdf",))
+    return {"type": "file", "file": {"file_id": value} if source == "file_id" else {
+        "filename": "document.pdf", "file_data": f"data:{media_type};base64,{value}"}}
+
+
+def _chat_tool_part(part: Msg) -> Msg:
+    if part["type"] != "text":
+        raise UnsupportedContentError("openai chat", part["type"], "a tool message holds text only")
+    return _chat_part(part)
+
+
 def messages_to_openai_chat(messages: List[Msg]) -> List[Msg]:
     wire: List[Msg] = []
-    for m in messages:
+    for m in _flat("openai chat", messages):
         role = m.get("role")
         if role == "tool":
-            wire.append({"role": "tool", "tool_call_id": m["tool_call_id"], "content": str(m.get("content", ""))})
+            wire.append({"role": "tool", "tool_call_id": m["tool_call_id"],
+                         "content": _parts("openai chat", m, _chat_tool_part)})
         elif role == "assistant" and m.get("tool_calls"):
             wire.append({"role": "assistant", "content": m.get("content") or None, "tool_calls": [
                 {"id": c["id"], "type": "function",
@@ -276,7 +471,7 @@ def messages_to_openai_chat(messages: List[Msg]) -> List[Msg]:
                 for c in m["tool_calls"]]})
         else:
             wire.append({"role": role if role in ("system", "assistant") else "user",
-                         "content": str(m.get("content", ""))})
+                         "content": _parts("openai chat", m, _chat_part)})
     return wire
 
 
@@ -291,7 +486,6 @@ def openai_chat_to_result(completion: Any, request_id: Optional[str] = None) -> 
     msg = choice.get("message") or {}
     calls = [{"id": t.get("id"), "name": t["function"]["name"], "arguments": _args(t["function"].get("arguments"))}
              for t in msg.get("tool_calls") or []]
-    usage = c.get("usage") or {}
     finish = choice.get("finish_reason")
     stop = {"stop": "end_turn", "tool_calls": "tool_use", "function_call": "tool_use", "length": "max_tokens",
             "content_filter": "refusal"}.get(finish, finish)
@@ -302,9 +496,27 @@ def openai_chat_to_result(completion: Any, request_id: Optional[str] = None) -> 
                      request_id=request_id, model=c.get("model"))
         out["metadata"]["refusal_category"] = "content_filter" if stop == "refusal" else ""
         return out
-    return result(msg.get("content") or "", calls, input_tokens=usage.get("prompt_tokens", 0),
-                  output_tokens=usage.get("completion_tokens", 0), stop_reason=stop, request_id=request_id,
-                  model=c.get("model"))
+    return result(msg.get("content") or "", calls, stop_reason=stop, request_id=request_id, model=c.get("model"),
+                  **_openai_usage(c.get("usage"), "prompt_tokens", "completion_tokens"))
+
+
+def merge_chat_chunk(whole: Msg, chunk: Msg) -> None:
+    """Add one chunk of a chat stream to `whole`, which becomes the completion a normal call returns. The
+    text is left out. A tool call arrives in pieces that share an index; the usage comes in the last chunk."""
+    message = whole.setdefault("choices", [{"message": {"tool_calls": []}}])[0]["message"]
+    for key in ("model", "usage"):
+        whole[key] = chunk.get(key) or whole.get(key)
+    for choice in chunk.get("choices") or []:
+        whole["choices"][0]["finish_reason"] = choice.get("finish_reason") or whole["choices"][0].get("finish_reason")
+        for piece in (choice.get("delta") or {}).get("tool_calls") or []:
+            index, function = piece.get("index"), piece.get("function") or {}
+            call = next((c for c in message["tool_calls"] if c["index"] == index), None)
+            if call is None:
+                call = {"index": index, "id": None, "function": {"name": "", "arguments": ""}}
+                message["tool_calls"].append(call)
+            call["id"] = piece.get("id") or call["id"]
+            call["function"]["name"] = function.get("name") or call["function"]["name"]
+            call["function"]["arguments"] += function.get("arguments") or ""
 
 
 # ----------------------------------------------------------------------- Gemini (google-genai)
@@ -324,16 +536,33 @@ def _signature(value: Any) -> Dict[str, str]:
     return {"signature": base64.b64encode(value).decode()}
 
 
+def _gemini_part(part: Msg) -> Msg:
+    if part["type"] == "text":
+        return {"text": part["text"]}
+    media = ("image/png", "image/jpeg", "image/webp", "image/heic", "image/heif") if part["type"] == "image" \
+        else ("application/pdf",)
+    source, value, media_type = _source("google", part, ("data", "url"), media, ("https", "http", "gs"))
+    if not media_type:                    # the API does not find it out itself
+        raise UnsupportedContentError("google", part["type"], "a url needs its media_type")
+    if source == "url":
+        return {"file_data": {"file_uri": value, "mime_type": media_type}}
+    return {"inline_data": {"data": base64.b64decode(value), "mime_type": media_type}}    # the SDK encodes the bytes
+
+
 def messages_to_gemini(messages: List[Msg]) -> Tuple[Optional[str], List[Msg]]:
-    system, rest = split_system(messages)
+    system, rest = split_system(_flat("google", messages))
     names: Dict[str, str] = {}            # Gemini answers a function by name; its own call id goes along
     native: Dict[str, str] = {}
     contents: List[Msg] = []
     for m in rest:
         role = m.get("role")
         if role == "tool":
+            answer, media = m.get("content", ""), []
+            converted = _parts("google", m, _gemini_part)
+            if isinstance(converted, list):              # text in the response, media beside it
+                answer, media = "".join(p.get("text", "") for p in converted), [p for p in converted if "text" not in p]
             part = {"function_response": {"name": names.get(m["tool_call_id"], m["tool_call_id"]),
-                                          "response": {"result": m.get("content", "")},
+                                          "response": {"result": answer}, **({"parts": media} if media else {}),
                                           **({"id": native[m["tool_call_id"]]} if m["tool_call_id"] in native else {})}}
             if contents and contents[-1]["role"] == "user" and "function_response" in contents[-1]["parts"][0]:
                 contents[-1]["parts"].append(part)
@@ -358,7 +587,8 @@ def messages_to_gemini(messages: List[Msg]) -> Tuple[Optional[str], List[Msg]]:
                 parts.append(part)
             contents.append({"role": "model", "parts": parts})
         else:
-            contents.append({"role": "user", "parts": [{"text": str(m.get("content", ""))}]})
+            converted = _parts("google", m, _gemini_part)
+            contents.append({"role": "user", "parts": converted if isinstance(converted, list) else [{"text": converted}]})
     return system or None, contents
 
 
@@ -407,15 +637,34 @@ def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[st
     refusal = finish in _GEMINI_REFUSAL_FINISHES or bool(block_reason)
     stop = "refusal" if refusal else "tool_use" if calls else \
         {"STOP": "end_turn", "MAX_TOKENS": "max_tokens"}.get(finish, finish)
-    inputs = usage.get("prompt_token_count")
-    outputs = usage.get("candidates_token_count")
-    total_output = (outputs or 0) + (usage.get("thoughts_token_count") or 0)
+    inputs, cached = usage.get("prompt_token_count"), usage.get("cached_content_token_count") or 0
+    outputs = [usage.get(k) for k in ("candidates_token_count", "thoughts_token_count")]
+    # The prompt count includes the cached tokens; results of Google's own tools are counted beside it.
     out = result("".join(text) or ("blocked by the provider's content filter" if refusal else ""),
-                 [] if refusal else calls, input_tokens=inputs or 0, output_tokens=total_output,
-                 stop_reason=stop, request_id=request_id or r.get("response_id"), model=r.get("model_version"))
+                 [] if refusal else calls, output_tokens=sum(n or 0 for n in outputs),
+                 input_tokens=max(0, (inputs or 0) - cached) + (usage.get("tool_use_prompt_token_count") or 0),
+                 cache_read_tokens=cached, stop_reason=stop, request_id=request_id or r.get("response_id"),
+                 model=r.get("model_version"), usage_reported=inputs is not None and outputs != [None, None])
     if refusal:
         out["metadata"]["refusal_category"] = str(block_reason or finish).lower()
-    # Preserve legacy metadata. Missing usage must remain distinguishable from zero.
-    if inputs is not None and outputs is not None:
-        out["usage"] = {"input_tokens": inputs, "output_tokens": total_output}
     return out
+
+
+def merge_gemini_chunk(whole: Msg, chunk: Msg) -> None:
+    """Add one chunk of a Gemini stream to `whole`, which becomes the response a normal call returns. Texts
+    that follow each other become one part; the usage of the last chunk is that of the whole answer."""
+    for key in ("usage_metadata", "response_id", "model_version", "prompt_feedback"):
+        whole[key] = chunk.get(key) or whole.get(key)
+    for candidate in (chunk.get("candidates") or [])[:1]:
+        if not whole.get("candidates"):
+            whole["candidates"] = [{"content": {"parts": []}}]
+        merged = whole["candidates"][0]
+        merged["finish_reason"] = candidate.get("finish_reason") or merged.get("finish_reason")
+        parts = merged["content"]["parts"]
+        for part in (candidate.get("content") or {}).get("parts") or []:
+            last = parts[-1] if parts else {}
+            if part.get("text") and last.get("text") and not (part.get("thought") or last.get("thought")
+                                                              or last.get("thought_signature")):
+                parts[-1] = {**part, "text": last["text"] + part["text"]}
+            else:
+                parts.append(part)

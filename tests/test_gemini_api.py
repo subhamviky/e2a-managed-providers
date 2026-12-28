@@ -83,7 +83,7 @@ def test_gemini_canonical_usage_and_tool_call_identity():
                 "usage_metadata": {"prompt_token_count": 20, "candidates_token_count": 4, "thoughts_token_count": 3}}
     first = gemini_to_result(response, request_id="first")
     second = gemini_to_result(response, request_id="second")
-    assert first["usage"] == {"input_tokens": 20, "output_tokens": 7}
+    assert first["usage"] == {"input_tokens": 20, "output_tokens": 7, "cache_read_tokens": 0, "cache_write_tokens": 0}
     assert first["metadata"]["tokens_used"] == 27
     assert first["tool_calls"][0]["id"] != second["tool_calls"][0]["id"]
     assert gemini_to_result(response)["tool_calls"] != gemini_to_result(response)["tool_calls"]

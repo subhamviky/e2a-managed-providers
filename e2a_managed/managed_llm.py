@@ -28,7 +28,8 @@ Subclasses implement:
     _build_request(messages, model_id, ..., config, kwargs) -> provider request dict
     _send(client, request)                            -> provider response (awaitable)
     _parse(response)                                  -> canonical result (codec.*_to_result)
-    _stream(client, request)                          -> async iterator of text chunks
+    _stream(client, request)                          -> async iterator of text chunks, and last the
+                                                         closing result (codec.closing_result)
 """
 import abc
 import logging
@@ -36,10 +37,11 @@ import threading
 from collections import OrderedDict
 from typing import Any, AsyncIterator, Callable, Dict, FrozenSet, List, Optional, Set
 
-from e2a import BaseLLMAgentService, resolve_config
+from e2a import BaseLLMAgentService, BaseObservability, resolve_config
 from e2a import ModelRefusal as _E2AModelRefusal
 
 from . import config_keys  # noqa: F401
+from .codec import estimate_tokens
 
 _log = logging.getLogger("e2a.managed")
 
@@ -47,6 +49,11 @@ _log = logging.getLogger("e2a.managed")
 # E2A's own since v1.6.0: raised here, it becomes status REFUSED (never retried, not a failure),
 # and BaseAgent routes it to the agent's _fallback.
 ModelRefusal = _E2AModelRefusal
+
+
+# E2A v1.25.0 reads the closing result of a stream (stop reason, tool calls, usage); an earlier one takes
+# only text. A project that pins an earlier release still runs with this package.
+READS_CLOSING_RESULT = hasattr(BaseObservability, "span")
 
 
 # Every value that decides which account, place and transport settings a provider client uses.
@@ -134,8 +141,8 @@ class ManagedLLMService(BaseLLMAgentService):
         """Provider response -> canonical result."""
 
     @abc.abstractmethod
-    def _stream(self, client: Any, request: Dict[str, Any]) -> AsyncIterator[str]:
-        """Async generator of text chunks."""
+    def _stream(self, client: Any, request: Dict[str, Any]) -> AsyncIterator[Any]:
+        """Async generator of text chunks; its last element is the closing result, a dict."""
 
     # ------------------------------------------------------------ shared plumbing
     def capabilities_for(self, config: Dict[str, Any]) -> FrozenSet[str]:
@@ -155,6 +162,9 @@ class ManagedLLMService(BaseLLMAgentService):
     def _param(self, key: str, config: Dict[str, Any], kwargs: Dict[str, Any]) -> Any:
         """A vendor parameter: call-time kwargs > profile config > env > default."""
         return self._resolve_param(key, config, kwargs)
+
+    def _estimate_tokens(self, message: Dict[str, Any]) -> int:
+        return estimate_tokens(message, self._config, super()._estimate_tokens)
 
     def _effort(self, effort: Optional[str]) -> Optional[str]:
         """Hook: E2A's reasoning_effort (minimal | low | medium | high | max) in the provider's
@@ -198,4 +208,5 @@ class ManagedLLMService(BaseLLMAgentService):
         request = self._build_request(messages, model_id, temperature, max_tokens, kwargs.get("tools"),
                                       stop_sequences, None, config, kwargs)
         async for chunk in self._stream(client, request):
-            yield chunk
+            if isinstance(chunk, str) or READS_CLOSING_RESULT:
+                yield chunk

@@ -155,7 +155,8 @@ async def test_gemini_stream_abnormal_finish_and_missing_finish_raise():
     with pytest.raises(ProviderResponseError):
         await collect(svc._stream(client, {"model": "gemini"}))
     svc, client = gemini_stream_service([gemini(None, "ok"), gemini("STOP", "")])
-    assert await collect(svc._stream(client, {"model": "gemini"})) == ["ok"]
+    text, closing = await collect(svc._stream(client, {"model": "gemini"}))
+    assert text == "ok" and closing["stop_reason"] == "end_turn"
 
 
 async def test_ogx_chat_stream_content_filter_is_a_refusal():

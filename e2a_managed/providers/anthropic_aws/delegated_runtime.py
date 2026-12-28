@@ -24,7 +24,7 @@ from typing import Any, Dict, List
 
 from e2a import ModelRefusal
 
-from ...codec import ProviderResponseError, result, split_system
+from ...codec import ProviderResponseError, claude_usage, result, user_text_and_parts, with_usage_of
 from ...delegated import DelegatedRuntime
 from .llm_service import classify_claude_error
 
@@ -58,21 +58,20 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
     async def _run_session(self, messages: List[Dict[str, Any]], config, tenant_id, session, kwargs) -> Dict[str, Any]:
         cfg = {**self._config, **(config or {})}
         client = self._client_for(cfg, kwargs)
-        system, rest = split_system(messages)
-        prompt = "\n\n".join(([f"Context from the operator:\n{system}"] if system else []) +
-                             [str(m.get("content", "")) for m in rest if m.get("role") == "user"])
+        content = user_text_and_parts(messages)      # a part without a form is refused here, nothing is sent
         managed = await client.beta.sessions.create(
             agent=self._resolve_param("delegated_runtime_id", cfg, kwargs),
             environment_id=self._resolve_param("delegated_runtime_environment", cfg, kwargs),
             title=f"e2a {tenant_id} {kwargs.get('correlation_id', '')}".strip(),
             metadata={"tenant_id": str(tenant_id), "correlation_id": str(kwargs.get("correlation_id", ""))})
         texts: List[str] = []
-        usage_in, usage_out, stop, retried = 0, 0, None, ""
+        used: List[Dict[str, Any]] = []
+        stop, retried = None, ""
         ended = False
         try:
             async with client.beta.sessions.events.stream(session_id=managed.id) as stream:      # stream first
                 await client.beta.sessions.events.send(session_id=managed.id, events=[
-                    {"type": "user.message", "content": [{"type": "text", "text": prompt}]}])
+                    {"type": "user.message", "content": content}])
                 async for event in stream:
                     kind = event.type
                     if kind == "agent.message":
@@ -89,8 +88,8 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
                             "type": "user.tool_confirmation", "tool_use_id": event.id, "result": "deny"}])
                     elif kind == "span.model_request_end":
                         usage = getattr(event, "model_usage", None) or getattr(event, "usage", None)
-                        usage_in += int(getattr(usage, "input_tokens", 0) or 0)
-                        usage_out += int(getattr(usage, "output_tokens", 0) or 0)
+                        used.append({k: int(v or 0) for k, v in claude_usage(usage).items() if k != "usage_reported"}
+                                    if usage else {})
                     elif kind == "session.status_idle":
                         reason = getattr(getattr(event, "stop_reason", None), "type", "end_turn")
                         if reason == "requires_action":
@@ -121,5 +120,5 @@ class ClaudeManagedAgentsRuntime(DelegatedRuntime):
                 await self._interrupt(client, managed.id)
         if stop is None:                              # the stream broke off before the session finished
             raise ProviderResponseError(self.provider, "stream_ended_before_session_idle", retried)
-        return result("\n".join(t for t in texts if t), input_tokens=usage_in, output_tokens=usage_out,
-                      stop_reason=stop, request_id=managed.id)
+        return with_usage_of(result("\n".join(t for t in texts if t), stop_reason=stop, request_id=managed.id,
+                                    usage_reported=False), used)

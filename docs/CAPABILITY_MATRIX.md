@@ -53,6 +53,8 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | delegated_runtime_environment | DELEGATED_RUNTIME_ENVIRONMENT | None | Delegated runtimes — environment / endpoint qualifier |
 | otel_service_name | OTEL_SERVICE_NAME | 'e2a-service' | ManagedObservability — service.name resource attribute |
 | otlp_endpoint | OTEL_EXPORTER_OTLP_ENDPOINT | None | ManagedObservability — OTLP collector (ADOT, Azure Monitor agent, Cloud Trace collector) |
+| image_token_estimate | IMAGE_TOKEN_ESTIMATE | 1600 | context budget and quota — tokens counted for one image of a message before the call (the provider's own count follows with the answer) |
+| document_token_estimate | DOCUMENT_TOKEN_ESTIMATE | 10000 | context budget and quota — tokens counted for one document (PDF) of a message before the call; raise it for long documents |
 
 ### Managed providers — Anthropic / OGX on AWS
 

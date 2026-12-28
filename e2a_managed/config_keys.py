@@ -83,6 +83,11 @@ MANAGED_KEYS = [
     ConfigKey("otlp_endpoint", "OTEL_EXPORTER_OTLP_ENDPOINT", None, str, _COMMON,
               "ManagedObservability — OTLP collector (ADOT, Azure Monitor agent, Cloud Trace collector)"),
 
+    ConfigKey("image_token_estimate", "IMAGE_TOKEN_ESTIMATE", 1600, int, _COMMON,
+              "context budget and quota — tokens counted for one image of a message before the call (the provider's own count follows with the answer)"),
+    ConfigKey("document_token_estimate", "DOCUMENT_TOKEN_ESTIMATE", 10000, int, _COMMON,
+              "context budget and quota — tokens counted for one document (PDF) of a message before the call; raise it for long documents"),
+
     # ---- AWS (Anthropic on Bedrock / Claude Platform on AWS, OGX on AWS)
     ConfigKey("anthropic_aws_workspace_id", "ANTHROPIC_AWS_WORKSPACE_ID", None, str, _AWS,
               "ClaudePlatformAWSLLMService — workspace of Claude Platform on AWS"),
