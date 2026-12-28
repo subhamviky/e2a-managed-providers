@@ -14,7 +14,9 @@ deployment two checks matter that a simulated build never needed:
     INCOMPLETE (E2A v1.23.0) and nothing is rolled out: an evaluation that never ran is not a
     perfect score. A project with nothing to evaluate opts out with one setting, either
     `release_rag_eval_required: false` or E2A's own `release_gate_allow_missing_evals: true`;
-    the deployment metadata then says NOT_EVALUATED and the score is NaN.
+    the deployment metadata then says NOT_EVALUATED, E2A's report says NOT_CONFIGURED for the stage,
+    and the score is empty. The first setting covers the RAG evaluation alone: a cloud pipeline without
+    attack cases stays INCOMPLETE.
 
 Each cloud subclass maps `_compile_artifact` to its registry (ECR / ACR / Artifact
 Registry) and `_execute_deployment_rollout` to its rollout (Lambda/ECS alias shift,
@@ -34,6 +36,23 @@ from .capabilities import Capability
 from .lifecycle import ModelRetired, check_profile
 
 
+_ALLOW = "release_gate_allow_missing_evals"
+
+
+class _AllowOnce:
+    """The answer True to the one question whether evaluations may be missing, which E2A asks right after the
+    attack cases. With the answer it takes itself out of the caller's config, which is as it was before."""
+
+    def __init__(self, config: Dict[str, Any]) -> None:
+        self._config, self._before = config, {k: v for k, v in config.items() if k == _ALLOW}
+        config[_ALLOW] = self
+
+    def __bool__(self) -> bool:
+        self._config.pop(_ALLOW, None)
+        self._config.update(self._before)
+        return True
+
+
 class ManagedReleasePipeline(BasePipeline):
     capabilities: FrozenSet[str] = frozenset({Capability.RELEASE_PIPELINE})
     registry: str = "registry"
@@ -49,6 +68,10 @@ class ManagedReleasePipeline(BasePipeline):
         self.test_command = test_command or [sys.executable, "-m", "pytest", "-q"]
         self.rag_eval = rag_eval
         self.lifecycle_findings: List[Dict[str, Any]] = []
+        self._rag_eval_optional = False
+
+    def _rag_eval_required(self, config: Dict[str, Any], kwargs: Dict[str, Any]) -> bool:
+        return resolve_config("release_rag_eval_required", {**self.config, **config}, kwargs)
 
     def _run_static_security_scans(self, config, **kwargs) -> bool:
         cfg = {**self.config, **config}
@@ -73,21 +96,36 @@ class ManagedReleasePipeline(BasePipeline):
         return subprocess.run(self.test_command, check=False).returncode == 0
 
     def _run_rag_eval(self, config, **kwargs) -> Union[float, str]:
+        self.__dict__.pop("_run_dynamic_security_checks", None)      # left by a run that ended before its attack cases
         self.rag_evaluation = "NOT_EVALUATED"
+        self._rag_eval_optional = not self._rag_eval_required(config, kwargs)
         score = float(self.rag_eval(config)) if self.rag_eval else math.nan
         if not math.isnan(score):
             self.rag_evaluation = "EVALUATED"
             return score
-        cfg = {**self.config, **config}
-        if resolve_config("release_rag_eval_required", cfg, kwargs) \
-                and not resolve_config("release_gate_allow_missing_evals", cfg, kwargs):
-            return NOT_CONFIGURED                # E2A ends the run as INCOMPLETE before the rollout
-        return math.nan                          # opted out: no score, and NaN is below no threshold
+        self._decide_after_the_attack_cases()
+        return NOT_CONFIGURED                    # nothing was measured: INCOMPLETE, unless the project opted out
+
+    def _decide_after_the_attack_cases(self) -> None:
+        """E2A has one setting for every missing evaluation, and reads it from the run, not from the project's
+        config. `release_rag_eval_required: false` lets only the RAG evaluation be missing, so the answer
+        depends on the attack cases: for this run their hook gives it."""
+        run_attacks = self._run_dynamic_security_checks
+
+        def attacks(config: Dict[str, Any], **kwargs: Any) -> Any:
+            self.__dict__.pop("_run_dynamic_security_checks", None)
+            result = run_attacks(config, **kwargs)
+            allowed = resolve_config(_ALLOW, {**self.config, **config}, kwargs) \
+                or (result != NOT_CONFIGURED and self._rag_eval_optional)
+            if result and allowed and kwargs.get(_ALLOW) is None:      # a value of the call is E2A's first choice
+                _AllowOnce(config)
+            return result
+        self._run_dynamic_security_checks = attacks
 
     def _incomplete_reason(self, stages) -> str:
-        if "ragas_gate" not in stages:
-            return super()._incomplete_reason(stages)
         others = [s for s in stages if s != "ragas_gate"]
+        if others == stages or self._rag_eval_optional:
+            return super()._incomplete_reason(others)
         return (("the bound rag_eval returned NaN, so it could not score" if self.rag_eval else
                  "no rag_eval function is bound, so the RAG evaluation was not run")
                 + ". Bind rag_eval=<callable returning the faithfulness score> on the pipeline, or set "

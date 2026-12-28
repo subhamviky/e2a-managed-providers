@@ -573,7 +573,7 @@ def test_a_project_can_opt_out_and_the_report_invents_no_score(where, key, value
         **(off if where == "call" else {}))
     assert report["status"] == "SUCCESS", report.get("error")
     assert report["deployment_metadata"]["rag_evaluation"] == "NOT_EVALUATED"
-    assert math.isnan(report["rag_eval_score"])
+    assert report["rag_eval_score"] is None and report["stages"]["ragas_gate"] == "NOT_CONFIGURED"
 
 
 def test_a_missing_attack_set_is_incomplete_too_and_only_e2as_setting_covers_both():
@@ -588,7 +588,30 @@ def test_a_missing_attack_set_is_incomplete_too_and_only_e2as_setting_covers_bot
     assert both["status"] == attacks["status"] == "INCOMPLETE"
     assert "no rag_eval function is bound" in both["error"] and "no cases for dynamic_security:" in both["error"]
     assert "rag_eval" not in attacks["error"] and "dynamic_security" in attacks["error"]
+    assert "deployment_metadata" not in attacks
     assert run(release_gate_allow_missing_evals=True)["status"] == "SUCCESS"
+
+
+@pytest.mark.parametrize("project", [{"release_rag_eval_required": False}, {"release_gate_allow_missing_evals": True}])
+def test_an_opt_out_leaves_the_callers_config_as_it_was_also_when_the_run_fails(project):
+    """The config of a run may be used again, for a project that did not opt out."""
+    class Failing(ManagedReleasePipeline):
+        def _compile_artifact(self, artifact_name, config, **kwargs):
+            return False
+
+    class FailedAttack(ManagedReleasePipeline):
+        def _run_dynamic_security_checks(self, config, **kwargs):
+            return False
+    for before in ({"faithfulness_threshold": 0.5}, {"release_gate_allow_missing_evals": False}):
+        config, own = dict(before), {k: v for k, v in project.items() if k not in before}
+        for kind in (Failing, FailedAttack):
+            assert kind(project, profile=None).run_pipeline(config, skip_tests=True)["status"] == "FAILED"
+            assert config == before
+        pipeline = ManagedReleasePipeline(project, profile=None)
+        for _ in range(2):
+            status = pipeline.run_pipeline(config, skip_tests=True)["status"]
+            assert status == ("SUCCESS" if own else "INCOMPLETE") and config == before      # the run's own value wins
+        assert ManagedReleasePipeline({}, profile=None).run_pipeline(config, skip_tests=True)["status"] == "INCOMPLETE"
 
 
 def test_an_opt_out_does_not_switch_off_an_evaluation_that_is_bound():
@@ -609,7 +632,7 @@ def test_an_evaluation_that_cannot_score_is_incomplete_unless_the_project_opts_o
         assert report["status"] == "INCOMPLETE" and "NaN" in report["error"]
         assert "deployment_metadata" not in report
     else:
-        assert report["status"] == "SUCCESS" and math.isnan(report["rag_eval_score"])
+        assert report["status"] == "SUCCESS" and report["rag_eval_score"] is None
         assert report["deployment_metadata"]["rag_evaluation"] == "NOT_EVALUATED"
 
 
