@@ -41,7 +41,7 @@ def http_transport(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) 
     request = urllib.request.Request(
         endpoint,
         data=json.dumps({"model": model, "messages": messages, "tools": tools,
-                         "tool_choice": "auto", "temperature": 0}).encode(),
+                         "tool_choice": "auto"}).encode(),
         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
         method="POST",
     )
