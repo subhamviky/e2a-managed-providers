@@ -5,7 +5,7 @@ import json
 import pytest
 
 from e2a_managed import managed_llm
-from e2a_managed.codec import gemini_to_result, openai_chat_to_result
+from e2a_managed.codec import gemini_to_result, openai_chat_to_result, openai_responses_to_result
 from e2a_managed.offline import ReplayTransport, offline_client, offline_llm_service
 from e2a_managed.providers.ogx.llm_service import OGXResponsesRuntime
 from e2a_managed.providers.openai_azure.delegated_runtime import ResponsesAgentRuntime
@@ -60,6 +60,20 @@ async def test_a_call_without_a_cache_prices_the_output_as_output(profile, usage
                                  model_price_table={"m": PRICE})
     out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
     assert out["cost_usd"] == 0.0276 and out["tokens_used"] == 2384           # 0.008 + 0.0196
+
+
+def test_a_refusal_reports_the_tokens_it_cost_and_never_zero_for_unknown():
+    filtered = {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}}
+    declined = {"status": "completed", "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "no"}]}]}
+    chat = {"choices": [{"message": {"refusal": "no"}, "finish_reason": "stop"}]}
+    for convert, answer, usage in ((openai_responses_to_result, filtered, RESPONSES),
+                                   (openai_responses_to_result, declined, RESPONSES), (openai_chat_to_result, chat, CHAT)):
+        out = convert({**answer, "usage": usage})
+        assert out["metadata"]["stop_reason"] == "refusal" and out["usage"] == expected("openai_azure")
+        assert "usage" not in convert(answer)
+    blocked = {"prompt_feedback": {"block_reason": "SAFETY"}}
+    assert "usage" not in gemini_to_result(blocked)
+    assert gemini_to_result({**blocked, "usage_metadata": {"prompt_token_count": 9}})["usage"]["input_tokens"] == 9
 
 
 def test_usage_that_a_provider_did_not_report_is_not_zero():

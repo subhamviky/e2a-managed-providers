@@ -9,7 +9,7 @@ import httpx
 import httpx2
 import pytest
 import uvicorn
-from e2a import PhysicalOutcome
+from e2a import E2A_CONFIG, PhysicalOutcome
 from mcp.server.mcpserver import MCPServer
 
 from e2a_managed import mcp_gateway
@@ -301,6 +301,32 @@ async def test_the_identity_is_on_every_request_and_the_idempotency_key_only_on_
         assert headers.get("idempotency-key") == ("k" if method == "tools/call" else None)
 
 
+@pytest.mark.parametrize("era", ["session", "modern"])
+@pytest.mark.parametrize("respond", [answer(error={"code": -32000, "message": "no account for jane.doe@example.com"}),
+                                     answer(400, error={"code": -32602, "message": "jane.doe@example.com"}), lost()])
+def test_the_mcp_client_exports_no_server_text(respond, era, monkeypatch):
+    """EMP-050: with a global tracer provider the package's own spans carried the server's error text, not masked."""
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    exporter, provider = InMemorySpanExporter(), TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr("mcp.shared._otel._tracer", provider.get_tracer("mcp-python-sdk"))
+    bodies = []
+    script = Script(respond, era)
+
+    def server(request):
+        bodies.append(json.loads(request.content or b"{}"))
+        return script(request)
+    with provider.get_tracer("app").start_as_current_span("app") as span:
+        asyncio.run(scripted(server).execute({}, {}, tenant_id="t1", idempotency_key="k"))
+    trace_id = f"{span.get_span_context().trace_id:032x}"
+    assert [s.name for s in exporter.get_finished_spans()] == ["app"]
+    assert "jane.doe" not in "".join(s.to_json() for s in exporter.get_finished_spans())
+    call = next(b for b in bodies if b.get("method") == "tools/call")
+    assert trace_id in call["params"]["_meta"]["traceparent"]                    # the server can still join the trace
+
+
 async def test_iap_fetches_one_id_token_for_the_handshake_and_the_calls(fetches):  # noqa: F811
     script = Script(answer(result=OK))
     tool = scripted(script, IAPGatewayTool)
@@ -322,6 +348,15 @@ async def test_a_server_of_another_revision_is_refused_when_one_is_configured(re
     script = Script(answer(result=OK))                             # answers 2025-11-25 to everybody
     out = await scripted(script, mcp_client_protocol_version=revision).execute({}, {}, tenant_id="t1", idempotency_key="k")
     assert out["outcome"] is PhysicalOutcome.NOT_COMMITTED and says in out["error"] and script.sent() == []
+
+
+async def test_an_earlier_e2a_that_does_not_know_the_setting_still_works(monkeypatch):
+    """A project may pin an E2A before v1.25.0; ci.yml, project-suites, runs this package on it."""
+    monkeypatch.delitem(E2A_CONFIG, "mcp_client_protocol_version")
+    script = Script(answer(result=OK))
+    assert (await scripted(script).execute({}, {}, tenant_id="t1", idempotency_key="k"))["physical_success"]
+    with pytest.raises(ValueError, match="is not a revision"):
+        await scripted(script, mcp_client_protocol_version="2027-01-01").execute({}, {}, tenant_id="t1")
 
 
 async def test_an_unknown_revision_is_refused_before_anything_is_sent():

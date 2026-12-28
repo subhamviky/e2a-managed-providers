@@ -13,7 +13,7 @@ import pytest
 from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 from botocore.validate import validate_parameters
-from e2a import FilterNotSupported, SearchFilter
+from e2a import FilterNotSupported, SearchFilter, resolve_config
 from e2a.port_contract import check_vector_index
 from e2a_inmemory_adapters import InMemoryVectorIndex
 from openai.types.vector_store_search_params import VectorStoreSearchParams
@@ -383,6 +383,15 @@ def test_a_managed_knowledge_base_gets_the_user_and_its_own_search_form():
         knowledge_base(request, config=managed).retrieve("refunds", tenant_id="acme")
     knowledge_base(request, config={**managed, "bedrock_knowledge_base_user_required": False}).retrieve(
         "refunds", tenant_id="acme")
+
+
+@pytest.mark.parametrize("value, required", [("", True), ("true", True), ("false", False)])
+def test_only_a_clear_false_switches_the_users_rights_off(value, required, monkeypatch):
+    monkeypatch.setenv("BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED", value)       # "": a variable that a deployment left empty
+    assert resolve_config("bedrock_knowledge_base_user_required") is required
+    monkeypatch.setenv("BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED", "ture")
+    with pytest.raises(ValueError, match="true or false"):
+        resolve_config("bedrock_knowledge_base_user_required")
 
 
 def test_a_knowledge_base_refuses_a_user_it_cannot_check_and_an_unknown_type():

@@ -22,7 +22,7 @@ import uuid
 from urllib.parse import quote
 from typing import Any, Dict, FrozenSet, List, Optional
 
-from e2a import BasePromptRegistry, resolve_config, standard_hit
+from e2a import BasePromptRegistry, resolve_config
 
 from ...capabilities import Capability as C
 from ...codec import ProviderResponseError
@@ -258,10 +258,10 @@ class BedrockKnowledgeBaseRAGPipeline(ManagedRAGPipeline):
     def _hit(i: int, r: Dict[str, Any]) -> Dict[str, Any]:
         meta = r.get("metadata") or {}
         found = {"source": _location(r), "page": page_number(meta.get("x-amz-bedrock-kb-document-page-number"))}
-        return standard_hit({"chunk_id": meta.get("x-amz-bedrock-kb-chunk-id", str(i)),
-                             "text": r["content"]["text"], "score": float(r.get("score", 0.0)),
-                             **{k: v for k, v in found.items() if v is not None},
-                             **{k: v for k, v in meta.items() if not k.startswith("x-amz")}})
+        return {"chunk_id": meta.get("x-amz-bedrock-kb-chunk-id", str(i)),
+                "text": r["content"]["text"], "score": float(r.get("score", 0.0)),
+                **{k: v for k, v in found.items() if v is not None},
+                **{k: v for k, v in meta.items() if not k.startswith("x-amz")}}
 
 
 # ------------------------------------------------------------------------ guardrails

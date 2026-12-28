@@ -27,8 +27,13 @@ from decimal import Decimal
 from typing import Any, Dict, FrozenSet, List, Optional
 
 from e2a import BaseEmbeddingModel, BaseIndexingPipeline, BaseRAGPipeline, BaseReranker, BaseVectorIndex, \
-    RAGPipeline, SearchFilter, resolve_config
-from e2a.rag import HIT_FIELDS
+    RAGPipeline, resolve_config
+
+try:
+    from e2a import SearchFilter
+    from e2a.rag import HIT_FIELDS
+except ImportError:                      # E2A before v1.25.0, which a project may pin: it passes no filter
+    SearchFilter, HIT_FIELDS = Any, ("source", "page", "version")
 
 from . import config_keys  # noqa: F401
 from .capabilities import Capability
@@ -87,7 +92,8 @@ def page_number(value: Any) -> Any:
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
-# Longest input in tokens, from the providers' documentation (28 December 2026); found by a part of the model id.
+# Longest input in tokens, found by a part of the model id. The figures are those the providers are known to
+# publish; they were not looked up again for this release and not tried against a service. chunk_max_chars overrides.
 EMBEDDING_INPUT_TOKENS = {"amazon.titan-embed-text": 8192, "text-embedding-3": 8191, "text-embedding-ada-002": 8191,
                           "gemini-embedding-001": 2048}
 

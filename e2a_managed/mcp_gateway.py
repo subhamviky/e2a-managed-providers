@@ -29,7 +29,7 @@ import re
 from typing import Any, Dict, FrozenSet, Optional
 
 import httpx
-from e2a import MCPToolService, PhysicalOutcome, resolve_config
+from e2a import E2A_CONFIG, MCPToolService, PhysicalOutcome, resolve_config
 
 from .capabilities import Capability
 from .config_keys import strict_bool
@@ -52,6 +52,14 @@ def _mcp_client() -> Any:
     except ImportError:
         return None
     return mcp_client
+
+
+def _revision(config: Dict[str, Any], kwargs: Dict[str, Any]) -> Optional[str]:
+    """The configured protocol revision. E2A has the key since v1.25.0; a project may pin an earlier one."""
+    key = "mcp_client_protocol_version"
+    if key in E2A_CONFIG:
+        return resolve_config(key, config, kwargs) or None
+    return kwargs.get(key) or config.get(key) or None
 
 
 def _with_hint(out: Dict[str, Any]) -> Dict[str, Any]:
@@ -135,7 +143,7 @@ class ManagedMCPGatewayTool(MCPToolService):
             if not str(kwargs.get("gateway_token") or "").strip():
                 raise PermissionError("require_user is set, and the call has no gateway_token (the user's token): "
                                       "nothing was sent")
-        revision = resolve_config("mcp_client_protocol_version", cfg, kwargs)
+        revision = _revision(cfg, kwargs)
         plain = isinstance(self.transport, httpx.AsyncBaseTransport)
         if _mcp_client() is None:
             if revision or not (plain or self.transport is None):
@@ -144,7 +152,7 @@ class ManagedMCPGatewayTool(MCPToolService):
             raise ValueError("mcp_client_protocol_version needs the MCP client, which takes an httpx2 transport, "
                              "not an httpx one")
         else:
-            _mcp_client().check_revision(revision or None)
+            _mcp_client().check_revision(revision)
 
     def _validate_input(self, payload, config=None, **kwargs):
         self._check_call(config, kwargs)                 # first of all: also before a token is fetched
@@ -178,7 +186,7 @@ class ManagedMCPGatewayTool(MCPToolService):
             headers["X-Tenant-Id"] = kwargs["tenant_id"]
         client = None if isinstance(self.transport, httpx.AsyncBaseTransport) else _mcp_client()
         if client:
-            revision = resolve_config("mcp_client_protocol_version", self._cfg(config), kwargs) or None
+            revision = _revision(self._cfg(config), kwargs)
             # a session belongs to one server, tenant and identity; only a digest of the credentials is kept
             owner = [endpoint, revision, kwargs.get("tenant_id"), kwargs.get("gateway_token"), sorted(headers.items())]
             return await client.call_tool(

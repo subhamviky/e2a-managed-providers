@@ -395,7 +395,8 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
     incomplete_reason = (r.get("incomplete_details") or {}).get("reason")
     if status == "incomplete" and incomplete_reason == "content_filter":
         out = result("blocked by the provider's content filter", stop_reason="refusal",
-                     request_id=request_id, model=r.get("model"))
+                     request_id=request_id, model=r.get("model"),
+                     **_openai_usage(r.get("usage"), "input_tokens", "output_tokens"))
         out["metadata"]["refusal_category"] = "content_filter"
         return out
     if status not in (None, "completed") and not (status == "incomplete"
@@ -421,7 +422,8 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
                     text.append(part.get("text", ""))
                 elif part.get("type") == "refusal":
                     return result(part.get("refusal", ""), stop_reason="refusal", request_id=request_id,
-                                  model=r.get("model"))
+                                  model=r.get("model"),
+                                  **_openai_usage(r.get("usage"), "input_tokens", "output_tokens"))
         elif kind == "function_call":
             calls.append({"id": item.get("call_id") or item.get("id"), "name": item["name"],
                           "arguments": _args(item.get("arguments"))})
@@ -493,7 +495,8 @@ def openai_chat_to_result(completion: Any, request_id: Optional[str] = None) -> 
         raise ProviderResponseError("openai", finish)
     if msg.get("refusal") or stop == "refusal":
         out = result(msg.get("refusal") or "blocked by the provider's content filter", stop_reason="refusal",
-                     request_id=request_id, model=c.get("model"))
+                     request_id=request_id, model=c.get("model"),
+                     **_openai_usage(c.get("usage"), "prompt_tokens", "completion_tokens"))
         out["metadata"]["refusal_category"] = "content_filter" if stop == "refusal" else ""
         return out
     return result(msg.get("content") or "", calls, stop_reason=stop, request_id=request_id, model=c.get("model"),
@@ -603,8 +606,10 @@ def gemini_to_result(response: Any, request_id: Optional[str] = None) -> Dict[st
     block_reason = (r.get("prompt_feedback") or {}).get("block_reason")
     if not r.get("candidates"):
         if block_reason:                              # the prompt itself was refused
+            asked = (r.get("usage_metadata") or {}).get("prompt_token_count")
             out = result("blocked by the provider's content filter", stop_reason="refusal",
-                         request_id=request_id or r.get("response_id"), model=r.get("model_version"))
+                         request_id=request_id or r.get("response_id"), model=r.get("model_version"),
+                         input_tokens=asked or 0, usage_reported=asked is not None)
             out["metadata"]["refusal_category"] = str(block_reason).lower()
             return out
         raise ProviderResponseError("google", "no_candidates")

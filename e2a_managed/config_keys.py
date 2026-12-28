@@ -41,6 +41,11 @@ def strict_bool(v: Any) -> bool:
     raise ValueError(f"expected true or false, got {v!r}")
 
 
+def _required_unless_false(v: Any) -> bool:
+    """For a protection that is on by default: only a clear "false" switches it off, an empty value does not."""
+    return True if str(v).strip() == "" else strict_bool(v)
+
+
 def _list(v: Any) -> List[Any]:
     if isinstance(v, (list, tuple)):
         return list(v)
@@ -79,7 +84,7 @@ MANAGED_KEYS = [
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
               "provider MCP connector — [{name, url, allowed_tools, token_env}] remote MCP servers the model may call; allowed_tools (the names of the read tools) is required"),
     ConfigKey("require_user", "MCP_GATEWAY_REQUIRE_USER", False, strict_bool, _COMMON,
-              "MCP gateway tools — True: refuse a call without gateway_token (the user's token) instead of using the configured technical identity; nothing is sent. Leave it off for jobs without a person"),
+              "MCP gateway tools — True: refuse a call without gateway_token (the user's token) instead of using the configured technical identity; nothing is sent. Leave it off for jobs without a person, and for a tool that a governed E2A workflow calls: E2A v1.25.0 passes no user token there, so every call would be refused"),
     ConfigKey("embedding_model_id", "EMBEDDING_MODEL_ID", None, str, _COMMON,
               "Managed embedding models — provider model / deployment id"),
     ConfigKey("embedding_dimensions", "EMBEDDING_DIMENSIONS", None, _opt_int, _COMMON,
@@ -117,7 +122,7 @@ MANAGED_KEYS = [
               "Claude adapters — extra beta flags (e.g. mcp-client-2025-11-20)"),
     ConfigKey("delegated_runtime_version", "DELEGATED_RUNTIME_VERSION", None, _opt_int, _AWS,
               "ClaudeManagedAgentsRuntime — the version of the managed agent delegated_runtime_id that every session uses; unset: its latest version, with a warning"),
-    ConfigKey("delegated_runtime_version_required", "DELEGATED_RUNTIME_VERSION_REQUIRED", False, _bool, _AWS,
+    ConfigKey("delegated_runtime_version_required", "DELEGATED_RUNTIME_VERSION_REQUIRED", False, strict_bool, _AWS,
               "ClaudeManagedAgentsRuntime — True: refuse to start with an agent id and no delegated_runtime_version (for production)"),
     ConfigKey("bedrock_guardrail_id", "BEDROCK_GUARDRAIL_ID", None, str, _AWS, "BedrockGuardrailStage"),
     ConfigKey("bedrock_guardrail_version", "BEDROCK_GUARDRAIL_VERSION", "DRAFT", str, _AWS, "BedrockGuardrailStage"),
@@ -125,7 +130,7 @@ MANAGED_KEYS = [
               "BedrockKnowledgeBaseRAGPipeline — fully managed retrieval"),
     ConfigKey("bedrock_knowledge_base_type", "BEDROCK_KNOWLEDGE_BASE_TYPE", "vector", str, _AWS,
               "BedrockKnowledgeBaseRAGPipeline — 'vector' (with its own vector store) or 'managed'"),
-    ConfigKey("bedrock_knowledge_base_user_required", "BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED", True, _bool, _AWS,
+    ConfigKey("bedrock_knowledge_base_user_required", "BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED", True, _required_unless_false, _AWS,
               "BedrockKnowledgeBaseRAGPipeline — a managed knowledge base is searched only with retrieve(user_id=...); False: also without, for documents without rights of their own"),
     ConfigKey("s3_vector_bucket", "S3_VECTOR_BUCKET", None, str, _AWS, "S3VectorsIndex"),
     ConfigKey("bedrock_prompt_arn_prefix", "BEDROCK_PROMPT_ARN_PREFIX", None, str, _AWS,

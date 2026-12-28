@@ -28,6 +28,7 @@ from mcp.shared.jsonrpc_dispatcher import JSONRPCDispatcher
 from mcp_types import (ClientCapabilities, DiscoverResult, Implementation, InitializedNotification,
                        InitializeRequest, InitializeRequestParams, InitializeResult)
 from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, MODERN_PROTOCOL_VERSIONS
+from opentelemetry.propagate import inject                  # its API comes with mcp
 from pydantic import ValidationError
 
 from .mcp_gateway import _message, _typed_result
@@ -154,12 +155,25 @@ class _Wire:
 
 
 # ------------------------------------------------------------------------ one connection
+class _NoSpan:
+    """In place of the package's own span of a request, whose status is the server's error text, not masked
+    (EMP-050). The call is already in E2A's tool span."""
+    response: Any = None
+
+    def start_attempt(self, request_id: Any) -> None:
+        pass
+
+
 class _Dispatcher(JSONRPCDispatcher):
-    """Request ids that no other connection of the same session uses: the package counts from 1 in each."""
+    """Request ids that no other connection of the same session uses (the package counts from 1 in each), and
+    no spans of its own; the server still gets the trace context of the current span."""
 
     async def send_raw_request(self, method, params, opts=None, **kwargs):
+        meta = dict((params or {}).get("_meta") or {})
+        inject(meta)
         return await super().send_raw_request(
-            method, params, {**(opts or {}), "request_id": f"e2a-{uuid.uuid4().hex}"}, **kwargs)
+            method, {**(params or {}), "_meta": meta} if meta else params,
+            {**(opts or {}), "request_id": f"e2a-{uuid.uuid4().hex}", "_span": _NoSpan()}, **kwargs)
 
 
 @asynccontextmanager
