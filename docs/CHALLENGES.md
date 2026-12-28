@@ -25,9 +25,10 @@
 
 | Item | Why | Where |
 |---|---|---|
+| Filters, stored embedding model, managed knowledge bases | written from the SDKs' types; never run against a real index. Try a filter that must find nothing before you rely on it for access rights | `clouds/*`, `providers/ogx/llm_service.py`, [ARCHITECTURE.md](ARCHITECTURE.md), "Retrieval" |
 | `aws_s3vectors_*`, `aws_bedrockagentcore_*`, `google_model_armor_template` | recent Terraform resource types; attribute names written from provider docs, not validated here | `*/terraform/extensions/` (CI validates them non-blocking) |
 | OGX `config.yaml` schema | renamed from Llama Stack in April 2026; 1.x APIs are stable, the distribution format still moves | `providers/ogx/distribution/config.yaml` |
-| Vertex Vector Search delete | `removeDatapoints` takes ids only; ids are remembered per process, else `<doc>#0..N` | `clouds/gcp/services.py` |
+| Vertex Vector Search delete | `removeDatapoints` takes ids only; ids are remembered per process. A deletion of a document that another process wrote removes `<doc>#0..N` and is reported in `failed_keys`, unless `vertex_delete_ids` names its ids | `clouds/gcp/services.py` |
 | Agent Engine `:query` and AgentCore payload contracts | defined by the agent code you deploy; this repo states the contract it expects | `clouds/*/…Runtime` docstrings |
 | Model ids (`claude-opus-5-5`, `gpt-5`, `gemini-3.8-flash`, `meta.llama4-maverick…`) | availability differs per region and account | profiles (all overridable by env) |
 | Azure OpenAI `reasoning`, `prompt_cache_key` on your deployment | supported per model/deployment | `providers/openai_azure/llm_service.py` |

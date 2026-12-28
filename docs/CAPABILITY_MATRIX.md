@@ -48,6 +48,9 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | embedding_model_id | EMBEDDING_MODEL_ID | None | Managed embedding models — provider model / deployment id |
 | embedding_dimensions | EMBEDDING_DIMENSIONS | None | Managed embedding models — output dimensions where the model supports it |
 | vector_index_name | VECTOR_INDEX_NAME | 'e2a-knowledge' | Managed vector indexes — index / collection name (the tenant namespace is added) |
+| chunk_max_chars | CHUNK_MAX_CHARS | None | ParagraphIndexingPipeline — a longer paragraph is split; unset: 3 characters for each token the embedding model accepts (Titan V2 24576, gemini-embedding-001 6144), no limit for an unknown model; 0: no limit. Chinese or Japanese text needs about a third |
+| chunk_overlap_chars | CHUNK_OVERLAP_CHARS | 200 | ParagraphIndexingPipeline — characters that a piece of a split paragraph repeats from the one before (at most a quarter of the limit) |
+| chunk_join_headings | CHUNK_JOIN_HEADINGS | False | ParagraphIndexingPipeline — True: a Markdown heading is a part of the text that follows it. This changes the chunks: ingest all documents again |
 | rerank_model_id | RERANK_MODEL_ID | None | Managed rerankers — provider rerank model |
 | delegated_runtime_id | DELEGATED_RUNTIME_ID | None | Delegated runtimes — managed agent id / runtime ARN / engine resource |
 | delegated_runtime_environment | DELEGATED_RUNTIME_ENVIRONMENT | None | Delegated runtimes — environment / endpoint qualifier |
@@ -68,6 +71,8 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | bedrock_guardrail_id | BEDROCK_GUARDRAIL_ID | None | BedrockGuardrailStage |
 | bedrock_guardrail_version | BEDROCK_GUARDRAIL_VERSION | 'DRAFT' | BedrockGuardrailStage |
 | bedrock_knowledge_base_id | BEDROCK_KNOWLEDGE_BASE_ID | None | BedrockKnowledgeBaseRAGPipeline — fully managed retrieval |
+| bedrock_knowledge_base_type | BEDROCK_KNOWLEDGE_BASE_TYPE | 'vector' | BedrockKnowledgeBaseRAGPipeline — 'vector' (with its own vector store) or 'managed' |
+| bedrock_knowledge_base_user_required | BEDROCK_KNOWLEDGE_BASE_USER_REQUIRED | True | BedrockKnowledgeBaseRAGPipeline — a managed knowledge base is searched only with retrieve(user_id=...); False: also without, for documents without rights of their own |
 | s3_vector_bucket | S3_VECTOR_BUCKET | None | S3VectorsIndex |
 | bedrock_prompt_arn_prefix | BEDROCK_PROMPT_ARN_PREFIX | None | BedrockPromptRegistry — prompt ids are resolved under this ARN prefix |
 | agentcore_gateway_url | AGENTCORE_GATEWAY_URL | None | AgentCore Gateway — the managed MCP endpoint in front of the E2A MCP servers |
@@ -82,6 +87,8 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | azure_search_endpoint | AZURE_SEARCH_ENDPOINT | None | AzureAISearchIndex |
 | azure_search_api_key | AZURE_SEARCH_API_KEY | (secret) | AzureAISearchIndex |
 | azure_search_semantic_config | AZURE_SEARCH_SEMANTIC_CONFIG | 'default' | AzureAISearchIndex — semantic ranker configuration |
+| azure_search_filter_fields | AZURE_SEARCH_FILTER_FIELDS | [] | AzureAISearchIndex — metadata fields that the index has as filterable Edm.String fields; they are written with each chunk and can be used in retrieve(filter=...) |
+| azure_search_candidates | AZURE_SEARCH_CANDIDATES | 50 | AzureAISearchIndex — nearest passages (k) that go into the fusion and to the semantic ranker, at least top_k |
 | azure_content_safety_endpoint | AZURE_CONTENT_SAFETY_ENDPOINT | None | AzureContentSafetyStage — Prompt Shields + text analysis |
 | azure_content_safety_key | AZURE_CONTENT_SAFETY_KEY | (secret) | AzureContentSafetyStage |
 | azure_apim_subscription_key | AZURE_APIM_SUBSCRIPTION_KEY | (secret) | API Management as MCP gateway |
@@ -98,7 +105,7 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | model_armor_template | MODEL_ARMOR_TEMPLATE | None | ModelArmorStage — projects/../locations/../templates/.. |
 | vertex_agent_engine | VERTEX_AGENT_ENGINE | None | VertexAgentEngineRuntime — projects/../reasoningEngines/.. |
 | vertex_delete_ids | VERTEX_DELETE_IDS | [] | VertexVectorSearchIndex.delete — the chunk ids (or full datapoint ids) of documents indexed by another process, whose ids this process did not write: a mapping {doc_id: [chunk ids]} in the config dict, or a list, of which only the ids '<doc>#..' of the document being deleted apply |
-| vertex_max_chunks_per_doc | VERTEX_MAX_CHUNKS_PER_DOC | 256 | VertexVectorSearchIndex.delete — how many paragraph-chunker ids ('<doc>#0..N') to remove for a document this process did not write and vertex_delete_ids does not name |
+| vertex_max_chunks_per_doc | VERTEX_MAX_CHUNKS_PER_DOC | 256 | VertexVectorSearchIndex.delete — how many paragraph-chunker ids ('<doc>#0..N') to remove for a document this process did not write and vertex_delete_ids does not name. A deletion is then reported in failed_keys, because more may be left |
 
 ### Managed providers — OGX (formerly Llama Stack)
 

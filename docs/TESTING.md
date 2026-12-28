@@ -7,6 +7,7 @@
 | 3. Service models | AWS calls through botocore `Stubber` (validates against AWS's own API definitions); DynamoDB on moto | AWS request shapes are valid, not just plausible |
 | 4. REST shapes | Azure AI Search / Content Safety, Vertex Vector Search / Ranking / Model Armor / Agent Engine, Llama Stack via httpx mocks | documented request bodies and response parsing |
 | 5. Store contract | the same claim/checkpoint tests on DynamoDB, Cosmos DB (ETag fake) and Firestore (precondition fake) | E2A's exactly-once semantics on each cloud |
+| 5b. Vector index contract | E2A's `check_vector_index` on S3 Vectors, Azure AI Search and Vertex, against stand-ins that evaluate the filter that is sent (`tests/test_retrieval.py`) | a filter is part of the search and stays inside the tenant; another embedding model is refused |
 | 6. Project suites | the three projects' own pytest suites with `-p e2a_managed.pytest_plugin` | no project code changes; agents behave identically behind every provider |
 | 7. IaC | `terraform fmt`, `validate`, `test` with `mock_provider` | the landing zone and managed-AI resources plan cleanly; on AWS, that the queue, its alarm and the rights of the Tier-2 role are there |
 | 8. Java | each `LlmService` through anthropic-java / openai-java / google-genai against a local HTTP replay server | the Java gateway maps E2A messages and settings correctly |

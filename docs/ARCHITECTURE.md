@@ -116,6 +116,40 @@ form for raises `UnsupportedContentError` before anything is sent.
   replay server, not to a live service. Whether a model, or a server behind OGX, reads images or PDFs
   is up to that model. Whether Bedrock accepts a `url` or a `file_id` was not confirmed.
 
+## Retrieval
+
+What each index does with the optional abilities of E2A v1.25.0. Everything here was checked against the SDKs'
+types and stand-ins that evaluate the requests, not in a cloud account.
+
+| | S3 Vectors | Azure AI Search | Vertex Vector Search | OGX | Bedrock Knowledge Bases |
+|---|---|---|---|---|---|
+| Filter inside a tenant, `retrieve(filter={...})` | metadata filter | OData, only fields named in `azure_search_filter_fields` | restricts | `filters` on file attributes | `andAll` with the tenant |
+| Documents that are already stored | can be filtered | ingest again after adding the field to the index | ingest again (`doc_id` works at once) | can be filtered | as the ingestion job wrote them |
+| Where the embedding model is stored | a vector `e2a-index-description` | a document `e2a-index-description` | labels of the Index, stored by hand | not needed: the store has one model and embeds both sides | not needed: the service embeds |
+| Document change numbers (E2A-064) | no | no | no | no | no ingestion here |
+
+* **Filter.** The namespace of the tenant always applies too, and cannot be filtered by. S3 Vectors, Azure, Vertex
+  and OGX hold the values as text, so `1` and `'1'` are the same there. A passage without the field is not found.
+* **Change numbers.** None of these services can compare a number and replace all passages of a document in one
+  step, so no index here declares `supports_change_numbers`. A document with a `change_number` goes to
+  `failed_keys`. Keep the events of one document in order before they reach the index, for example with a FIFO
+  queue per document. `ParagraphIndexingPipeline` passes the numbers on to an index of your own that keeps them.
+* **Embedding model.** The first ingestion into an empty index stores the model and its dimensions. Another model is
+  then refused with a `ValueError`; an index without an entry gives a warning. Only `ingest()` writes the
+  entry. To change the model, fill a new index and set `vector_index_name` to it. For Vertex, and for an index that
+  you filled earlier with a model you know, store the entry once:
+  `index.write_description({"embedding_model": "gemini-embedding-001", "dimensions": 768})`.
+* **Source, page and version.** `ParagraphIndexingPipeline` stores them, and the fields of `metadata`, when a
+  document has them, and every hit returns them. Documents ingested before do not have them until they are ingested
+  again. Bedrock Knowledge Bases returns address and page at once. A source address can be confidential: show it only
+  to callers who may open the document.
+* **Size of passages.** A paragraph over `chunk_max_chars` is split. The default is 3 characters for each token of
+  the model's limit, which suits European languages; set about a third of it for Chinese or Japanese.
+* **Groundedness.** `lexical_groundedness()` compares words, figures and negations. It is no proof of the meaning;
+  its docstring lists what it cannot see. The older measure is `word_overlap()`.
+* **Bedrock Knowledge Bases.** `bedrock_knowledge_base_type: managed` needs `retrieve(user_id=...)`. The service trusts
+  that id, so take it from a verified token.
+
 ## Tokens, cost, metrics and traces
 
 * Every result has `usage` with `input_tokens`, `output_tokens`, `cache_read_tokens` and
