@@ -24,11 +24,26 @@ provider "aws" {
 locals {
   name = "e2a-${var.tenant_id}"
   tags = { "e2a:tenant" = var.tenant_id, "e2a:tenancy" = var.tenancy_model, "e2a:tier" = var.availability_tier }
+  # A version of a prompt is a resource of its own, <prompt ARN>:<version>.
+  prompt_arns = length(var.prompt_arns) > 0 ? flatten([for p in var.prompt_arns : [p, "${p}:*"]]) : [
+    "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.this.account_id}:prompt/*",
+  ]
   # Bedrock model ARNs the Tier-2 role may invoke: foundation models and cross-region profiles.
   model_arns = flatten([for m in var.model_ids : [
     "arn:aws:bedrock:*::foundation-model/${trimprefix(m, "us.")}",
     "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.this.account_id}:inference-profile/${m}",
   ]])
+}
+
+# name_suffix keeps the tenants of one account apart. With the default "" every name stays as it was: a table
+# with another name is a new, empty table.
+locals {
+  tables = {
+    idempotency = "${var.idempotency_table}${var.name_suffix}"
+    checkpoints = "${var.checkpoint_table}${var.name_suffix}"
+    state       = "${var.state_table}${var.name_suffix}"
+  }
+  task_queue = "${var.task_queue}${var.name_suffix}"
 }
 
 data "aws_caller_identity" "this" {}
@@ -37,7 +52,7 @@ data "aws_caller_identity" "this" {}
 # approval checkpoints, and versioned rows and leases; one item per key under pk/sk, every change
 # one conditional write
 resource "aws_dynamodb_table" "state" {
-  for_each     = { idempotency = var.idempotency_table, checkpoints = var.checkpoint_table, state = var.state_table }
+  for_each     = local.tables
   name         = each.value
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "pk"
@@ -72,14 +87,14 @@ resource "aws_dynamodb_table" "state" {
 # ---- Messages (e2a-adapters' SQSBroker): the task queue and its parked messages. The name <queue>-dlq
 # is the broker's rule (sqs_dead_letter_suffix).
 resource "aws_sqs_queue" "parked" {
-  name                      = "${var.task_queue}-dlq"
+  name                      = "${local.task_queue}-dlq"
   message_retention_seconds = 1209600 # 14 days; the time in the task queue counts too
   sqs_managed_sse_enabled   = true
   tags                      = local.tags
 }
 
 resource "aws_sqs_queue" "tasks" {
-  name                       = var.task_queue
+  name                       = local.task_queue
   visibility_timeout_seconds = 300 # E2A's claim on a message (idempotency_lease_seconds)
   sqs_managed_sse_enabled    = true
   redrive_policy = jsonencode({
@@ -90,8 +105,8 @@ resource "aws_sqs_queue" "tasks" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "parked" {
-  alarm_name          = "${var.task_queue}-parked-messages"
-  alarm_description   = "Messages of ${var.task_queue} could not be processed and wait in ${var.task_queue}-dlq."
+  alarm_name          = "${local.task_queue}-parked-messages"
+  alarm_description   = "Messages of ${local.task_queue} could not be processed and wait in ${local.task_queue}-dlq."
   namespace           = "AWS/SQS"
   metric_name         = "ApproximateNumberOfMessagesVisible"
   dimensions          = { QueueName = aws_sqs_queue.parked.name }
@@ -191,7 +206,12 @@ data "aws_iam_policy_document" "tier2" {
   statement {
     sid       = "Rerank"
     actions   = ["bedrock:Rerank"]
-    resources = ["*"]
+    resources = ["*"] # AWS knows no resource for this action; the model is limited by InvokeModel, which the call needs too
+  }
+  statement {
+    sid       = "InvokeRerankModel"
+    actions   = ["bedrock:InvokeModel"]
+    resources = [startswith(var.rerank_model_id, "arn:") ? var.rerank_model_id : "arn:aws:bedrock:${var.region}::foundation-model/${var.rerank_model_id}"]
   }
   statement {
     sid       = "Vectors"
@@ -229,7 +249,7 @@ data "aws_iam_policy_document" "tier2" {
   statement {
     sid       = "Prompts"
     actions   = ["bedrock:GetPrompt"]
-    resources = ["arn:aws:bedrock:${var.region}:${data.aws_caller_identity.this.account_id}:prompt/*"]
+    resources = local.prompt_arns
   }
 }
 

@@ -202,7 +202,7 @@ Everything below runs with no account (in CI on every push):
 | The three projects' **own** test suites, at their latest `main`, each in its own venv with this package and the E2A release that the project pins (v1.22.0 when v0.6.0 was made), with the model binding swapped to each profile; O2C and audit-ai a second time with their state on the Firestore and Cosmos DB emulators | pass on every profile; no project file changed. One test of each project is left out: it checks the model factory that the swap replaces, and runs in the project's own CI. CI writes the full table to each run's summary (`EVIDENCE_FILE`). |
 | Landscape scenario per profile (`examples/run_landscape.py`): policy answer, payment exceptions, order placed, order paused for four-eyes approval, audit finding flagged and explained | every profile |
 | Java adapters (anthropic-java, openai-java, google-genai) against local wire replay | run in CI |
-| Terraform `fmt`, `validate` and `test` with mock providers | run in CI for AWS (7 tests), Google Cloud (2), Azure (2) and OGX (2) |
+| Terraform `fmt`, `validate` and `test` with mock providers | run in CI for AWS (14 tests), Google Cloud (7), Azure (5) and OGX (2) |
 
 ### Supported E2A versions
 

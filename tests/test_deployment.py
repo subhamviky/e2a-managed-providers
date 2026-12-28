@@ -10,9 +10,12 @@ from pathlib import Path
 import boto3
 import pytest
 import yaml
+from e2a.config import E2A_CONFIG
+from e2a_adapters.gcp import PubSubBroker
 from moto import mock_aws
 
 from e2a_managed import bindings_from_profile
+from e2a_managed.clouds.aws.bedrock import BedrockReranker
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "examples"))
@@ -147,6 +150,30 @@ def test_the_new_rights_name_their_resources():
         actions, resources = statements()[sid]
         assert "*" not in resources and not any("*" in a for a in actions)
         assert resources in MEANS
+
+
+# ------------------------------------------------------------------ EMP-059, EMP-060, EMP-068
+@pytest.mark.parametrize("cloud, wanted", [
+    ("gcp", {"FIRESTORE_DATABASE"}),
+    ("azure", {"COSMOS_ENDPOINT", "COSMOS_DATABASE", "COSMOS_CONTAINER", "SERVICEBUS_NAMESPACE", "KEYVAULT_URL"})])
+def test_the_outputs_are_the_settings_of_the_cloud_profile(cloud, wanted):
+    folder = ROOT / f"e2a_managed/clouds/{cloud}/terraform"
+    outputs = set(re.findall(r'(?m)^output "(\w+)"', (folder / "outputs.tf").read_text()))
+    known = {key.env for key in E2A_CONFIG.values()}
+    assert wanted <= outputs & known and "TASK_QUEUE" in outputs
+
+
+def test_the_parked_messages_are_where_the_pubsub_broker_looks():
+    module = (ROOT / "e2a_managed/clouds/gcp/terraform/main.tf").read_text()
+    name = dict(re.findall(r'(tasks|parked) = "([^"]+)"', re.search(r"(?m)^  queues = {(.+)}$", module).group(1)))
+    assert name["parked"] == name["tasks"] + PubSubBroker.from_config({"gcp_project": "p"}).suffix
+
+
+def test_the_role_may_call_the_reranker_that_the_profile_binds():
+    variables = (ROOT / "e2a_managed/clouds/aws/terraform/variables.tf").read_text()
+    default = re.search(r'variable "rerank_model_id" {.*?default\s+= "([^"]+)"', variables, re.S).group(1)
+    assert default == BedrockReranker.default_model
+    assert [sid for sid, (_, resources) in statements().items() if resources.startswith('["*"]')] == ["Rerank"]
 
 
 def test_the_check_names_a_missing_queue(account, capsys):

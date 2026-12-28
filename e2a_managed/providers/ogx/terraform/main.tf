@@ -10,6 +10,20 @@ terraform {
       version = "~> 6.0"
     }
   }
+
+  # No workflow applies this module, so without the block below its state is a file on your machine. To keep it in
+  # the storage of clouds/aws/terraform (docs/TERRAFORM_STATE.md), remove the comment signs. The key must differ
+  # from the one of clouds/aws/terraform: two modules in one state delete each other's resources.
+  #
+  # backend "s3" {
+  #   encrypt = true
+  # }
+  #
+  # terraform init \
+  #   -backend-config="bucket=$TF_STATE_BUCKET" \
+  #   -backend-config="key=e2a-managed-providers/aws-ogx/$TENANT.tfstate" \
+  #   -backend-config="region=$TF_STATE_REGION" \
+  #   -backend-config="dynamodb_table=$TF_STATE_LOCK_TABLE"
 }
 
 provider "aws" {
