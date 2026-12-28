@@ -2,6 +2,16 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.6.1
+
+- **Pin E2A core v1.27.0 and adapters 1.17.0.** No code change here. It installs together with orchestration v0.6.0 and A2C v1.20.1. What matters here:
+  - an agent that calls a model after its approval and then posts is refused (`MODEL_AFTER_APPROVAL`);
+  - the context budget keeps a tool call and its result together, and counts the arguments of a tool call;
+  - a checkpoint store of your own must accept `decision_reason` in `decide()`;
+  - with the Firestore conversation store, update every instance before you use chat turns.
+
+  Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.27.0/CHANGELOG.md) for v1.26.0 and v1.27.0. The Java module is unchanged (java-v0.2.0).
+
 ## v0.6.0
 
 A picture reaches the model, a filter limits the search, and cost, time and errors are visible. **Several defaults change. Read "To upgrade" first.** Nothing here was tried in a real cloud account.
