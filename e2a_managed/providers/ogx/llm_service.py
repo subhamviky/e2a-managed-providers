@@ -30,8 +30,8 @@ from typing import Any, AsyncIterator, Dict, FrozenSet, List, Optional
 from e2a import BasePromptRegistry, ModelRefusal, resolve_config
 
 from ...capabilities import Capability as C
-from ...codec import (ProviderResponseError, as_dict, messages_to_openai_chat, openai_chat_to_result,
-                      tools_to_openai_chat)
+from ...codec import (ProviderResponseError, as_dict, closing_result, merge_chat_chunk, messages_to_openai_chat,
+                      openai_chat_to_result, tools_to_openai_chat)
 from ...managed_llm import ManagedLLMService
 from ...managed_rag import ManagedEmbeddingModel, ManagedVectorIndex, VectorIndexWriteError
 from ..openai_azure.delegated_runtime import ResponsesAgentRuntime
@@ -103,7 +103,8 @@ class OGXLLMService(ManagedLLMService):
         return openai_chat_to_result(response, getattr(response, "_request_id", None))
 
     async def _stream(self, client, request) -> AsyncIterator[str]:
-        stream = await client.chat.completions.create(**request, stream=True)
+        stream = await client.chat.completions.create(**request, stream=True, stream_options={"include_usage": True})
+        whole: Dict[str, Any] = {}
         finish, refusal = None, ""
         async for chunk in stream:
             raw = as_dict(chunk)
@@ -111,6 +112,7 @@ class OGXLLMService(ManagedLLMService):
                 error = raw["error"] if isinstance(raw["error"], dict) else {}
                 raise ProviderResponseError(self.provider, error.get("code") or "error",
                                             str(error.get("message") or ""))
+            merge_chat_chunk(whole, raw)
             for choice in raw.get("choices") or []:
                 if choice.get("finish_reason") == "content_filter":
                     raise ModelRefusal(self.provider, str(request.get("model", "")),
@@ -124,6 +126,7 @@ class OGXLLMService(ManagedLLMService):
             raise ModelRefusal(self.provider, str(request.get("model", "")), refusal, "")
         if finish is None:                            # the stream broke off (EMP-005)
             raise ProviderResponseError(self.provider, "stream_ended_without_finish_reason")
+        yield closing_result(self._parse(whole))
 
 
 class OGXEmbeddingModel(ManagedEmbeddingModel):

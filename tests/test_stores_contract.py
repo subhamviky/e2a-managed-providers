@@ -104,9 +104,8 @@ def test_the_whole_contract_on_the_firestore_emulator():
 
 
 @pytest.mark.skipif(not os.getenv("COSMOS_EMULATOR_ENDPOINT"), reason="COSMOS_EMULATOR_ENDPOINT not set")
-def test_the_whole_contract_on_the_cosmos_emulator():
+def test_the_whole_contract_on_the_cosmos_emulator(drop_cosmos_container):
     from azure.cosmos import CosmosClient, PartitionKey
-    from azure.cosmos.exceptions import CosmosHttpResponseError
     endpoint = os.environ["COSMOS_EMULATOR_ENDPOINT"]
     database = CosmosClient(endpoint, COSMOS_EMULATOR_KEY).create_database_if_not_exists("e2a-managed-test")
     name = f"e2a-{uuid.uuid4().hex[:8]}"                 # as terraform/main.tf: one container, /pk, TTL on
@@ -119,7 +118,24 @@ def test_the_whole_contract_on_the_cosmos_emulator():
         assert len(check_idempotency_store(lambda c: type(b.idempotency_store).from_config(cfg, clock=c))) == 24
         assert len(check_checkpoint_store(lambda c: type(b.checkpoint_store).from_config(cfg, clock=c))) == 8
     finally:
-        try:
-            database.delete_container(name)
-        except CosmosHttpResponseError as error:      # the emulator's own database fails here at times; it ends with the job
-            print(f"container {name} was not deleted: {error}")
+        drop_cosmos_container(database, name)
+
+
+def test_a_failed_clean_up_of_the_cosmos_emulator_is_a_warning_and_hides_no_failure(drop_cosmos_container):
+    from azure.core.exceptions import ServiceResponseError
+    from azure.cosmos.exceptions import CosmosHttpResponseError
+
+    class Database:
+        def __init__(self, error):
+            self.error = error
+
+        def delete_container(self, name):
+            raise self.error
+    for error in (CosmosHttpResponseError(500, "PostgresError E58P01"), ServiceResponseError("connection closed")):
+        with pytest.warns(UserWarning, match="could not delete test container c1"):
+            drop_cosmos_container(Database(error), "c1")
+        with pytest.raises(AssertionError, match="the contract failed"), pytest.warns(UserWarning):
+            try:
+                raise AssertionError("the contract failed")
+            finally:
+                drop_cosmos_container(Database(error), "c1")

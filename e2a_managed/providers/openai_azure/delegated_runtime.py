@@ -14,7 +14,8 @@ from typing import Any, Dict, List
 
 from e2a import ModelRefusal
 
-from ...codec import messages_to_openai_responses, openai_responses_to_result, tools_to_openai_responses
+from ...codec import (messages_to_openai_responses, openai_responses_to_result, tools_to_openai_responses,
+                      with_usage_of)
 from ...delegated import DelegatedRuntime
 from .llm_service import azure_openai_credential, azure_v1_base_url, classify_openai_error, mcp_tools
 
@@ -48,7 +49,7 @@ class ResponsesAgentRuntime(DelegatedRuntime):
             mcp_tools(self._resolve_param("mcp_servers", cfg, kwargs))
         effort = self._resolve_param("reasoning_effort", cfg, kwargs)
         effort = "high" if effort == "max" else effort          # as OpenAIResponsesLLMService._effort
-        used_in = used_out = 0
+        used: List[Dict[str, Any]] = []
         while True:                                     # run_tool raises DelegatedTurnLimit past the budget
             req: Dict[str, Any] = {"model": self._model(cfg, kwargs), "input": items, "store": False,
                                    "metadata": {"tenant_id": str(tenant_id)}}
@@ -65,12 +66,10 @@ class ResponsesAgentRuntime(DelegatedRuntime):
             if out["metadata"].get("stop_reason") == "refusal":
                 raise ModelRefusal(self.provider, str(req.get("model", "")), out.get("text", ""),
                                    str(out["metadata"].get("refusal_category") or ""))
-            used_in += out["metadata"]["input_tokens"]
-            used_out += out["metadata"]["output_tokens"]
+            used.append(out.get("usage") or {})
             calls = out.get("tool_calls") or []
             if not calls:
-                out["metadata"].update(input_tokens=used_in, output_tokens=used_out, tokens_used=used_in + used_out)
-                return out
+                return with_usage_of(out, used)
             # replay the calls with the reasoning that led to them, then their outputs
             items += messages_to_openai_responses([{"role": "assistant", "tool_calls": calls}])[1]
             for call in calls:

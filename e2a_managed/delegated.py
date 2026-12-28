@@ -27,7 +27,7 @@ from typing import Any, Dict, Optional
 from e2a import DelegatedRuntime as _E2ADelegatedRuntime
 from e2a import DelegatedTurnLimit, MaterialToolRefused, ModelRefusal
 
-from .codec import ProviderResponseError, result
+from .codec import ProviderResponseError, estimate_tokens, result
 from .managed_llm import CONNECTION_KEYS, ClientCache
 
 __all__ = ["DelegatedRuntime", "DelegatedTurnLimit", "MaterialToolRefused"]
@@ -40,6 +40,9 @@ class DelegatedRuntime(_E2ADelegatedRuntime):
                  **kwargs: Any) -> None:
         super().__init__(config, client, tools, **kwargs)
         self._clients = ClientCache()
+
+    def _estimate_tokens(self, message: Dict[str, Any]) -> int:
+        return estimate_tokens(message, self._config, super()._estimate_tokens)
 
     def _client_for(self, config: Dict[str, Any], kwargs: Dict[str, Any]) -> Any:
         if self._client is not None:                     # injected
@@ -76,5 +79,6 @@ def delegated_result(provider: str, data: Any, request_id: Optional[str] = None)
         raise ProviderResponseError(provider, "malformed_response", "no text field")
     usage = data.get("usage") or {}
     return result(data.get("text") or "", input_tokens=usage.get("input_tokens", 0),
-                  output_tokens=usage.get("output_tokens", 0),
+                  output_tokens=usage.get("output_tokens", 0), cache_read_tokens=usage.get("cache_read_tokens", 0),
+                  cache_write_tokens=usage.get("cache_write_tokens", 0), usage_reported=bool(usage),
                   stop_reason="max_tokens" if stop == "max_tokens" else "end_turn", request_id=request_id)

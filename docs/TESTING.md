@@ -12,6 +12,10 @@
 | 8. Java | each `LlmService` through anthropic-java / openai-java / google-genai against a local HTTP replay server | the Java gateway maps E2A messages and settings correctly |
 | 9. Live (opt-in) | `examples/live_smoke.py`, `E2A_SWAP_LIVE=true` | real service behaviour: needs credentials |
 
+The extras limit each SDK to the major versions that CI tests. The workflow `newest-sdks.yml` installs the
+newest versions without these limits every Monday and runs levels 1 to 5. A failure there blocks nothing: it
+says that an adapter needs work before a limit is raised.
+
 ## How the project suites are swapped
 
 ```bash

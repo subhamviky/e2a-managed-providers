@@ -31,7 +31,8 @@ Claude-specific mapping decisions
 from typing import Any, AsyncIterator, Dict, FrozenSet, List, Optional
 
 from ...capabilities import Capability as C
-from ...codec import ProviderResponseError, anthropic_to_result, messages_to_anthropic, tools_to_anthropic
+from ...codec import (ProviderResponseError, anthropic_to_result, closing_result, messages_to_anthropic,
+                      tools_to_anthropic)
 from ...managed_llm import ManagedLLMService, ModelRefusal, log_unknown_limit, restricted_mcp_servers
 from e2a import ErrorClass, classify_error
 
@@ -139,12 +140,14 @@ class ClaudeMessagesLLMService(ManagedLLMService):
             async for text in stream.text_stream:
                 yield text
             # The finished message decides (EMP-005); max_tokens just ends the text.
-            meta = self._parse(await stream.get_final_message())["metadata"]
+            final = self._parse(await stream.get_final_message())
+        meta = final["metadata"]
         if not meta["stop_reason"]:
             raise ProviderResponseError(self.provider, "stream_ended_without_stop_reason")
         if meta["stop_reason"] == "refusal":
             raise ModelRefusal(self.provider, str(request.get("model", "")), "",
                                str(meta.get("refusal_category") or ""))
+        yield closing_result(final)
 
 
 class BedrockClaudeLLMService(ClaudeMessagesLLMService):

@@ -52,7 +52,10 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 | delegated_runtime_id | DELEGATED_RUNTIME_ID | None | Delegated runtimes — managed agent id / runtime ARN / engine resource |
 | delegated_runtime_environment | DELEGATED_RUNTIME_ENVIRONMENT | None | Delegated runtimes — environment / endpoint qualifier |
 | otel_service_name | OTEL_SERVICE_NAME | 'e2a-service' | ManagedObservability — service.name resource attribute |
+| otel_metrics_tenant_label | OTEL_METRICS_TENANT_LABEL | False | ManagedObservability — add tenant_id as a label to the model metrics. Only with few tenants: every tenant makes its own time series |
 | otlp_endpoint | OTEL_EXPORTER_OTLP_ENDPOINT | None | ManagedObservability — OTLP collector (ADOT, Azure Monitor agent, Cloud Trace collector) |
+| image_token_estimate | IMAGE_TOKEN_ESTIMATE | 1600 | context budget and quota — tokens counted for one image of a message before the call (the provider's own count follows with the answer) |
+| document_token_estimate | DOCUMENT_TOKEN_ESTIMATE | 10000 | context budget and quota — tokens counted for one document (PDF) of a message before the call; raise it for long documents |
 
 ### Managed providers — Anthropic / OGX on AWS
 
@@ -60,6 +63,8 @@ The cloud infrastructure keys (regions, projects, tables, databases, brokers, se
 |---|---|---|---|
 | anthropic_aws_workspace_id | ANTHROPIC_AWS_WORKSPACE_ID | None | ClaudePlatformAWSLLMService — workspace of Claude Platform on AWS |
 | anthropic_betas | ANTHROPIC_BETAS | [] | Claude adapters — extra beta flags (e.g. mcp-client-2025-11-20) |
+| delegated_runtime_version | DELEGATED_RUNTIME_VERSION | None | ClaudeManagedAgentsRuntime — the version of the managed agent delegated_runtime_id that every session uses; unset: its latest version, with a warning |
+| delegated_runtime_version_required | DELEGATED_RUNTIME_VERSION_REQUIRED | False | ClaudeManagedAgentsRuntime — True: refuse to start with an agent id and no delegated_runtime_version (for production) |
 | bedrock_guardrail_id | BEDROCK_GUARDRAIL_ID | None | BedrockGuardrailStage |
 | bedrock_guardrail_version | BEDROCK_GUARDRAIL_VERSION | 'DRAFT' | BedrockGuardrailStage |
 | bedrock_knowledge_base_id | BEDROCK_KNOWLEDGE_BASE_ID | None | BedrockKnowledgeBaseRAGPipeline — fully managed retrieval |

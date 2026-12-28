@@ -84,6 +84,55 @@ screen → _prepare → decide → _apply_policy → _build_messages
   targets declared in the gateway's IaC.
 * The run is bounded by `delegated_max_turns` and by E2A's request deadline.
 
+* A Claude managed agent runs in the version named by `delegated_runtime_version`. Without it every
+  session uses the latest version: a warning says so at start, and
+  `delegated_runtime_version_required` refuses to start.
+
+## Images and documents in a message
+
+The `content` of a user or tool message is a text or a list of parts, in E2A's form
+(`e2a.llm_types`). Each adapter sends a part in its provider's own form. What the provider has no
+form for raises `UnsupportedContentError` before anything is sent.
+
+| Part | Claude | OpenAI Responses | Gemini | Chat Completions (OGX) |
+|---|---|---|---|---|
+| image, base64 `data` | yes | yes | yes | yes |
+| image, `url` | yes | yes | yes, with `media_type` | yes |
+| PDF, base64 `data` | yes | yes | yes | yes |
+| PDF, `url` | yes | yes | yes, with `media_type` | no |
+| `file_id` of the provider's file store | yes | yes | no (use the file's `url`) | PDF only |
+| in a tool message | yes | yes | yes | no, text only |
+
+* Images: PNG, JPEG, WebP and GIF; for Gemini PNG, JPEG, WebP, HEIC and HEIF. Documents: PDF only.
+  Send a text file as a text part.
+* **E2A's checks do not read what is inside an image or a PDF.** The search for injected instructions
+  and the managed guardrails see text. Treat what a model reads from a file as untrusted input.
+* A `url` is fetched by the provider, not by this package, and only `https`, `http` (and `gs` for
+  Gemini) are accepted.
+* The context budget and the quota count `image_token_estimate` (1,600) for an image and
+  `document_token_estimate` (10,000) for a document, not the length of the base64 text. Raise the
+  second for long documents: too low a value lets a request through that the provider then refuses.
+* The forms were checked against the types of the installed SDKs and sent through those SDKs to a
+  replay server, not to a live service. Whether a model, or a server behind OGX, reads images or PDFs
+  is up to that model. Whether Bedrock accepts a `url` or a `file_id` was not confirmed.
+
+## Tokens, cost, metrics and traces
+
+* Every result has `usage` with `input_tokens`, `output_tokens`, `cache_read_tokens` and
+  `cache_write_tokens`. They do not overlap: `input_tokens` is the input at the normal price. OpenAI and
+  Gemini count cached tokens inside their input, so the adapter subtracts them; Claude does not.
+  `tokens_used` is the sum. With E2A's `model_price_table`, `cost_usd` prices each kind.
+* There is one price for each kind. Different prices for long prompts, for a cache of one hour or for
+  a priority tier are not covered, and storage of a Gemini context cache is not part of a call.
+* A stream ends with the same facts for `process_inference_stream(..., include_result=True)`.
+* Metrics: `e2a.llm.inference_total`, `e2a.llm.tokens` (label `direction`) and `e2a.llm.cost_usd`, by
+  service, agent, model and status. The tenant is a label only with `otel_metrics_tenant_label`.
+* Traces: one span each for the agent run, the model call and each tool call, with real times and the
+  error, named after the OpenTelemetry GenAI conventions (still in development). All text in them is
+  masked with `e2a.evals.redact`: e-mail addresses, card, phone and US social security numbers and
+  bearer tokens. Names and postal addresses are not recognised.
+* The application sets up the OpenTelemetry SDK. Its providers and exporter decide where the data goes.
+
 ## Composition (the reusable part)
 
 `bindings_from_profile()` is generic: it imports `module:Class` per seam and builds each
