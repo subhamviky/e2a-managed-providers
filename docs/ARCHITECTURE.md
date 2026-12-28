@@ -186,7 +186,9 @@ types and stand-ins that evaluate the requests, not in a cloud account.
 * **Groundedness.** `lexical_groundedness()` compares words, figures and negations. It is no proof of the meaning;
   its docstring lists what it cannot see. The older measure is `word_overlap()`.
 * **Bedrock Knowledge Bases.** `bedrock_knowledge_base_type: managed` needs `retrieve(user_id=...)`. The service trusts
-  that id, so take it from a verified token.
+  that id, so take it from a verified token. A result without text, such as an image, is left out, and the log says how
+  many. `managed_rag()` works with it bound as `rag_pipeline`: `retrieve()` asks the service, and `ingest()` puts every
+  document in `failed_keys`, because the service reads its documents from its own data source.
 
 ## Tokens, cost, metrics and traces
 

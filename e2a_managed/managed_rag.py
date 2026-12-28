@@ -395,8 +395,24 @@ class ParagraphIndexingPipeline(BaseIndexingPipeline):
         pass                                    # the base already lists the document in failed_keys
 
 
+class _NoIngestionHere(ParagraphIndexingPipeline):
+    """The write side beside a service that reads its documents from its own data source: every document
+    that is given to ingest() is in failed_keys, and the log says why."""
+
+    def __init__(self) -> None:
+        super().__init__(None, None)
+
+    def _handle_error(self, error, document, config=None, **kwargs):
+        logging.warning("managed_rag: a document was not ingested: the bound rag_pipeline embeds its documents itself, "
+                        "so add them to its data source and synchronise it")
+
+
 def managed_rag(bindings, namespace_prefix: str = "rag") -> RAGPipeline:
-    """Compose E2A's RAGPipeline facade from a profile's bound ports."""
+    """Compose E2A's RAGPipeline facade from a profile's bound ports. A bound rag_pipeline that declares
+    `embeds_itself`, such as the Bedrock knowledge base, needs no embedding model and no index (EMP-062);
+    its documents come from its data source, not through ingest()."""
+    if getattr(bindings.rag_pipeline, "embeds_itself", False):
+        return RAGPipeline(_NoIngestionHere(), bindings.rag_pipeline)
     model, index = bindings.embedding_model, bindings.vector_index
     read = bindings.rag_pipeline or ManagedRAGPipeline(bindings.config(), model, index, bindings.reranker,
                                                        namespace_prefix)
