@@ -83,3 +83,73 @@ run "a_secret_is_named_not_matched" {
   }
   expect_failures = [var.tool_secrets]
 }
+
+run "without_a_suffix_every_name_stays_as_it_was" {
+  command = plan
+  assert {
+    condition     = output.DYNAMODB_IDEMPOTENCY_TABLE == "e2a-idempotency" && output.DYNAMODB_CHECKPOINT_TABLE == "e2a-checkpoints" && output.DYNAMODB_STATE_TABLE == "e2a-state" && output.TASK_QUEUE == "e2a-tasks"
+    error_message = "another name would replace the tables and lose their data"
+  }
+}
+
+run "a_suffix_keeps_a_second_tenant_apart" {
+  command = plan
+  variables {
+    name_suffix = "-acme"
+  }
+  assert {
+    condition     = output.DYNAMODB_IDEMPOTENCY_TABLE == "e2a-idempotency-acme" && output.DYNAMODB_CHECKPOINT_TABLE == "e2a-checkpoints-acme" && output.DYNAMODB_STATE_TABLE == "e2a-state-acme"
+    error_message = "each table must have the suffix"
+  }
+  assert {
+    condition     = output.TASK_QUEUE == "e2a-tasks-acme" && aws_sqs_queue.parked.name == "e2a-tasks-acme-dlq" && aws_cloudwatch_metric_alarm.parked.alarm_name == "e2a-tasks-acme-parked-messages"
+    error_message = "the queue, its parked messages and the alarm must have the suffix"
+  }
+}
+
+run "a_suffix_is_part_of_a_name" {
+  command = plan
+  variables {
+    name_suffix = "/acme"
+  }
+  expect_failures = [var.name_suffix]
+}
+
+run "the_reranker_is_one_model" {
+  command = plan
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.tier2.statement : s.resources if s.sid == "InvokeRerankModel"]) == toset(["arn:aws:bedrock:us-east-1::foundation-model/cohere.rerank-v3-5:0"])
+    error_message = "reranking needs InvokeModel on the reranker, and on no other model"
+  }
+  assert {
+    condition     = [for s in data.aws_iam_policy_document.tier2.statement : s.sid if contains(s.resources, "*")] == ["Rerank"]
+    error_message = "only bedrock:Rerank, for which AWS knows no resource, may apply to *"
+  }
+}
+
+run "the_default_reads_the_prompts_of_this_account" {
+  command = plan
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.tier2.statement : s.resources if s.sid == "Prompts"]) == toset(["arn:aws:bedrock:us-east-1:123456789012:prompt/*"])
+    error_message = "without prompt_arns the prompt registry must keep working"
+  }
+}
+
+run "named_prompts_are_the_only_ones" {
+  command = plan
+  variables {
+    prompt_arns = ["arn:aws:bedrock:us-east-1:123456789012:prompt/ABCDEFGHIJ"]
+  }
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.tier2.statement : s.resources if s.sid == "Prompts"]) == toset(["arn:aws:bedrock:us-east-1:123456789012:prompt/ABCDEFGHIJ", "arn:aws:bedrock:us-east-1:123456789012:prompt/ABCDEFGHIJ:*"])
+    error_message = "the role may read the named prompts and their versions only"
+  }
+}
+
+run "a_prompt_is_named_not_matched" {
+  command = plan
+  variables {
+    prompt_arns = ["arn:aws:bedrock:us-east-1:123456789012:prompt/*"]
+  }
+  expect_failures = [var.prompt_arns]
+}
