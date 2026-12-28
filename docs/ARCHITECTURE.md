@@ -203,6 +203,9 @@ types and stand-ins that evaluate the requests, not in a cloud account.
   error, named after the OpenTelemetry GenAI conventions (still in development). All text in them is
   masked with `e2a.evals.redact`: e-mail addresses, card, phone and US social security numbers and
   bearer tokens. Names and postal addresses are not recognised.
+* The entries of the message log are masked in the same way before they are written as JSON lines (EMP-057). An entry
+  that cannot be masked is replaced by `log_entry_withheld`. A card number stored as a number is masked too (EMP-064):
+  13 to 19 digits with a valid check digit that are not the time since 1970; every other number stays a number.
 * The MCP client of the extra `mcp` makes spans of its own, with the server's error text unmasked. The gateway tools
   switch them off; the tool span has the call, and the server still gets the trace context. Other instrumentation
   that you install, such as for httpx or a provider's SDK, exports what it exports: this package does not mask it.

@@ -180,3 +180,62 @@ async def test_the_span_of_a_stream_has_its_usage():
         pass
     span = telemetry.spans()["chat m"]
     assert span.attributes["e2a.usage.cache_read_tokens"] == 5000 and span.status.status_code is StatusCode.UNSET
+
+
+# ------------------------------------------------------------------ EMP-057 logs, EMP-064 numbers
+SECRETS = {"note": "for jane.doe@example.com", "nested": {"jane.doe@example.com": ["card 4111 1111 1111 1111"]},
+           "error": ValueError("Bearer abcdefghijklmnopqrstuvwxyz"), "card": 4111111111111111}
+
+
+def shipped(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "e2a.managed.telemetry" and "metrics" not in r.getMessage()]
+
+
+def test_log_entries_are_masked_like_the_traces(caplog):
+    caplog.set_level(logging.INFO)
+    telemetry = Telemetry()
+    telemetry.engine.record_telemetry([{"event": "refund", "level": "ERROR", "tokens_used": 5200, **SECRETS}], "corr-1",
+                                      tenant_id="acme")
+    (line,) = shipped(caplog)
+    assert not any(s in caplog.text + str(telemetry.engine.shipped) for s in ("jane.doe", "4111", "abcdefghij"))
+    entry = json.loads(line)
+    assert entry["nested"] == {"[email]": ["card [card]"]} and entry["card"] == "[card]" and entry["error"] == "[bearer]"
+    assert entry["tokens_used"] == 5200 and entry["correlation_id"] == "corr-1" and entry["tenant_id"] == "acme"
+    assert isinstance(entry["host_epoch_ms"], int) and entry["service.name"] == "orders"
+
+
+def test_an_entry_that_cannot_be_masked_is_left_out_everywhere(caplog):
+    class Hostile:
+        def __str__(self):
+            raise RuntimeError("jane.doe@example.com")
+    caplog.set_level(logging.DEBUG)                    # also E2A's own fallback, which writes the raw entries
+    telemetry = Telemetry()
+    entries = [{"event": "bad", "note": "jane.doe@example.com", "value": Hostile()}, {"event": "good"}]
+    with telemetry.provider.get_tracer("app").start_as_current_span("POST /orders"):
+        telemetry.engine.record_telemetry(entries, "corr-1", tenant_id="acme")
+    withheld, good = map(json.loads, shipped(caplog))
+    assert withheld["event"] == "log_entry_withheld" and withheld["error_type"] == "RuntimeError" and good["event"] == "good"
+    assert [e.name for e in telemetry.spans()["POST /orders"].events] == ["log_entry_withheld", "good"]
+    assert "jane.doe" not in caplog.text
+
+
+@pytest.mark.parametrize("card", [4111111111111111, 5500005555555559, 378282246310005, 2223003122003222, 4222222222222,
+                                  6011000990139424, 4111111111111111.0])
+def test_a_card_number_stored_as_a_number_is_masked_in_a_trace(card):
+    telemetry = Telemetry()
+    with telemetry.engine.span("tool", "pay", {"account": card}) as span:
+        span.set_attributes({"later": card, "list": [card, 1]})
+    attributes = telemetry.spans()["pay"].attributes
+    assert attributes["account"] == attributes["later"] == "[card]" and attributes["list"] == "['[card]', 1]"
+
+
+def test_ordinary_numbers_stay_numbers():
+    numbers = {"tokens": 1_250_000, "latency_ms": 812.5, "cost": 0.0125, "amount_minor": 5_000_000_000_000, "negative": -5,
+               "zero": 0, "flag": True, "large": 1e300, "infinite": float("inf"), "phone_like": 14155550123}
+    for epoch in range(1_798_000_000, 1_798_000_025):  # one in ten has a valid check digit
+        numbers.update({f"{epoch}s": epoch, f"{epoch}ms": epoch * 10 ** 3, f"{epoch}us": epoch * 10 ** 6 + 7,
+                        f"{epoch}ns": epoch * 10 ** 9 + 7})
+    telemetry = Telemetry()
+    with telemetry.engine.span("tool", "pay", numbers):
+        pass
+    assert dict(telemetry.spans()["pay"].attributes) == numbers
