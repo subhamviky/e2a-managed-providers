@@ -248,6 +248,8 @@ v1.25.0, such as filters, spans and the release pipeline, does not work there.
 E2A (v1.5.1+) retries a model call by error class: throttled, overloaded and transient
 failures, honouring `Retry-After` within the request deadline, and throttling never opens the
 circuit. So the provider SDKs do not retry (`llm_sdk_max_retries` = 0): one retry authority.
+OpenAI can also report a server error or a rate limit inside an HTTP 200 answer or stream; it is retried like the
+same error with an HTTP status, and every other error code there is final.
 `check_llm_service` proves it for every profile: a replayed HTTP 429 is retried by E2A through
 each provider's real SDK.
 
