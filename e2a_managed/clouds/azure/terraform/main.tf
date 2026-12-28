@@ -9,6 +9,12 @@ terraform {
       version = "~> 4.0"
     }
   }
+
+  # Remote state: deploy-azure.yml adds the rest with -backend-config. The storage and the way to move
+  # a local state are in docs/TERRAFORM_STATE.md; `terraform init -backend=false` is enough for tests.
+  backend "azurerm" {
+    use_azuread_auth = true # the Entra login of whoever runs Terraform, not the key of the storage account
+  }
 }
 
 provider "azurerm" {

@@ -1,5 +1,6 @@
 # Deploys the google_vertex profile.
-# Inert until the repository variable E2A_DEPLOY_ENABLED is 'true' and an OIDC role exists.
+# Inert until the repository variable E2A_DEPLOY_ENABLED is 'true' and an OIDC role exists. It also needs
+# a place for Terraform's state: TF_STATE_BUCKET (docs/TERRAFORM_STATE.md).
 name: deploy-gcp
 on:
   workflow_dispatch:
@@ -26,8 +27,26 @@ jobs:
     if: vars.E2A_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: ${{ inputs.profile }}
+    concurrency: deploy-gcp-${{ inputs.tenant }} # one deployment of a tenant at a time
     steps:
       - uses: actions/checkout@v4
+      - name: Terraform's state has a place outside this runner
+        env:
+          TENANT: ${{ inputs.tenant }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          if ! [[ "$TENANT" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::Nothing was deployed. The tenant may have a-z, 0-9 and hyphens only; it names the state and the resources."
+            exit 1
+          fi
+          missing=""
+          for name in TF_STATE_BUCKET; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Nothing was deployed. Set these variables first (docs/TERRAFORM_STATE.md):$missing"
+            exit 1
+          fi
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -43,8 +62,19 @@ jobs:
       - name: Landing-zone variables from the profile
         run: python -c "from e2a_managed import bindings_from_profile as b; x=b('${{ inputs.profile }}'); type(x.infra_provisioner)(x.config(), out_dir='e2a_managed/clouds/gcp/terraform').provision_landing_zone('${{ inputs.tenant }}','POOL','HIGH', config=x.profile.config)"
       - uses: hashicorp/setup-terraform@v3
-      - working-directory: e2a_managed/clouds/gcp/terraform
-        run: terraform init && terraform plan -out plan.tfplan && terraform apply -auto-approve plan.tfplan
+        with:
+          terraform_version: 1.9.8 # the version that ci.yml tests with
+      - name: Terraform
+        working-directory: e2a_managed/clouds/gcp/terraform
+        env:
+          TENANT: ${{ inputs.tenant }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=$TF_STATE_BUCKET" \
+            -backend-config="prefix=e2a-managed-providers/gcp/$TENANT"
+          terraform plan -input=false -lock-timeout=5m -out plan.tfplan
+          terraform apply -input=false -lock-timeout=5m plan.tfplan
       - name: Live smoke (one real model call per seam)
         if: inputs.live_smoke
         env:

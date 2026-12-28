@@ -36,3 +36,50 @@ run "tenancy_model_is_validated" {
   }
   expect_failures = [var.tenancy_model]
 }
+
+run "outbox_broker_and_secrets_have_their_rights" {
+  command = plan
+  variables {
+    tool_secrets = ["partner-api-token"]
+  }
+  assert {
+    condition     = contains(flatten([for s in data.aws_iam_policy_document.tier2.statement : s.actions if s.sid == "Outbox"]), "dynamodb:Query")
+    error_message = "the outbox reads its waiting records with Query"
+  }
+  assert {
+    condition     = alltrue([for a in ["sqs:GetQueueUrl", "sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"] : contains(flatten([for s in data.aws_iam_policy_document.tier2.statement : s.actions if s.sid == "Tasks"]), a)])
+    error_message = "the message broker sends, receives, deletes and delays tasks"
+  }
+  assert {
+    condition     = contains(flatten([for s in data.aws_iam_policy_document.tier2.statement : s.actions if s.sid == "ToolSecrets"]), "secretsmanager:GetSecretValue")
+    error_message = "the credential provider reads the named secrets"
+  }
+}
+
+run "no_right_on_secrets_when_no_tool_needs_one" {
+  command = plan
+  assert {
+    condition     = !contains([for s in data.aws_iam_policy_document.tier2.statement : s.sid], "ToolSecrets")
+    error_message = "without tool_secrets the role must not read any secret"
+  }
+}
+
+run "parked_messages_raise_an_alarm" {
+  command = plan
+  assert {
+    condition     = aws_sqs_queue.tasks.name == "e2a-tasks" && aws_sqs_queue.parked.name == "e2a-tasks-dlq" && aws_sqs_queue.parked.message_retention_seconds == 1209600
+    error_message = "the broker looks for the parked messages of e2a-tasks in e2a-tasks-dlq"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.parked.dimensions["QueueName"] == "e2a-tasks-dlq" && aws_cloudwatch_metric_alarm.parked.threshold == 0 && aws_cloudwatch_metric_alarm.parked.comparison_operator == "GreaterThanThreshold"
+    error_message = "one parked message must raise the alarm"
+  }
+}
+
+run "a_secret_is_named_not_matched" {
+  command = plan
+  variables {
+    tool_secrets = ["partner-*"]
+  }
+  expect_failures = [var.tool_secrets]
+}
