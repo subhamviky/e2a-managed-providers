@@ -39,6 +39,26 @@ variable "embedding_model_id" {
   default = "amazon.titan-embed-text-v2:0"
 }
 
+variable "rerank_model_id" {
+  type        = string
+  description = "The reranker that the services may call: the value of RERANK_MODEL_ID, a model id or an ARN."
+  default     = "cohere.rerank-v3-5:0"
+  validation {
+    condition     = trimspace(var.rerank_model_id) != "" && !strcontains(var.rerank_model_id, "*")
+    error_message = "rerank_model_id names one model; it takes no pattern."
+  }
+}
+
+variable "prompt_arns" {
+  type        = list(string)
+  description = "The Bedrock prompts that the services may read, by ARN without a version; every version of them is included. Empty: all prompts of this account in this region."
+  default     = []
+  validation {
+    condition     = alltrue([for p in var.prompt_arns : can(regex("^arn:[a-z-]+:bedrock:[a-z0-9-]+:[0-9]{12}:prompt/[A-Za-z0-9]+$", p))])
+    error_message = "prompt_arns takes ARNs such as arn:aws:bedrock:us-east-1:123456789012:prompt/ABCDEFGHIJ, without a version or a pattern."
+  }
+}
+
 variable "vector_index_name" {
   type    = string
   default = "e2a-knowledge"
@@ -64,6 +84,16 @@ variable "task_queue" {
   type        = string
   description = "Name of the SQS queue for tasks. Messages that cannot be processed go to <name>-dlq."
   default     = "e2a-tasks"
+}
+
+variable "name_suffix" {
+  type        = string
+  description = "Added to the names of the tables and the queues, such as -acme, so that a second tenant fits in the same account and region. The outputs have the full names. Setting or changing it for a landing zone that exists replaces its tables, and their data is lost."
+  default     = ""
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_-]*$", var.name_suffix))
+    error_message = "name_suffix may have letters, digits, hyphens and underscores only."
+  }
 }
 
 variable "dlq_max_receives" {

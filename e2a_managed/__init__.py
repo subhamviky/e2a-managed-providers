@@ -9,6 +9,8 @@ managed_llm, managed_rag, guardrails, delegated, mcp_gateway, observability, iac
 release, offline. Providers: e2a_managed.providers.<provider>. Cloud substrate shared by
 providers on the same cloud: e2a_managed.clouds.<cloud>.
 """
+from importlib.metadata import PackageNotFoundError, version
+
 from . import config_keys  # noqa: F401  (registers the managed configuration keys first)
 from e2a.bindings import register_provider_package
 
@@ -20,4 +22,7 @@ register_provider_package(__name__)   # bindable from profiles; its profiles are
 
 __all__ = ["SEAMS", "Bindings", "bindings_from_profile", "Capability", "CapabilityError", "ProviderProfile",
            "available_profiles", "provider_profiles"]
-__version__ = "0.1.0"
+try:
+    __version__ = version("e2a-managed-providers")      # pyproject.toml is the one place that names it
+except PackageNotFoundError:                            # a source tree that is not installed
+    __version__ = "0+unknown"

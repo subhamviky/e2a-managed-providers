@@ -15,8 +15,16 @@ U -> G : request + token
 G -> W : verified claims -> tenant, user, roles
 W -> I : claim(idempotency_key, tenant)
 I --> W : CLAIMED
+== step 1: the model proposes ==
 W -> A : step
-A -> A : screening stages (capacity, budget,\nfirewall), _prepare (io_read)
+A -> A : screening stages (capacity, budget,\nfirewall), _prepare (io_read), _apply_policy
+A -> M : _build_messages, then\nprocess_inference(messages, deadline)
+M --> A : canonical result (structured, usage)
+A -> A : _evaluate_output (>= min_confidence)\nelse _fallback
+A --> W : the proposal, in the state
+== step 2: no model, the effect ==
+W -> A : step
+A -> A : screening stages, _prepare
 alt amount above the approval threshold (deciding stage)
   A -> P : save checkpoint (PENDING)
   A --> U : AWAITING_APPROVAL
@@ -24,9 +32,6 @@ alt amount above the approval threshold (deciding stage)
   W -> W : _authorize_decision (four eyes),\nrehydrate, continue at the paused step
 end
 A -> A : _apply_policy (business authorisation)
-A -> M : _build_messages, then\nprocess_inference(messages, deadline)
-M --> A : canonical result (structured, usage)
-A -> A : _evaluate_output (>= min_confidence)\nelse _fallback
 A -> T : _act: execute(payload, idempotency_key)
 T -> S : write
 S --> T : response

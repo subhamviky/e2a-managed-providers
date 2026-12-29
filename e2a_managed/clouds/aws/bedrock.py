@@ -17,6 +17,7 @@ service models (request shapes are validated against AWS's own API definitions).
     AgentCoreRuntime                 DelegatedRuntime     AgentCore Runtime (hosted agent; tools via the Gateway)
 """
 import json
+import logging
 import re
 import uuid
 from urllib.parse import quote
@@ -210,8 +211,10 @@ class BedrockKnowledgeBaseRAGPipeline(ManagedRAGPipeline):
     `reranker` works as in ManagedRAGPipeline. A hit has `source` and `page` from the service, and `version` when
     the metadata of the document has it (EMP-037). A `source` or `page` in that metadata wins. The address can be
     confidential: show it only to a caller who may open the document.
-    A filter (E2A-065) is part of Retrieve, together with the tenant. Values keep their type: 4 is not '4'."""
+    A filter (E2A-065) is part of Retrieve, together with the tenant. Values keep their type: 4 is not '4'.
+    A result without text, such as an image, is left out and counted in the log (EMP-063)."""
     namespace_prefix = "kb"
+    embeds_itself = True                                     # managed_rag() asks for no embedding model
     capabilities: FrozenSet[str] = frozenset({C.MANAGED_RETRIEVAL, C.HYBRID_SEARCH})
     supports_filter = True
 
@@ -252,7 +255,13 @@ class BedrockKnowledgeBaseRAGPipeline(ManagedRAGPipeline):
             retrievalConfiguration={"managedSearchConfiguration": search} if kind == "managed" else
                                    {"vectorSearchConfiguration": {**search, "overrideSearchType": "HYBRID"}},
             **({"userContext": {"userId": str(user_id)}} if user_id else {}))
-        return [self._hit(i, r) for i, r in enumerate(resp.get("retrievalResults", []))]
+        results = resp.get("retrievalResults", [])
+        contents = [r.get("content") or {} for r in results]
+        textless = [str(c.get("type") or "no type") for c in contents if not c.get("text")]
+        if textless:
+            logging.warning("knowledge base: %d of %d results without text were left out (%s)", len(textless), len(results),
+                            ", ".join(sorted(set(textless))))
+        return [self._hit(i, r) for i, r in enumerate(results) if contents[i].get("text")]
 
     @staticmethod
     def _hit(i: int, r: Dict[str, Any]) -> Dict[str, Any]:

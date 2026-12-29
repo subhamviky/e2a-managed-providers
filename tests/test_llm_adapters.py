@@ -323,3 +323,125 @@ def test_a_foundry_output_block_in_content_filters_is_a_refusal():
     assert out["metadata"]["stop_reason"] == "refusal" and out["metadata"]["refusal_category"] == "content_filter"
     clean = dict(response, content_filters=[{"blocked": False}])
     assert svc._parse(clean)["metadata"]["stop_reason"] != "refusal"
+
+
+# ------------------------------------------------------------------ EMP-065 an error inside a 200 answer
+FAULTS = [("server_error", True, "transient"), ("rate_limit_exceeded", True, "throttled"),
+          ("invalid_prompt", False, "unknown"), ("insufficient_quota", False, "unknown")]
+
+
+def first_answer_fails(profile, broken, streamed):
+    """The service of a profile whose first answer is HTTP 200 with an error in it."""
+    svc, rt = offline_llm_service(profile, lambda m: "the answer", llm_max_retries=1, retry_base_backoff=0.001)
+    name = "encode_sse" if streamed else "encode"
+    encode = getattr(rt, name)
+
+    def once(body, answer, messages):
+        whole = encode(body, answer, messages)
+        return broken(whole) if len(rt.requests) == 1 else whole
+    setattr(rt, name, once)
+    return svc, rt
+
+
+def sse(event):
+    return f"event: {event.get('type', 'message')}\ndata: {json.dumps(event)}\n\n".encode()
+
+
+@pytest.mark.parametrize("code,retried,kind", FAULTS)
+@pytest.mark.parametrize("profile", ["openai_azure", "ogx_aws"])
+async def test_a_passing_openai_fault_inside_an_answer_is_retried(profile, code, retried, kind):
+    error = {"code": code, "message": "try again"}
+    svc, rt = first_answer_fails(profile, lambda whole: {**whole, "error": error, **(
+        {"status": "failed", "output": []} if profile == "openai_azure" else {"choices": []})}, streamed=False)
+    out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
+    assert len(rt.requests) == (2 if retried else 1)
+    assert out["text"] == "the answer" if retried else (out["status"], out["error_kind"]) == ("FAILED", kind)
+
+
+@pytest.mark.parametrize("code,retried,kind", FAULTS)
+@pytest.mark.parametrize("profile,event", [
+    ("openai_azure", lambda e: {"type": "error", "sequence_number": 0, "param": None, **e}),
+    ("openai_azure", lambda e: {"type": "error", "error": e}),                       # the SDK raises this one itself
+    ("openai_azure", lambda e: {"type": "response.failed", "sequence_number": 0,
+                                "response": {"id": "r", "object": "response", "status": "failed", "error": e, "output": []}}),
+    ("ogx_aws", lambda e: {"error": e}),                                             # and this one
+])
+async def test_a_passing_openai_fault_inside_a_stream_is_retried(profile, event, code, retried, kind):
+    svc, rt = first_answer_fails(profile, lambda whole: sse(event({"code": code, "message": "try again"})), streamed=True)
+
+    async def read():
+        return "".join([c async for c in svc.process_inference_stream([SYSTEM, USER], tenant_id="acme")])
+    if retried:
+        assert await read() == "the answer"
+    else:
+        with pytest.raises(Exception, match="try again"):
+            await read()
+    assert len(rt.requests) == (2 if retried else 1)
+
+
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws"])
+@pytest.mark.parametrize("error,retried,kind", [
+    ({"type": "overloaded_error"}, True, "overloaded"), ({"type": "api_error"}, True, "transient"),
+    ({"type": "rate_limit_error"}, True, "throttled"), ({"type": "invalid_request_error"}, False, "unknown"),
+    ({"type": "rate_limit_error", "details": {"error_code": "enforced_spend_limit_reached"}}, False, "deterministic")])
+async def test_a_passing_claude_fault_inside_a_stream_is_retried(profile, error, retried, kind):
+    svc, rt = first_answer_fails(profile, lambda whole: sse({"type": "error", "error": {"message": "try again", **error}}),
+                                 streamed=True)
+    seen, classify = [], svc._classify_error
+    svc._classify_error = lambda e: seen.append(classify(e)) or seen[-1]
+
+    async def read():
+        return "".join([c async for c in svc.process_inference_stream([SYSTEM, USER], tenant_id="acme")])
+    if retried:
+        assert await read() == "the answer"
+    else:
+        with pytest.raises(Exception, match="try again"):
+            await read()
+    assert len(rt.requests) == (2 if retried else 1) and {c.kind for c in seen} == {kind}
+
+
+@pytest.mark.parametrize("error,retried,kind", [
+    ({"code": 429}, True, "throttled"), ({"code": "503"}, True, "overloaded"), ({"code": 500, "type": "server_error"}, True, "transient"),
+    ({"status_code": 502, "type": "server_error"}, True, "transient"), ({"status_code": 429}, True, "throttled"),
+    ({"code": 400, "type": "server_error"}, False, "unknown"), ({"code": 429, "type": "insufficient_quota"}, False, "unknown"),
+    ({"code": "insufficient_quota", "status_code": 429}, False, "unknown"), ({"code": True}, False, "unknown")])
+@pytest.mark.parametrize("streamed", [True, False])
+async def test_a_numeric_ogx_fault_inside_an_answer_is_retried(error, retried, kind, streamed):
+    error = {"message": "try again", **error}
+    svc, rt = first_answer_fails("ogx_aws", lambda whole: sse({"error": error}) if streamed
+                                 else {**whole, "error": error, "choices": []}, streamed=streamed)
+    seen, classify = [], svc._classify_error
+    svc._classify_error = lambda e: seen.append(classify(e)) or seen[-1]
+    try:
+        if streamed:
+            text = "".join([c async for c in svc.process_inference_stream([SYSTEM, USER], tenant_id="acme")])
+        else:
+            text = (await svc.process_inference([SYSTEM, USER], tenant_id="acme")).get("text")
+    except Exception:
+        text = None
+    assert (text == "the answer") is retried and len(rt.requests) == (2 if retried else 1)
+    assert {c.kind for c in seen} == {kind}
+
+
+def test_an_error_without_a_code_is_known_by_its_type():
+    from e2a import classify_error
+
+    from e2a_managed.codec import ProviderResponseError, openai_chat_to_result
+    for error, kind in (({"type": "server_error", "code": None}, "transient"),
+                        ({"type": "server_error", "code": "project_spend_limit_exceeded"}, "unknown"),
+                        ({"type": "invalid_request_error"}, "unknown")):
+        with pytest.raises(ProviderResponseError) as caught:
+            openai_chat_to_result({"error": {"message": "m", **error}})
+        assert classify_error(caught.value).kind == kind
+
+
+# ------------------------------------------------------------------ EMP-066 a tool without a schema
+@pytest.mark.parametrize("profile", PROFILES)
+async def test_a_tool_without_a_schema_is_declared_the_same_in_a_call_and_in_a_stream(profile):
+    svc, rt = offline_llm_service(profile, lambda m: "ok")
+    tools = [{"name": "list_open_orders"},
+             {"name": "get_order", "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}}}]
+    assert (await svc.process_inference([SYSTEM, USER], tenant_id="acme", tools=tools))["status"] == "SUCCESS"
+    assert "".join([c async for c in svc.process_inference_stream([SYSTEM, USER], tenant_id="acme", tools=tools)]) == "ok"
+    called, streamed = (json.dumps(r["body"]["tools"], sort_keys=True) for r in rt.requests)
+    assert called == streamed and '"properties": {}' in called and '"id"' in called

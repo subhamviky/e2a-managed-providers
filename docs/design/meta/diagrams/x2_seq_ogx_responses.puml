@@ -26,7 +26,9 @@ else clean
   O -> M : screen generated text
   O --> R : output
   R --> A : canonical result
-  A -> A : evaluate; approval; _apply_policy
+  A -> A : evaluate
+  note over A : then, in a later step without a model
+  A -> A : approval; _apply_policy
   A -> X : _act (material effect stays in E2A)
 end
 @enduml

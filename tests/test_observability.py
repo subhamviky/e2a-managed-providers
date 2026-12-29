@@ -1,5 +1,6 @@
 """EMP-049, EMP-050: metrics and spans through the OpenTelemetry SDK, read back in memory."""
 import asyncio
+import enum
 import json
 import logging
 import time
@@ -154,7 +155,7 @@ def test_text_is_masked_before_the_export():
         with telemetry.engine.span("tool", "direct"):
             raise ValueError("card 4111 1111 1111 1111")
     exported = "".join(s.to_json() for s in telemetry.exporter.get_finished_spans())
-    assert "jane.doe" not in exported and "4111" not in exported and "abcdefghij" not in exported
+    assert "jane.doe" not in exported and "4111 1111" not in exported and "abcdefghij" not in exported
     assert "[email]" in exported and "[card]" in exported
     direct = telemetry.spans()["direct"]
     assert direct.status.status_code is StatusCode.ERROR and direct.attributes["error.type"] == "ValueError"
@@ -180,3 +181,106 @@ async def test_the_span_of_a_stream_has_its_usage():
         pass
     span = telemetry.spans()["chat m"]
     assert span.attributes["e2a.usage.cache_read_tokens"] == 5000 and span.status.status_code is StatusCode.UNSET
+
+
+# ------------------------------------------------------------------ EMP-057 logs, EMP-064 numbers
+SECRETS = {"note": "for jane.doe@example.com", "nested": {"jane.doe@example.com": ["card 4111 1111 1111 1111"]},
+           "error": ValueError("Bearer abcdefghijklmnopqrstuvwxyz"), "card": 4111111111111111}
+
+
+def shipped(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == "e2a.managed.telemetry" and "metrics" not in r.getMessage()]
+
+
+def test_log_entries_are_masked_like_the_traces(caplog):
+    caplog.set_level(logging.INFO)
+    telemetry = Telemetry()
+    telemetry.engine.record_telemetry([{"event": "refund", "level": "ERROR", "tokens_used": 5200, **SECRETS}], "corr-1",
+                                      tenant_id="acme")
+    (line,) = shipped(caplog)
+    assert not any(s in caplog.text + str(telemetry.engine.shipped) for s in ("jane.doe", "4111 1111", "41111111", "abcdefghij"))
+    entry = json.loads(line)
+    assert entry["nested"] == {"[email]": ["card [card]"]} and entry["card"] == "[card]" and entry["error"] == "[bearer]"
+    assert entry["tokens_used"] == 5200 and entry["correlation_id"] == "corr-1" and entry["tenant_id"] == "acme"
+    assert isinstance(entry["host_epoch_ms"], int) and entry["service.name"] == "orders"
+
+
+def test_masking_keeps_the_value_of_an_enum_and_every_numeric_key(caplog):
+    class Status(str, enum.Enum):
+        PAUSED = "PAUSED"
+    caplog.set_level(logging.INFO)
+    entry = {"event": "step", "status": Status.PAUSED, "at": {1798000000000: "a", 1798000001000: "b", 4111111111111111: "c"}}
+    Telemetry().engine.record_telemetry([entry], "corr-1", tenant_id="acme")
+    (line,) = map(json.loads, shipped(caplog))
+    assert line["status"] == "PAUSED" and line["at"] == {"1798000000000": "a", "1798000001000": "b", "[card]": "c"}
+
+
+class Hostile:
+    def __str__(self):
+        raise RuntimeError("jane.doe@example.com")
+
+
+@pytest.mark.parametrize("value, error", [(Hostile(), "RuntimeError"), (10 ** 5000, "ValueError")], ids=["text", "number"])
+def test_an_entry_that_cannot_be_masked_is_left_out_everywhere(value, error, caplog):
+    caplog.set_level(logging.DEBUG)                    # also E2A's own fallback, which writes the raw entries
+    telemetry = Telemetry()
+    entries = [{"event": "bad", "note": "jane.doe@example.com", "value": value}, {"event": "good"}]
+    with telemetry.provider.get_tracer("app").start_as_current_span("POST /orders"):
+        telemetry.engine.record_telemetry(entries, "corr-1", tenant_id="acme")
+    withheld, good = map(json.loads, shipped(caplog))
+    assert withheld["event"] == "log_entry_withheld" and withheld["error_type"] == error and good["event"] == "good"
+    assert [e.name for e in telemetry.spans()["POST /orders"].events] == ["log_entry_withheld", "good"]
+    assert "jane.doe" not in caplog.text
+
+
+@pytest.mark.parametrize("card", [4111111111111111, 5500005555555559, 378282246310005, 2223003122003222, 4222222222222,
+                                  6011000990139424, 4111111111111111.0])
+def test_a_card_number_stored_as_a_number_is_masked_in_a_trace(card):
+    telemetry = Telemetry()
+    with telemetry.engine.span("tool", "pay", {"account": card}) as span:
+        span.set_attributes({"later": card, "list": [card, 1]})
+    attributes = telemetry.spans()["pay"].attributes
+    assert attributes["account"] == attributes["later"] == "[card]" and attributes["list"] == "['[card]', 1]"
+
+
+def test_ordinary_numbers_stay_numbers():
+    numbers = {"tokens": 1_250_000, "latency_ms": 812.5, "cost": 0.0125, "amount_minor": 5_000_000_000_000, "negative": -5,
+               "zero": 0, "flag": True, "large": 1e300, "infinite": float("inf"), "phone_like": 14155550123}
+    for epoch in range(1_798_000_000, 1_798_000_025):  # one in ten has a valid check digit
+        numbers.update({f"{epoch}s": epoch, f"{epoch}ms": epoch * 10 ** 3, f"{epoch}us": epoch * 10 ** 6 + 7,
+                        f"{epoch}ns": epoch * 10 ** 9 + 7})
+    telemetry = Telemetry()
+    with telemetry.engine.span("tool", "pay", numbers):
+        pass
+    assert dict(telemetry.spans()["pay"].attributes) == numbers
+
+
+@pytest.mark.parametrize("hook", ["_emit_metrics", "_export_traces"])
+def test_the_entries_stay_masked_when_a_later_step_of_the_telemetry_fails(hook, caplog, monkeypatch):
+    caplog.set_level(logging.DEBUG)
+    engine = Telemetry().engine
+
+    def fails(*args, **kwargs):
+        raise ConnectionError("collector down")
+    monkeypatch.setattr(engine, hook, fails)
+    engine.record_telemetry([{"event": "refund", **SECRETS}], "corr-1", tenant_id="acme")
+    assert "Telemetry dispatch failed" in caplog.text and "[email]" in caplog.text
+    assert not any(s in caplog.text for s in ("jane.doe", "4111 1111", "41111111", "abcdefghij"))
+
+
+def test_numbers_inside_a_nested_attribute_stay_as_they_are():
+    telemetry = Telemetry()
+    with telemetry.engine.span("tool", "pay", {"order": {"at": 1798000000000, "minor": 5_000_000_000_000, "card": 4111111111111111},
+                                               "times": [1798000000000, 7]}):
+        pass
+    attributes = telemetry.spans()["pay"].attributes
+    assert attributes["order"] == "{'at': 1798000000000, 'minor': 5000000000000, 'card': '[card]'}"
+    assert attributes["times"] == "[1798000000000, 7]"
+
+
+def test_two_keys_with_the_same_masked_text_are_both_kept(caplog):
+    caplog.set_level(logging.INFO)
+    entry = {"event": "sent", "to": {"a@example.com": 1, "b@example.com": 2, "[email] 2": 3, "c@example.com": 4}}
+    Telemetry().engine.record_telemetry([entry], "corr-1", tenant_id="acme")
+    (line,) = map(json.loads, shipped(caplog))
+    assert line["to"] == {"[email]": 1, "[email] 2": 2, "[email] 2 2": 3, "[email] 3": 4}

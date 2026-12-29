@@ -63,15 +63,17 @@ class AWSInfraProvisioner(TerraformInfraProvisioner):
 
     def _tfvars(self, manifest, config):
         tm = manifest["topology_maps"]
-        return {**super()._tfvars(manifest, config), "region": resolve_config("aws_region", config),
-                "az_count": tm["networks"]["az_count"], "model_ids": tm["managed_ai"]["model_ids"],
+        reranker = resolve_config("rerank_model_id", config)      # none: the module's default stays
+        return {**super()._tfvars(manifest, config), **({"rerank_model_id": reranker} if reranker else {}),
+                "region": resolve_config("aws_region", config), "az_count": tm["networks"]["az_count"],
+                "model_ids": tm["managed_ai"]["model_ids"],
                 "embedding_model_id": tm["managed_ai"]["embedding_model_id"],
                 "vector_index_name": tm["managed_ai"]["s3_vector_index"],
                 "idempotency_table": tm["data_perimeter"]["idempotency_table"],
                 "checkpoint_table": tm["data_perimeter"]["checkpoint_table"],
                 "task_queue": tm["data_perimeter"]["task_queue"],
                 "dlq_max_receives": tm["data_perimeter"]["dlq_max_receives"],
-                "tool_secrets": sorted({s["secret"] for s in resolve_config("secret_headers", config) or []})}
+                "tool_secrets": self._tool_secrets(config)}
 
 
 class AWSReleasePipeline(ManagedReleasePipeline):

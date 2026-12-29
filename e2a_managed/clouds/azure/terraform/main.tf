@@ -1,12 +1,12 @@
 # Managed-AI substrate for E2A services on Azure (openai_azure profile): Azure OpenAI
-# (Foundry) deployments, AI Search, AI Content Safety, Cosmos DB state, Application
-# Insights, one user-assigned identity per tier with data-plane RBAC (no keys).
+# (Foundry) deployments, AI Search, AI Content Safety, Cosmos DB state, Service
+# Bus, Key Vault, Application Insights, one user-assigned identity per tier with data-plane RBAC (no keys).
 terraform {
   required_version = ">= 1.7"
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.0"
+      version = "~> 4.42" # the first with rbac_authorization_enabled of the key vault
     }
   }
 
@@ -24,6 +24,8 @@ provider "azurerm" {
 locals {
   name = "e2a-${var.tenant_id}"
   tags = { "e2a-tenant" = var.tenant_id, "e2a-tenancy" = var.tenancy_model }
+  # a vault name has 24 characters at most: a longer tenant is there as a hash
+  vault = length("kv-${local.name}") <= 24 ? "kv-${local.name}" : "kv-e2a-${substr(sha256(var.tenant_id), 0, 12)}"
 }
 
 resource "azurerm_resource_group" "this" {
@@ -141,6 +143,39 @@ resource "azurerm_cosmosdb_sql_container" "state" {
   default_ttl         = -1
 }
 
+# ---- Messages (e2a-adapters' ServiceBusBroker): the task queue. The parked messages are in the queue's own
+# dead-letter subqueue. Standard, not Basic, because the broker also takes topics.
+resource "azurerm_servicebus_namespace" "this" {
+  name                = "sb-${local.name}"
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  sku                 = "Standard"
+  local_auth_enabled  = false
+  tags                = local.tags
+}
+
+resource "azurerm_servicebus_queue" "tasks" {
+  name               = var.task_queue
+  namespace_id       = azurerm_servicebus_namespace.this.id
+  lock_duration      = "PT5M" # E2A's claim on a message (idempotency_lease_seconds), and the longest one possible
+  max_delivery_count = var.dlq_max_receives
+}
+
+# ---- Tool credentials (e2a-adapters' KeyVaultCredentialProvider): an empty vault for this tenant's tool
+# secrets. The secrets and their values are yours, and are never part of this state. Purge protection is off:
+# it can never be switched off again, so it is your choice (docs/TERRAFORM_STATE.md).
+data "azurerm_client_config" "this" {}
+
+resource "azurerm_key_vault" "tools" {
+  name                       = local.vault
+  location                   = azurerm_resource_group.this.location
+  resource_group_name        = azurerm_resource_group.this.name
+  tenant_id                  = data.azurerm_client_config.this.tenant_id
+  sku_name                   = "standard"
+  rbac_authorization_enabled = true
+  tags                       = local.tags
+}
+
 # ---- Telemetry: Application Insights (OpenTelemetry via azure-monitor-opentelemetry)
 resource "azurerm_log_analytics_workspace" "this" {
   name                = "log-${local.name}"
@@ -164,6 +199,9 @@ resource "azurerm_role_assignment" "tier2" {
     safety  = { scope = azurerm_cognitive_account.content_safety.id, role = "Cognitive Services User" }
     search  = { scope = azurerm_search_service.this.id, role = "Search Index Data Reader" }
     monitor = { scope = azurerm_application_insights.this.id, role = "Monitoring Metrics Publisher" }
+    send    = { scope = azurerm_servicebus_queue.tasks.id, role = "Azure Service Bus Data Sender" }
+    receive = { scope = azurerm_servicebus_queue.tasks.id, role = "Azure Service Bus Data Receiver" } # and parks, and reads the parked
+    secrets = { scope = azurerm_key_vault.tools.id, role = "Key Vault Secrets User" }                 # reads values, changes none
   }
   scope                = each.value.scope
   role_definition_name = each.value.role

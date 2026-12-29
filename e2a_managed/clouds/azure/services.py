@@ -260,27 +260,30 @@ class AzureInfraProvisioner(TerraformInfraProvisioner):
 
     def _define_data_perimeter_substrate(self, networks, tenant_id, tenancy_model, config=None, **kwargs):
         db = f"e2a-{tenant_id}" if tenancy_model == "SILO" else "e2a"
-        return {"intake": "service-bus topic intake", "tasks": "service-bus queue tasks (max delivery 3)",
+        return {"intake": "service-bus topic intake", "task_queue": "e2a-tasks", "dlq_max_receives": 10,
                 "cosmos_database": db, "containers": ["idempotency", "checkpoints"]}
 
     def _define_compute_tiers(self, networks, data_meta, config=None, **kwargs):
         return {"tier1": "container-apps job:ingress-validator", "tier2": "container-app:orchestration-engine",
-                "tier4": "container-app:async-workers (KEDA on queue depth)"}
+                "tier4": "container-app:async-workers"}
 
     def _define_iam_governance_framework(self, compute, data_meta, config=None, **kwargs):
         return {"tier1": ["Azure Service Bus Data Sender (intake)"],
                 "tier2": ["Cognitive Services OpenAI User", "Search Index Data Reader", "Cognitive Services User",
-                          "Cosmos DB Built-in Data Contributor"],
-                "tier4": ["Azure Service Bus Data Receiver", "Search Index Data Contributor"]}
+                          "Cosmos DB Built-in Data Contributor", "Monitoring Metrics Publisher",
+                          "Azure Service Bus Data Sender (task queue)", "Azure Service Bus Data Receiver (task queue)",
+                          "Key Vault Secrets User (the tenant's vault)"],
+                "tier4": ["Search Index Data Contributor"]}
 
     def _managed_ai_resources(self, config):
         return {"openai_deployments": [resolve_config("model_id", config), resolve_config("embedding_model_id", config)],
                 "search_index": resolve_config("vector_index_name", config), "content_safety": True}
 
     def _tfvars(self, manifest, config):
-        ai = manifest["topology_maps"]["managed_ai"]
+        ai, data = manifest["topology_maps"]["managed_ai"], manifest["topology_maps"]["data_perimeter"]
         return {**super()._tfvars(manifest, config), "chat_deployment": ai["openai_deployments"][0],
                 "embedding_deployment": ai["openai_deployments"][1], "search_index": ai["search_index"],
+                "task_queue": data["task_queue"], "dlq_max_receives": data["dlq_max_receives"],
                 "zone_redundant": manifest["topology_maps"]["networks"]["zone_redundant"]}
 
 

@@ -6,7 +6,7 @@
 
 ### An open, self-hosted agentic API server in front of Llama or any model: the `ogx_aws` profile
 
-*This document places OGX within E2A. OGX is the open-source server formerly called Llama Stack, renamed in April 2026, which now speaks the OpenAI, Anthropic and Google APIs in front of 23 inference providers. The customer runs it, so it is the route for self-hosted Llama weights (pattern 5) and a portable front for managed models. The repository's profile, first built on the Llama Stack client, is migrated to OGX 1.x as `ogx_aws` (with `meta_llama_aws` kept as an alias for one release); Section 2 records what changed and why. It records only what differs from the core design.*
+*This document places OGX within E2A. OGX is the open-source server formerly called Llama Stack, renamed in April 2026, which now speaks the OpenAI, Anthropic and Google APIs in front of 23 inference providers. The customer runs it, so it is the route for self-hosted Llama weights (pattern 5) and a portable front for managed models. The repository's profile, first built on the Llama Stack client, is migrated to OGX 1.x as `ogx_aws` (with `meta_llama_aws` kept as an alias); Section 2 records what changed and why. It records only what differs from the core design.*
 
 | | |
 |---|---|
@@ -23,7 +23,7 @@
 
 The ogx_aws profile is the supported profile name for the OGX adapter. The legacy meta_llama_aws name is an alias. Offline coverage supports the stable wire contracts. A customer-hosted server, local weights, throughput and model quality require deployment-specific validation.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -42,7 +42,7 @@ Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [rele
 
 ## 2. Profile
 
-`ogx_aws` `extends` the `aws` cloud profile and runs the server as an ECS service (private subnets, reachable only from the E2A services' security group). Its providers are Bedrock for inference, pgvector for vector stores, S3 for files, and PostgreSQL for server state (`providers/ogx/distribution/config.yaml`). `meta_llama_aws` is an alias with the same bindings, kept for one release.
+`ogx_aws` `extends` the `aws` cloud profile and runs the server as an ECS service (private subnets, reachable only from the E2A services' security group). Its providers are Bedrock for inference, pgvector for vector stores, S3 for files, and PostgreSQL for server state (`providers/ogx/distribution/config.yaml`). `meta_llama_aws` is an alias with the same bindings; v0.7.0 still has it.
 
 | Seam | Binding | OGX endpoint (stable in 1.x) | Change from the Llama Stack version |
 |---|---|---|---|
@@ -80,6 +80,7 @@ Everything else keeps the core default.
 |---|---|
 | 429 from OGX or its provider | throttled: retried within the deadline |
 | 5xx, provider unreachable | transient: retried within the deadline |
+| an error object with `server_error`, `rate_limit_exceeded`, `slow_down` or the number 429 or 5xx inside a 200 answer or stream | transient or throttled: retried within the deadline (since v0.7.0); every other code there: no retry, `FAILED` |
 | 400 (unknown model, unsupported parameter for the provider) | deterministic: no retry, `FAILED` |
 | 401 / 403 (OGX authentication, tenant missing) | auth: no retry, alert. A request with no tenant sees nothing (OGX's default deny). |
 | moderation flags content inside the Responses loop | `REFUSED` (governance) |

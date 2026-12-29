@@ -10,6 +10,9 @@ on:
         options: [anthropic_bedrock, anthropic_claude_platform_aws, ogx_aws]
       tenant:
         default: acme
+      name_suffix:
+        description: Only for a second tenant in one account and region, such as -acme. Give the same value in every run of this tenant (docs/TERRAFORM_STATE.md)
+        default: ""
       live_smoke:
         type: boolean
         default: false
@@ -18,7 +21,11 @@ on:
         type: boolean
         default: false
       skip_rag_eval:
-        description: Release without a RAG evaluation (the gate is INCOMPLETE otherwise; none is bound here)
+        description: Release without a RAG evaluation (none is bound here). It covers no missing attack cases, see allow_missing_evals
+        type: boolean
+        default: false
+      allow_missing_evals:
+        description: Release without attack cases and without a RAG evaluation (neither is bound here; the gate is INCOMPLETE otherwise)
         type: boolean
         default: false
 
@@ -64,10 +71,12 @@ jobs:
       - name: Release gate (static checks, profile verification, tests, RAG evaluation)
         env:
           RELEASE_RAG_EVAL_REQUIRED: ${{ !inputs.skip_rag_eval }}
+          E2A_RELEASE_GATE_ALLOW_MISSING_EVALS: ${{ inputs.allow_missing_evals }}
         run: python -c "from e2a_managed import bindings_from_profile as b; import sys; r=b('${{ inputs.profile }}').release_pipeline.run_pipeline({'faithfulness_threshold':0.8}); print(r['status'], r.get('error', '')); sys.exit(r['status']!='SUCCESS')"
       - name: Landing-zone variables from the profile
         env:
           E2A_SECRET_HEADERS: ${{ vars.E2A_SECRET_HEADERS }} # the role may read the secrets named here
+          RERANK_MODEL_ID: ${{ vars.RERANK_MODEL_ID }} # the role may call this reranker; empty: the module's default
         run: python -c "from e2a_managed import bindings_from_profile as b; x=b('${{ inputs.profile }}'); type(x.infra_provisioner)(x.config(), out_dir='e2a_managed/clouds/aws/terraform').provision_landing_zone('${{ inputs.tenant }}','POOL','HIGH', config=x.profile.config)"
       - uses: hashicorp/setup-terraform@v3
         with:
@@ -81,6 +90,8 @@ jobs:
           TF_STATE_REGION: ${{ vars.TF_STATE_REGION }}
           TF_STATE_LOCK_TABLE: ${{ vars.TF_STATE_LOCK_TABLE }}
           TF_VAR_alarm_topic_arns: ${{ vars.ALARM_TOPIC_ARNS || '[]' }}
+          TF_VAR_name_suffix: ${{ inputs.name_suffix }}
+          TF_VAR_prompt_arns: ${{ vars.PROMPT_ARNS || '[]' }} # empty: every prompt of the account in the region
         run: |
           terraform init -input=false \
             -backend-config="bucket=$TF_STATE_BUCKET" \
@@ -88,6 +99,12 @@ jobs:
             -backend-config="region=$TF_STATE_REGION" \
             -backend-config="dynamodb_table=$TF_STATE_LOCK_TABLE"
           terraform plan -input=false -lock-timeout=5m -out plan.tfplan
+          # another name_suffix than in the last run would replace the tables, and their data would be lost
+          changes=$(terraform show -no-color plan.tfplan)
+          if grep -E '^ *# aws_dynamodb_table\..*(destroyed|replaced)' <<< "$changes"; then
+            echo "::error::Nothing was deployed. This plan deletes the tables above, with their data. Is name_suffix the same as in the last run of this tenant?"
+            exit 1
+          fi
           terraform apply -input=false -lock-timeout=5m plan.tfplan
       - name: Use each infrastructure binding once, and ask IAM whether the Tier-2 role may do the same
         if: inputs.check_bindings
@@ -95,8 +112,10 @@ jobs:
           E2A_PROVIDER_PROFILE: ${{ inputs.profile }}
           E2A_SECRET_HEADERS: ${{ vars.E2A_SECRET_HEADERS }}
           TENANT: ${{ inputs.tenant }}
+          NAME_SUFFIX: ${{ inputs.name_suffix }}
         run: |
           python examples/aws_bindings_check.py --variables "e2a_managed/clouds/aws/terraform/$TENANT.auto.tfvars.json" \
+            --name-suffix="$NAME_SUFFIX" \
             --role "$(terraform -chdir=e2a_managed/clouds/aws/terraform output -raw TIER2_ROLE_ARN)"
       - name: Claude Managed Agents (ant apply)
         if: inputs.profile == 'anthropic_claude_platform_aws'

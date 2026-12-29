@@ -23,7 +23,7 @@
 
 The google_vertex profile supplies the Vertex Gemini inference, embedding and Google Cloud profile bindings. AWS or Azure hosts calling Vertex are documented cross-cloud designs. Use the native google_vertex path as the release reference.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -63,7 +63,7 @@ From AWS or Azure, the same `llm_service` and `embedding_model` bind inside the 
 | Reasoning control | REPLACE | `thinking_level`, **lowered to a level the model accepts**. `gemini-3.8-flash` and Gemini 4 Carbon accept low, medium and high only. Before this step, E2A's `max` was sent as `XHIGH` and rejected. |
 | `_apply_kv_caching` | REPLACE (implicit) | implicit caching, in memory and durable. Explicit caches are not supported on Gemini 4. For zero retention, turn durable caching off per project. |
 | Refusal outcome | COMPOSE | no server-side fallback; E2A's `model_routes` |
-| Content safety | REPLACE (stage) | Model Armor as a fail-closed governance stage on prompts, retrieved text and tool output. Agent Gateway can apply Model Armor to Google-side agent traffic; E2A's own stage stays for its own calls. |
+| Content safety | REPLACE (stage) | Model Armor as a fail-closed governance stage on every text of the request. It does not see what the agent fetches later: send retrieved text and tool output through `stage.screen_text()` in your own `_prepare`. Agent Gateway can apply Model Armor to Google-side agent traffic; E2A's own stage stays for its own calls. |
 | `DelegatedRuntime` | EXTEND | an ADK agent on Agent Runtime: read tools only, bounded by E2A's deadline; `_act` stays in E2A |
 | `MCPToolService` | REPLACE transport, EXTEND policy | MCP servers on Cloud Run behind IAP (`IAPGatewayTool`), called host-side. **Agent Gateway** is the managed alternative for egress policy, but for Cloud Run agents it is in Limited Preview, so it is not bound. |
 | Retrieval | REPLACE | Vector Search and Ranking, tenant-filtered; E2A keeps `evaluate_answer` |

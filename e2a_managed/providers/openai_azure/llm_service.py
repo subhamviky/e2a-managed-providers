@@ -24,8 +24,8 @@ import os
 from typing import Any, AsyncIterator, Dict, FrozenSet, List
 
 from ...capabilities import Capability as C
-from ...codec import (ProviderResponseError, as_dict, closing_result, messages_to_openai_responses,
-                      openai_responses_to_result, tools_to_openai_responses)
+from ...codec import (RATE_LIMIT_CODES, ProviderResponseError, as_dict, closing_result, messages_to_openai_responses,
+                      openai_error, openai_responses_to_result, openai_retryable_status, tools_to_openai_responses)
 from ...managed_llm import ManagedLLMService, log_unknown_limit, restricted_mcp_servers
 from ...managed_rag import ManagedEmbeddingModel
 from e2a import ErrorClass, ModelRefusal, classify_error, resolve_config
@@ -37,7 +37,6 @@ COGNITIVE_SCOPE = "https://cognitiveservices.azure.com/.default"
 ACCOUNT_LIMIT_CODES = frozenset({"credit_balance_exhausted", "organization_spend_limit_exceeded",
                                  "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
                                  "organization_usage_limit_exceeded"})
-RATE_LIMIT_CODES = frozenset({"rate_limit_exceeded", "slow_down"})        # 429s that do clear: retried
 
 
 def openai_error_code(error: BaseException) -> tuple:
@@ -46,6 +45,19 @@ def openai_error_code(error: BaseException) -> tuple:
     inner = body.get("error") if isinstance(body, dict) and isinstance(body.get("error"), dict) else body
     inner = inner if isinstance(inner, dict) else {}
     return (getattr(error, "code", None) or inner.get("code"), getattr(error, "type", None) or inner.get("type"))
+
+
+def classify_streamed_error(error: BaseException) -> ErrorClass:
+    """E2A's classification. An error object inside a stream makes the SDK raise an APIError without an HTTP
+    status, so its code decides (EMP-065)."""
+    if getattr(error, "status_code", None) is None:
+        body = getattr(error, "body", None)
+        inner = body.get("error", body) if isinstance(body, dict) else None
+        status = openai_retryable_status(*openai_error_code(error),
+                                         inner.get("status_code") if isinstance(inner, dict) else None)
+        if status:
+            return ErrorClass("throttled" if status == 429 else "overloaded" if status in (503, 529) else "transient")
+    return classify_error(error)
 
 
 def classify_openai_error(error: BaseException) -> ErrorClass:
@@ -58,7 +70,7 @@ def classify_openai_error(error: BaseException) -> ErrorClass:
         return ErrorClass("deterministic")
     if status == 429:
         log_unknown_limit("openai", code, RATE_LIMIT_CODES)
-    return classify_error(error)
+    return classify_streamed_error(error)
 
 
 def azure_v1_base_url(endpoint: str) -> str:
@@ -151,9 +163,7 @@ class OpenAIResponsesLLMService(ManagedLLMService):
                     raise ModelRefusal(self.provider, str(request.get("model", "")), final.get("text", ""),
                                        str((final.get("metadata") or {}).get("refusal_category") or ""))
             elif kind == "error":
-                error = as_dict(event)
-                raise ProviderResponseError(self.provider, error.get("code") or "error",
-                                            str(error.get("message") or ""))
+                raise openai_error(self.provider, as_dict(event))
         if final is None:
             raise ProviderResponseError(self.provider, "stream_ended_without_terminal_event")
         yield closing_result(final)

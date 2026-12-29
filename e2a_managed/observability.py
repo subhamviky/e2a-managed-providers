@@ -6,6 +6,7 @@ Logging OTLP endpoints). So one BaseObservability subclass serves all of them; a
 subclass only adds its resource attributes. Without the OTel SDK installed (CI, offline
 runs) it falls back to structured logging, never to a no-op.
 
+    logs      one JSON line for each entry of the message log, its text masked like that of the traces
     metrics   e2a.llm.inference_total, e2a.llm.tokens (direction: input, output, cache_read, cache_write)
               and e2a.llm.cost_usd for each model call, by service, agent, model and status; also by tenant
               when `otel_metrics_tenant_label` is set
@@ -59,10 +60,12 @@ class ManagedObservability(BaseObservability):
         return {"service.name": self.service_name, **self.cloud_resource}
 
     def _ship_logs(self, enriched_logs, config, **kwargs) -> None:
+        # in place: E2A passes the same list to _export_traces, and writes it to the local log when a later hook fails
+        enriched_logs[:] = [masked_entry(entry) for entry in enriched_logs]
         self.shipped = list(enriched_logs)
-        for entry in enriched_logs:
+        for entry in self.shipped:
             log.log(logging.ERROR if entry.get("level") == "ERROR" else logging.INFO,
-                    json.dumps({**self._resource(), **entry}, default=str))
+                    json.dumps({**self._resource(), **entry}))
 
     # ------------------------------------------------------------ metrics
     def _instrument(self, kind: str, name: str) -> Any:
@@ -133,21 +136,70 @@ class ManagedObservability(BaseObservability):
         span = trace.get_current_span()
         if span.is_recording():
             for entry in logs:
-                span.add_event(redact(str(entry.get("event", "log"))),
+                entry = masked_entry(entry)
+                span.add_event(str(entry.get("event", "log")),
                                _masked({k: v for k, v in entry.items() if k != "event"}))
 
 
+def _is_card(value: float) -> bool:
+    """A card number stored as a number (EMP-064): what redact() takes for one in a text, with a valid check digit.
+    Card numbers start with 2 to 6, except those of airlines; the time in milli-, micro- or nanoseconds since
+    1970 has as many digits and starts with 1 until 2033."""
+    if not 10 ** 12 <= value < 10 ** 19 or value != int(value):      # not 13 to 19 digits; NaN is not either
+        return False
+    digits = str(int(value))
+    if digits[0] == "1" and len(digits) in (13, 16, 19):
+        return False
+    doubled = [int(d) * (1 + i % 2) for i, d in enumerate(reversed(digits))]
+    return sum(d - 9 if d > 9 else d for d in doubled) % 10 == 0
+
+
+def _clean(value: Any) -> Any:
+    """The value as JSON can hold it, with what e2a.evals.redact knows replaced at every depth: e-mail addresses,
+    card numbers, phone numbers with "+", US social security numbers with hyphens, and "Bearer <token>". API keys,
+    passwords and names stay as they are. Numbers
+    stay numbers, except a card number."""
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return "[card]" if _is_card(value) else value
+    if isinstance(value, dict):
+        out: Dict[str, Any] = {}
+        for k, v in value.items():
+            name = key = str(_clean(k))
+            n = 1
+            while key in out:                                # two keys can have the same masked text: "[email]", "[email] 2"
+                n += 1
+                key = f"{name} {n}"
+            out[key] = _clean(v)
+        return out
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_clean(v) for v in value]
+    return redact(value if isinstance(value, str) else str(value))     # str() of an enum is its name, not its text
+
+
+def masked_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """An entry of the message log that may leave the process. One that cannot be masked, or written as JSON, is
+    left out (EMP-057), and no error is raised: E2A would then write the raw entries to the local log."""
+    try:
+        masked = _clean(entry)
+        json.dumps(masked)
+        return masked
+    except Exception as error:
+        return {"event": "log_entry_withheld", "level": "ERROR", "error_type": type(error).__name__}
+
+
 def _masked(attributes: Dict[str, Any]) -> Dict[str, Any]:
-    """Attributes that OpenTelemetry accepts, with personal data and credentials replaced in every text."""
+    """Attributes that OpenTelemetry accepts, masked in every text (see _clean)."""
     out = {}
     for key, value in attributes.items():
         if value is None:
             continue
-        value = redact(value)
+        value = _clean(value)
         if isinstance(value, list) and all(isinstance(v, str) for v in value):
             out[key] = value
         else:
-            out[key] = value if isinstance(value, (bool, int, float)) else redact(str(value))
+            out[key] = value if isinstance(value, (bool, int, float)) else str(value)     # clean already
     return out
 
 

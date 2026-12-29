@@ -23,7 +23,7 @@
 
 The released anthropic_claude_platform_aws profile implements the AWS-hosted Claude Platform binding. The direct Claude API and Anthropic-managed Google routes are documented alternatives. Use the AWS platform profile and its recorded evidence when reviewing the implemented path.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -87,6 +87,7 @@ The model call, failure handling, unknown effects, outbox and identity follow th
 | 429 `rate_limit_error` (`retry-after`) | rate limit or spend limit | throttled: retried within the deadline by E2A's single retry authority (SDK retries 0) |
 | 529 `overloaded_error` | temporarily overloaded | overloaded: retried within the deadline |
 | 500 `api_error`, 504 `timeout_error` | internal error or timeout | transient: retried within the deadline. A model call has no business effect. |
+| any of these types as an event in a stream that began with HTTP 200 | reported inside the answer | the same as with its HTTP status, for `overloaded_error`, `rate_limit_error`, `api_error` and `timeout_error` (since v0.7.0), until the first text is shown |
 | 400 `invalid_request_error`, 413 `request_too_large` | request or context problem | deterministic or context overflow: no retry, `FAILED` |
 | 401 `authentication_error`, 403 `permission_error`, 402 `billing_error` | credentials, permissions, billing | auth: no retry, `FAILED`, alert |
 | 200, `stop_reason: "refusal"` | the model's safety classifier declined | `ModelRefusal`, then fallback as above, else `REFUSED` |

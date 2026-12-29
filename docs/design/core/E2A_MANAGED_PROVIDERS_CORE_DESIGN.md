@@ -23,6 +23,8 @@
 
 The provider package implements optional native model and capability bindings behind E2A ports. Application hosts supply trusted identity, permission and provider configuration. Domain approval, stable operation keys and authoritative outcome confirmation belong to the owning workflow. The provider package release and the application pin can differ. Consult the [compatible consumer combinations](../README.md) and the provider-specific design and verification records before selecting a binding. Evidence for an individual binding describes the exercised mode and release only. A platform's documented capability is a design input for a proposed integration.
 
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+
 ## 1. Introduction
 
 ### 1.1 Purpose
@@ -151,7 +153,7 @@ The kernel sits between the domain and two capability packs, **frontier** (a mod
 
 ### 3.4 Cloud capability packs (e2a-adapters)
 
-The cloud profiles of `e2a-adapters` 1.7.4 bind E2A's infrastructure seams. A provider profile `extends` one of them and adds its AI services.
+The cloud profiles of `e2a-adapters` (1.17.0) bind E2A's infrastructure seams. A provider profile `extends` one of them and adds its AI services.
 
 | Seam | `aws` | `gcp` | `azure` |
 |---|---|---|---|
@@ -171,6 +173,7 @@ All are **Implemented** and proven by E2A's port contracts on DynamoDB Local and
 | `anthropic_claude_platform_aws` | Anthropic | 2 (Claude Platform on AWS) | `aws` | Implemented |
 | `openai_azure` | OpenAI | 3 (Azure) | `azure` | Implemented |
 | `google_vertex` | Google | 3 (Google Cloud) | `gcp` | Implemented |
+| `gemini_api` | Google | 1 (Gemini Developer API) | `gcp` | Implemented |
 | `ogx_aws` (alias `meta_llama_aws`) | Meta (Llama), through OGX | 3 and 5 (Bedrock behind OGX, formerly Llama Stack) | `aws` | Implemented |
 
 Other variants described in the provider documents are labelled Documented or To validate.
@@ -268,6 +271,8 @@ The model reasons; E2A decides and acts. The order follows `BaseAgent.run`:
 5. evaluation;
 6. `_act` through `io_modify`, then `_confirm`.
 
+The approval stage comes before inference. So, since E2A v1.26.0, an approved agent that calls a model and then acts is refused (`MODEL_AFTER_APPROVAL`): the approver has not seen what the model will answer. With an approval, use two steps, as in the figure: one lets the model propose, a later one without a model gets the approval and acts.
+
 ### 5.2 Managed agent runtime, read-only
 
 ![Figure 6 — Managed agent runtime (delegated): read tools only](images/06_seq_delegated_read_only.png)
@@ -302,7 +307,7 @@ Since E2A v1.7.4, `e2a_adapters.ingress` reads the verified claims where each cl
 
 | Failure | Owner and action | Typed result |
 |---|---|---|
-| Throttled, overloaded, transient | The single retry authority honours `Retry-After` within the deadline; provider SDK retries are 0 | Success, or `FAILED` / `NFRViolationError` at the deadline |
+| Throttled, overloaded, transient, also when the provider reports it inside an HTTP 200 answer or stream | The single retry authority honours `Retry-After` within the deadline; provider SDK retries are 0 | Success, or `FAILED` / `NFRViolationError` at the deadline |
 | Context overflow, deterministic 4xx | No retry | `FAILED` |
 | Provider refusal | `ModelRefusal`; native fallback, then `model_routes` | `REFUSED` (never counted as an infrastructure fault) |
 | Structured output invalid | E2A validation of the contract | `StructuredOutputInvalid` |
@@ -314,6 +319,7 @@ Since E2A v1.7.4, `e2a_adapters.ingress` reads the verified claims where each cl
 | Stale resume or decision | Checkpoint compare-and-set | refused |
 | Identity not verified, foreign tenant | `identity_at_ingress` | `IdentityRefused` → 401 / 403 |
 | Poison message | `IdempotentConsumer` | dead-lettered with the reason |
+| Attack cases or RAG evaluation missing in a release | `ManagedReleasePipeline` reports the stage as `NOT_CONFIGURED`; nothing is rolled out unless the project opts out | `INCOMPLETE` |
 | Partial indexing failure | `BaseIndexingPipeline.ingest` | `failed_keys` reported, never dropped |
 
 ## 7. Security and trust boundaries
@@ -325,7 +331,8 @@ Since E2A v1.7.4, `e2a_adapters.ingress` reads the verified claims where each cl
 | Cloud A → model in cloud B or a provider | Explicit federation (workload identity federation) and an approved egress path; the data boundary is named in the provider document. |
 | Model → tools | Read tools only for managed runtimes; material tools stay behind `io_modify`, with approval, idempotency and confirmation. |
 | Tenant | Carried in E2A's request context to every store, index, tool and telemetry record; vector indexes are namespaced by tenant. |
-| Safety | Provider safety and cloud classifiers are governance stages in E2A's order. They do not replace domain policy. |
+| Safety | Provider safety and cloud classifiers are governance stages in E2A's order. They do not replace domain policy. Since E2A v1.28.0 the classifier gets every text of the request; `guardrail_trusted_fields` names exceptions. |
+| Telemetry | With this package's observability engine bound, log entries and traces are masked: e-mail addresses, card numbers, phone numbers that start with `+`, US social security numbers with hyphens, and the text `Bearer <token>`. API keys, passwords, other tokens, names and postal addresses are not recognised. |
 
 ## 8. Verification and evidence
 

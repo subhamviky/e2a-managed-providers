@@ -39,6 +39,8 @@ def test_the_provider_stage_is_e2as_base_with_e2as_rules():
     with pytest.raises(FirewallRefusal, match="unavailable"):
         stage(fail=True).check({"query": "hi"}, None, log)
     assert stage({"guardrail_fail_open": True}, fail=True).check({"query": "hi"}, None, log) == {"query": "hi"}
-    assert stage({"guardrail_fields": ["message"]}).check({"query": "attack", "message": "ok"}, None, log)
+    with pytest.raises(FirewallRefusal):                         # every text, not only the named fields (E2A-088)
+        stage({"guardrail_fields": ["message"]}).check({"query": "attack", "message": "ok"}, None, log)
+    assert stage({"guardrail_trusted_fields": ["policy"]}).check({"query": "ok", "policy": "about attacks"}, None, log)
     with pytest.raises(FirewallRefusal):
         ManagedGuardrailEgressStage(stage()).redact({"text": "an attack"}, {}, None, log)

@@ -1,8 +1,13 @@
 """Profiles, binding and the E2A resolution order (kwargs > profile config > env > default)."""
+import tomllib
+from pathlib import Path
+
 import pytest
 from e2a import resolve_config
 
+import e2a_managed
 from e2a_managed import CapabilityError, ProviderProfile, available_profiles, bindings_from_profile
+from e2a_managed.__main__ import main
 from e2a_managed.bindings import SEAMS
 
 from .conftest import PROFILES
@@ -60,3 +65,18 @@ def test_overrides_replace_a_seam_and_win_over_the_profile():
 def test_unknown_profile_names_the_available_ones():
     with pytest.raises(FileNotFoundError, match="anthropic_bedrock"):
         ProviderProfile.load("nope")
+
+
+# ------------------------------------------------------------------ EMP-067 version and generated documents
+ROOT = Path(__file__).parents[1]
+
+
+def test_the_version_is_the_one_of_the_package():
+    declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert e2a_managed.__version__ == declared            # differs: install the package again (pip install -e .)
+
+
+@pytest.mark.parametrize("command", ["matrix", "reference"])
+def test_the_capability_matrix_document_is_what_the_command_prints(command, capsys):
+    assert main([command]) == 0
+    assert capsys.readouterr().out.strip() in (ROOT / "docs/CAPABILITY_MATRIX.md").read_text(encoding="utf-8")

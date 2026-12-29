@@ -19,7 +19,7 @@ OpenAI models reach an E2A service by four routes. They split by **who operates 
 - **One wire everywhere.** All four offer OpenAI's Responses API, so `OpenAIResponsesLLMService` is written once and only the client (base URL, credential) changes. gpt-oss on Google uses Chat Completions.
 - **No server-side refusal fallback** on any route: E2A's `model_routes` answer refusals.
 - **Where the service cannot call MCP servers or search files** (Bedrock, Google), tools and retrieval run host-side through E2A and the cloud's services. E2A stays in every tool call path, which is the stricter shape.
-- **Where the platform filters content itself** (Foundry's DefaultV2), E2A keeps its own stage for retrieved text and tool output. A platform block is reported as `REFUSED`, not `FAILED` (since P-2).
+- **Where the platform filters content itself** (Foundry's DefaultV2), E2A keeps its own stage, which screens every text of the request. A platform block is reported as `REFUSED`, not `FAILED` (since P-2).
 - **Preview offerings** (Bedrock Managed Agents; OpenAI frontier models on Google Cloud) fail the replacement gate's "generally available" item: evaluation only, with a GA route configured.
 - **In every variant, E2A keeps:**
   - the business idempotency key;

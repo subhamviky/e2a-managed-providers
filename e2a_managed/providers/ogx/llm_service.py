@@ -31,10 +31,11 @@ from e2a import BasePromptRegistry, ModelRefusal, resolve_config
 
 from ...capabilities import Capability as C
 from ...codec import (ProviderResponseError, as_dict, closing_result, merge_chat_chunk, messages_to_openai_chat,
-                      openai_chat_to_result, tools_to_openai_chat)
+                      openai_chat_to_result, openai_error, tools_to_openai_chat)
 from ...managed_llm import ManagedLLMService
 from ...managed_rag import ManagedEmbeddingModel, ManagedVectorIndex, VectorIndexWriteError, filter_texts
 from ..openai_azure.delegated_runtime import ResponsesAgentRuntime
+from ..openai_azure.llm_service import classify_streamed_error
 
 TENANT_HEADER = "x-tenant-id"
 _TENANT_OK = re.compile(r"[^a-z0-9_-]")
@@ -76,6 +77,9 @@ class OGXLLMService(ManagedLLMService):
     # no reasoning control on the chat wire, so E2A drops reasoning_effort before the request
     features = {"structured_output": "native", "sampling": "supported", "reasoning": "none"}
 
+    def _classify_error(self, error):
+        return classify_streamed_error(error)
+
     def _build_client(self, config, kwargs):
         return ogx_client(config, kwargs, async_=True, **self._sdk_options(config, kwargs))
 
@@ -109,9 +113,7 @@ class OGXLLMService(ManagedLLMService):
         async for chunk in stream:
             raw = as_dict(chunk)
             if raw.get("error"):
-                error = raw["error"] if isinstance(raw["error"], dict) else {}
-                raise ProviderResponseError(self.provider, error.get("code") or "error",
-                                            str(error.get("message") or ""))
+                raise openai_error(self.provider, raw["error"] if isinstance(raw["error"], dict) else {})
             merge_chat_chunk(whole, raw)
             for choice in raw.get("choices") or []:
                 if choice.get("finish_reason") == "content_filter":

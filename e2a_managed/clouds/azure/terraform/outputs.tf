@@ -26,3 +26,16 @@ output "COSMOS_DATABASE" {
 output "COSMOS_CONTAINER" {
   value = azurerm_cosmosdb_sql_container.state["e2a"].name
 }
+
+output "SERVICEBUS_NAMESPACE" {
+  value = "${azurerm_servicebus_namespace.this.name}.servicebus.windows.net"
+}
+
+output "KEYVAULT_URL" {
+  value = "https://${azurerm_key_vault.tools.name}.vault.azure.net"
+}
+
+# not a profile variable: the queue name that the application gives to the message broker
+output "TASK_QUEUE" {
+  value = azurerm_servicebus_queue.tasks.name
+}

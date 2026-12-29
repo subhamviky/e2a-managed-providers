@@ -12,8 +12,9 @@ from e2a import ModelRefusal
 from e2a.config import E2A_CONFIG
 
 from e2a_managed.clouds.aws.bedrock import AgentCoreRuntime, S3VectorsIndex
-from e2a_managed.clouds.azure.services import AzureAISearchIndex
-from e2a_managed.clouds.gcp.services import VertexAgentEngineRuntime, VertexVectorSearchIndex
+from e2a_managed.clouds.aws.substrate import AWSReleasePipeline
+from e2a_managed.clouds.azure.services import AzureAISearchIndex, AzureReleasePipeline
+from e2a_managed.clouds.gcp.services import GCPReleasePipeline, VertexAgentEngineRuntime, VertexVectorSearchIndex
 from e2a_managed.codec import (ProviderResponseError, gemini_to_result, openai_chat_to_result,
                                openai_responses_to_result)
 from e2a_managed.managed_rag import ParagraphIndexingPipeline, VectorIndexWriteError
@@ -540,6 +541,13 @@ def test_a_document_of_more_than_500_paragraphs_can_be_replaced_on_s3_vectors(pa
 
 
 # ----------------------------------------------------------------- EMP-010 release gate
+class AttackCasesPass(ManagedReleasePipeline):
+    """A project whose attack cases ran and passed: the tests below are about the RAG evaluation."""
+
+    def _run_dynamic_security_checks(self, config, **kwargs):
+        return True
+
+
 def test_release_gate_without_rag_eval_does_not_pass():
     report = ManagedReleasePipeline({}, profile=None).run_pipeline(
         {"faithfulness_threshold": 0.5}, skip_tests=True)
@@ -549,7 +557,7 @@ def test_release_gate_without_rag_eval_does_not_pass():
 
 
 def test_release_gate_with_rag_eval_still_passes():
-    report = ManagedReleasePipeline({}, profile=None, rag_eval=lambda config: 0.9).run_pipeline(
+    report = AttackCasesPass({}, profile=None, rag_eval=lambda config: 0.9).run_pipeline(
         {"faithfulness_threshold": 0.5}, skip_tests=True)
     assert report["status"] == "SUCCESS", report.get("error")
 
@@ -568,7 +576,7 @@ def test_a_project_can_opt_out_and_the_report_invents_no_score(where, key, value
     if where == "environment":
         monkeypatch.setenv(E2A_CONFIG[key].env, str(value))
     off = {key: value}
-    report = ManagedReleasePipeline(off if where == "project" else {}, profile=None).run_pipeline(
+    report = AttackCasesPass(off if where == "project" else {}, profile=None).run_pipeline(
         {"faithfulness_threshold": 0.5, **(off if where == "run" else {})}, skip_tests=True,
         **(off if where == "call" else {}))
     assert report["status"] == "SUCCESS", report.get("error")
@@ -577,13 +585,8 @@ def test_a_project_can_opt_out_and_the_report_invents_no_score(where, key, value
 
 
 def test_a_missing_attack_set_is_incomplete_too_and_only_e2as_setting_covers_both():
-    """A cloud pipeline that runs attack cases says NOT_CONFIGURED when it has none (E2A v1.23.0)."""
-    class WithAttacks(ManagedReleasePipeline):
-        def _run_dynamic_security_checks(self, config, **kwargs):
-            return "NOT_CONFIGURED"
-
     def run(**config):
-        return WithAttacks(config, profile=None).run_pipeline({"faithfulness_threshold": 0.5, **config}, skip_tests=True)
+        return ManagedReleasePipeline(config, profile=None).run_pipeline({"faithfulness_threshold": 0.5, **config}, skip_tests=True)
     both, attacks = run(), run(release_rag_eval_required=False)
     assert both["status"] == attacks["status"] == "INCOMPLETE"
     assert "no rag_eval function is bound" in both["error"] and "no cases for dynamic_security:" in both["error"]
@@ -607,15 +610,15 @@ def test_an_opt_out_leaves_the_callers_config_as_it_was_also_when_the_run_fails(
         for kind in (Failing, FailedAttack):
             assert kind(project, profile=None).run_pipeline(config, skip_tests=True)["status"] == "FAILED"
             assert config == before
-        pipeline = ManagedReleasePipeline(project, profile=None)
+        pipeline = AttackCasesPass(project, profile=None)
         for _ in range(2):
             status = pipeline.run_pipeline(config, skip_tests=True)["status"]
             assert status == ("SUCCESS" if own else "INCOMPLETE") and config == before      # the run's own value wins
-        assert ManagedReleasePipeline({}, profile=None).run_pipeline(config, skip_tests=True)["status"] == "INCOMPLETE"
+        assert AttackCasesPass({}, profile=None).run_pipeline(config, skip_tests=True)["status"] == "INCOMPLETE"
 
 
 def test_an_opt_out_does_not_switch_off_an_evaluation_that_is_bound():
-    pipeline = ManagedReleasePipeline({"release_rag_eval_required": False}, profile=None, rag_eval=lambda config: 0.4)
+    pipeline = AttackCasesPass({"release_rag_eval_required": False}, profile=None, rag_eval=lambda config: 0.4)
     assert pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)["status"] == "FAILED"
     pipeline.rag_eval = lambda config: 0.9
     report = pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
@@ -625,8 +628,8 @@ def test_an_opt_out_does_not_switch_off_an_evaluation_that_is_bound():
 @pytest.mark.parametrize("required", [True, False])
 def test_an_evaluation_that_cannot_score_is_incomplete_unless_the_project_opts_out(required):
     """EMP-053: NaN is below no threshold, so it passed the gate as if it were a good score."""
-    report = ManagedReleasePipeline({"release_rag_eval_required": required}, profile=None,
-                                    rag_eval=lambda config: math.nan).run_pipeline(
+    report = AttackCasesPass({"release_rag_eval_required": required}, profile=None,
+                             rag_eval=lambda config: math.nan).run_pipeline(
         {"faithfulness_threshold": 0.5}, skip_tests=True)
     if required:
         assert report["status"] == "INCOMPLETE" and "NaN" in report["error"]
@@ -641,3 +644,120 @@ def test_the_deploy_workflows_require_the_evaluation_unless_asked_to_skip_it(clo
     text = (Path(__file__).parents[1] / f".github/workflows/deploy-{cloud}.yml").read_text()
     assert yaml.load(text, yaml.BaseLoader)["on"]["workflow_dispatch"]["inputs"]["skip_rag_eval"]["default"] == "false"
     assert "RELEASE_RAG_EVAL_REQUIRED: ${{ !inputs.skip_rag_eval }}" in text
+    assert yaml.load(text, yaml.BaseLoader)["on"]["workflow_dispatch"]["inputs"]["allow_missing_evals"]["default"] == "false"
+    assert "E2A_RELEASE_GATE_ALLOW_MISSING_EVALS: ${{ inputs.allow_missing_evals }}" in text
+
+
+# ----------------------------------------------------------------- EMP-055 attack cases that never ran
+@pytest.mark.parametrize("cls", [ManagedReleasePipeline, AWSReleasePipeline, AzureReleasePipeline, GCPReleasePipeline])
+def test_a_release_whose_attack_cases_never_ran_does_not_say_they_passed(cls):
+    config = {"faithfulness_threshold": 0.5}
+    report = cls({}, profile=None, rag_eval=lambda config: 0.9).run_pipeline(config, skip_tests=True)
+    assert report["stages"]["dynamic_security"] == "NOT_CONFIGURED" and report["stages"]["ragas_gate"] == "PASSED"
+    assert report["status"] == "INCOMPLETE" and "deployment_metadata" not in report
+    assert "dynamic_security" in report["error"] and "rag_eval" not in report["error"]
+
+
+@pytest.mark.parametrize("where", ["project", "run", "call", "environment"])
+def test_a_project_without_attack_cases_opts_out_with_e2as_setting(where, monkeypatch):
+    if where == "environment":
+        monkeypatch.setenv("E2A_RELEASE_GATE_ALLOW_MISSING_EVALS", "true")
+    off, before = {"release_gate_allow_missing_evals": True}, {"faithfulness_threshold": 0.5}
+    config = {**before, **(off if where == "run" else {})}
+    pipeline = ManagedReleasePipeline(off if where == "project" else {}, profile=None, rag_eval=lambda config: 0.9)
+    report = pipeline.run_pipeline(config, skip_tests=True, **(off if where == "call" else {}))
+    assert report["status"] == "SUCCESS", report.get("error")
+    assert report["stages"]["dynamic_security"] == "NOT_CONFIGURED" and report["rag_eval_score"] == 0.9
+    assert config == {**before, **(off if where == "run" else {})}
+
+
+def test_attack_cases_that_ran_decide_and_leave_the_callers_config_alone():
+    config = {"faithfulness_threshold": 0.5}
+    for cases in (True, False):
+        class Cases(ManagedReleasePipeline):
+            def _run_dynamic_security_checks(self, config, **kwargs):
+                return cases
+        report = Cases({"release_gate_allow_missing_evals": True}, profile=None, rag_eval=lambda config: 0.9).run_pipeline(
+            config, skip_tests=True)
+        assert report["status"] == ("SUCCESS" if cases else "FAILED") and config == {"faithfulness_threshold": 0.5}
+        assert report["stages"].get("dynamic_security") == ("PASSED" if cases else None)
+
+
+# ----------------------------------------------------------------- EMP-056 the opt-out must be clear
+@pytest.mark.parametrize("value,status", [("", "INCOMPLETE"), (" ", "INCOMPLETE"), ("true", "INCOMPLETE"), ("no", "SUCCESS"),
+                                          ("False", "SUCCESS"), ("ture", "FAILED"), ("disabled", "FAILED")])
+@pytest.mark.parametrize("where", ["project", "run", "call", "environment"])
+def test_only_a_clear_false_releases_without_a_rag_evaluation(where, value, status, monkeypatch):
+    if where == "environment":                                 # "": a variable that a deployment left empty
+        monkeypatch.setenv("RELEASE_RAG_EVAL_REQUIRED", value)
+    given = {"release_rag_eval_required": value}
+    report = AttackCasesPass(given if where == "project" else {}, profile=None).run_pipeline(
+        {"faithfulness_threshold": 0.5, **(given if where == "run" else {})}, skip_tests=True,
+        **(given if where == "call" else {}))
+    assert report["status"] == status, report.get("error")
+    if status == "FAILED":
+        assert "RELEASE_RAG_EVAL_REQUIRED" in report["error"] and "expected true or false" in report["error"]
+
+
+# ----------------------------------------------------------------- what opens the gate, and what an answer may be
+ALLOW, ALLOW_ENV = "release_gate_allow_missing_evals", "E2A_RELEASE_GATE_ALLOW_MISSING_EVALS"
+
+
+@pytest.mark.parametrize("value,opens", [("false", False), ("no", False), ("0", False), (" ", False), ("true", True), ("ture", None)])
+@pytest.mark.parametrize("where", ["project", "run", "call", "environment"])
+@pytest.mark.parametrize("cls", [ManagedReleasePipeline, AttackCasesPass])
+def test_missing_evaluations_are_allowed_only_by_a_clear_true(cls, where, value, opens, monkeypatch):
+    if where == "environment":
+        monkeypatch.setenv(ALLOW_ENV, value)
+    given, before = {ALLOW: value}, {"faithfulness_threshold": 0.5}
+    config = {**before, **(given if where == "run" else {})}
+    kept = dict(config)
+    report = cls(given if where == "project" else {}, profile=None).run_pipeline(
+        config, skip_tests=True, **(given if where == "call" else {}))
+    if opens is None:
+        assert report["status"] == "FAILED" and ALLOW in report["error"] and "true or false" in report["error"]
+    elif opens:
+        assert report["status"] == "SUCCESS", report.get("error")
+    else:
+        assert report["status"] == "INCOMPLETE"
+        assert ALLOW in report["error"] or "rag_eval" in report["error"]
+    assert ("deployment_metadata" in report) is bool(opens) and config == kept
+
+
+@pytest.mark.parametrize("answer", ["FAILED", "PASSED", math.nan, 1, None, [], {"failed": 3}], ids=repr)
+def test_an_attack_hook_answers_with_true_false_or_not_configured(answer):
+    class Cases(ManagedReleasePipeline):
+        def _run_dynamic_security_checks(self, config, **kwargs):
+            return answer
+    for allow in (True, False):
+        report = Cases({ALLOW: allow}, profile=None, rag_eval=lambda config: 0.9).run_pipeline(
+            {"faithfulness_threshold": 0.5}, skip_tests=True)
+        assert report["status"] == "FAILED" and "must return True, False or NOT_CONFIGURED" in report["error"]
+
+
+@pytest.mark.parametrize("own_hook", [False, True])
+@pytest.mark.parametrize("score", [True, math.inf, -math.inf, "0.9", None], ids=repr)
+def test_an_evaluation_answers_with_a_finite_number(score, own_hook):
+    class Own(AttackCasesPass):
+        def _run_rag_eval(self, config, **kwargs):
+            return score
+    pipeline = Own({}, profile=None) if own_hook else AttackCasesPass({}, profile=None, rag_eval=lambda config: score)
+    report = pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
+    assert report["status"] == "FAILED" and "must return a finite number" in report["error"]
+
+
+def test_a_project_with_its_own_evaluation_hook_has_the_same_gate():
+    class Own(ManagedReleasePipeline):
+        def _run_rag_eval(self, config, **kwargs):
+            return 0.9
+    for allow, status in (("false", "INCOMPLETE"), ("true", "SUCCESS")):
+        assert Own({ALLOW: allow}, profile=None).run_pipeline(
+            {"faithfulness_threshold": 0.5}, skip_tests=True)["status"] == status
+
+
+def test_the_local_log_of_a_release_is_masked(caplog):
+    caplog.set_level("INFO")
+    log = [{"event": "start", "by": "jane.doe@example.com", "card": 4111111111111111}]
+    report = ManagedReleasePipeline({}, profile=None).run_pipeline({}, message_log=log, skip_tests=True)
+    assert "[email]" in caplog.text and "jane.doe" not in caplog.text and "4111111" not in caplog.text
+    assert report["message_log"][0]["by"] == "jane.doe@example.com"          # the report belongs to the caller

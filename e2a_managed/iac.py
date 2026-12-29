@@ -10,9 +10,9 @@ credentials, and `terraform test` runs offline against mock providers.
 """
 import json
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, Optional
+from typing import Any, Dict, FrozenSet, List, Optional
 
-from e2a import BaseInfraProvisioner
+from e2a import BaseInfraProvisioner, resolve_config
 
 from .capabilities import Capability
 
@@ -34,6 +34,11 @@ class TerraformInfraProvisioner(BaseInfraProvisioner):
         """Terraform variables derived from the manifest; overridden per cloud."""
         return {"tenant_id": manifest["tenant_id"], "tenancy_model": manifest["tenancy_model"],
                 "availability_tier": manifest["availability_tier"]}
+
+    def _tool_secrets(self, config: Dict[str, Any]) -> List[str]:
+        """The secrets that the tools read (secret_headers, E2A_SECRET_HEADERS), each once: the service may read these. The module checks
+        their form."""
+        return sorted({s["secret"] for s in resolve_config("secret_headers", config) or []})
 
     def _apply_infrastructure_graph(self, manifest, config=None, **kwargs) -> bool:
         config = {**self.config, **(config or {})}

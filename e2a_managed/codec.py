@@ -45,10 +45,12 @@ Msg = Dict[str, Any]
 class ProviderResponseError(RuntimeError):
     """The provider ended the answer in a failed, cancelled or unfinished state
     (EMP-005). Raised instead of returning the partial text as a success, so E2A
-    reports the call FAILED; a policy stop is a refusal result, not this error."""
+    reports the call FAILED; a policy stop is a refusal result, not this error.
+    `status_code` is the HTTP status that the same fault has when it is not inside a 200 answer: E2A
+    decides by it whether to retry (EMP-065). None: it does not say, and the call is final."""
 
-    def __init__(self, provider: str, status: Any, detail: str = "") -> None:
-        self.provider, self.status = provider, status
+    def __init__(self, provider: str, status: Any, detail: str = "", status_code: Optional[int] = None) -> None:
+        self.provider, self.status, self.status_code = provider, status, status_code
         super().__init__(f"{provider} response ended as {status}" + (f": {detail}" if detail else ""))
 
 
@@ -252,11 +254,18 @@ def _replay(turn: List[Msg], message: Msg):
             yield entry, calls.get(entry.get("call"))
 
 
+# ----------------------------------------------------------------------- tool declarations
+def _parameters(tool: Msg) -> Msg:
+    """The schema of a tool as E2A's _compile_tool_schemas reads it. A stream gets the tools as the caller
+    wrote them, not compiled, and a tool without arguments may leave the schema out (EMP-066)."""
+    return tool.get("parameters", tool.get("input_schema", {"type": "object", "properties": {}}))
+
+
 # ----------------------------------------------------------------------- Anthropic Messages
 def tools_to_anthropic(tools: Optional[List[Msg]], strict: bool = False) -> List[Msg]:
     out = []
     for t in tools or []:
-        tool = {"name": t["name"], "description": t.get("description", ""), "input_schema": t["parameters"]}
+        tool = {"name": t["name"], "description": t.get("description", ""), "input_schema": _parameters(t)}
         if strict:
             tool["strict"] = True
         out.append(tool)
@@ -341,10 +350,39 @@ def anthropic_to_result(message: Any, request_id: Optional[str] = None) -> Dict[
                   model=m.get("model"), **claude_usage(m.get("usage")))
 
 
+# ----------------------------------------------------------------------- OpenAI errors inside a 200 answer
+RATE_LIMIT_CODES = frozenset({"rate_limit_exceeded", "slow_down"})        # 429s that do clear: retried
+
+
+def _number(value: Any) -> Optional[int]:
+    return int(value) if not isinstance(value, bool) and str(value).isdecimal() else None
+
+
+def openai_retryable_status(code: Any, kind: Any = None, status: Any = None) -> Optional[int]:
+    """The HTTP status of an OpenAI error that came inside a 200 answer, when a retry can help: 500 for a
+    server error, 429 for a rate limit (EMP-065). None for every other code, such as a spend limit or an
+    invalid prompt. `kind` is the error's type, which counts only when it has no code. OGX puts the HTTP status itself into
+    `code` or `status_code` (`status`); a code that is a word goes before it."""
+    if kind == "insufficient_quota":
+        return None
+    number = _number(status if code in (None, "") else code)
+    if number is not None:
+        return number if number == 429 or 500 <= number < 600 else None
+    name = code or kind
+    return 500 if name == "server_error" else 429 if name in RATE_LIMIT_CODES else None
+
+
+def openai_error(provider: str, error: Msg, status: Any = None, detail: Optional[str] = None) -> ProviderResponseError:
+    code = error.get("code")
+    return ProviderResponseError(provider, status or str(code or "error"),       # a text: E2A reads a number as HTTP
+                                 str(error.get("message") or "") if detail is None else detail,
+                                 openai_retryable_status(code, error.get("type"), error.get("status_code")))
+
+
 # ----------------------------------------------------------------------- OpenAI Responses API
 def tools_to_openai_responses(tools: Optional[List[Msg]]) -> List[Msg]:
     return [{"type": "function", "name": t["name"], "description": t.get("description", ""),
-             "parameters": t["parameters"], "strict": False} for t in tools or []]
+             "parameters": _parameters(t), "strict": False} for t in tools or []]
 
 
 _OPENAI_IMAGES = ("image/png", "image/jpeg", "image/webp", "image/gif")
@@ -408,7 +446,7 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
         detail = (": ".join(str(x) for x in (error.get("code"), error.get("message")) if x)
                   or (str(r["error"]) if r.get("error") else "")
                   or (str(incomplete_reason) if status == "incomplete" else ""))
-        raise ProviderResponseError("openai", status, detail)
+        raise openai_error("openai", error, status, detail)
     text, calls, turn = [], [], []
     for item in r.get("output") or []:
         kind = item.get("type")
@@ -438,7 +476,7 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
 # ----------------------------------------------------------------------- OpenAI Chat Completions
 def tools_to_openai_chat(tools: Optional[List[Msg]]) -> List[Msg]:
     return [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
-                                              "parameters": t["parameters"]}} for t in tools or []]
+                                              "parameters": _parameters(t)}} for t in tools or []]
 
 
 def _chat_part(part: Msg) -> Msg:
@@ -481,7 +519,7 @@ def openai_chat_to_result(completion: Any, request_id: Optional[str] = None) -> 
     c = as_dict(completion)
     if c.get("error"):
         error = c["error"] if isinstance(c["error"], dict) else {}
-        raise ProviderResponseError("openai", error.get("code") or "error", str(error.get("message") or ""))
+        raise openai_error("openai", error)
     if not c.get("choices"):
         raise ProviderResponseError("openai", "no_choices")
     choice = c["choices"][0]
@@ -527,7 +565,7 @@ def tools_to_gemini(tools: Optional[List[Msg]]) -> List[Msg]:
     if not tools:
         return []
     return [{"function_declarations": [{"name": t["name"], "description": t.get("description", ""),
-                                        "parameters_json_schema": t["parameters"]} for t in tools]}]
+                                        "parameters_json_schema": _parameters(t)} for t in tools]}]
 
 
 def _signature(value: Any) -> Dict[str, str]:

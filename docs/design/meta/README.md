@@ -20,7 +20,7 @@ So the series has two documents, split by **who operates** the model endpoint. E
 
 **What changes E2A's part:**
 - **Lifecycle first.** Azure retires Llama 4 Maverick on 19 November 2026, and Bedrock's Llama models are Legacy until 30 March 2027. A release-pipeline lifecycle check and a non-Llama `model_routes` entry are the design.
-- **The profile is migrated to OGX 1.x** as `ogx_aws`: the OpenAI SDK against OGX's stable endpoints, vector-store search instead of `vector_io`, and Bedrock Guardrails in place of the removed shields. `meta_llama_aws` stays as an alias for one release.
+- **The profile is migrated to OGX 1.x** as `ogx_aws`: the OpenAI SDK against OGX's stable endpoints, vector-store search instead of `vector_io`, and Bedrock Guardrails in place of the removed shields. `meta_llama_aws` stays as an alias.
 - **Meta's own APIs are not covered** until their official documentation can be read and shows a generally available service.
 - **In every variant, E2A keeps:**
   - the business idempotency key;

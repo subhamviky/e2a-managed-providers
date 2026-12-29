@@ -23,7 +23,7 @@
 
 The anthropic_bedrock profile binds Claude through the Bedrock transport. Its profile and offline coverage establish the implementation boundary. Target-account model access, quotas and live quality require separate evidence.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -94,6 +94,7 @@ Everything else keeps the core default.
 |---|---|
 | 429 / throttling | throttled: E2A's single retry authority, within the deadline (SDK retries 0) |
 | 5xx / service unavailable / overloaded | transient or overloaded: retried within the deadline |
+| `overloaded_error`, `rate_limit_error`, `api_error` or `timeout_error` as an event in a stream that began with HTTP 200 | the same as with its HTTP status: retried within the deadline, until the first text is shown (since v0.7.0). A spend limit is not retried |
 | 400 validation (including a base model id where an inference profile is required, or an unsupported API version) | deterministic: no retry, `FAILED` |
 | 403 access denied (model access not granted, IAM) | auth: no retry, `FAILED`, alert |
 | 200 with `stop_reason: "refusal"` | `ModelRefusal`, then E2A's refusal route, else `REFUSED` |
@@ -113,7 +114,7 @@ Everything else keeps the core default.
 |---|---|
 | Every binding in Section 2: request shapes through the real SDKs, offline | Implemented |
 | `check_llm_service`; the three projects' suites with this profile | Implemented (CI) |
-| AWS Terraform (DynamoDB, Guardrails, IAM, logging) against mock providers | Implemented |
+| AWS Terraform (DynamoDB, SQS, Guardrails, IAM, logging) against mock providers | Implemented |
 | Live Bedrock behaviour, quotas, latency, Guardrails accuracy | Not covered: needs live tests |
 
 ## 8. Sources (checked 16 November 2026)

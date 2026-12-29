@@ -61,7 +61,7 @@ and OGX profiles on AWS bind the same classes.
 | Reasoning depth | `reasoning_effort` | Claude `output_config.effort`, OpenAI `reasoning.effort`, Gemini `thinking_level/budget` |
 | Sampling | not sent to Claude/OpenAI | current reasoning models reject it; still sent to Llama and to the Gemini models that use it. From Gemini 3.6 Flash and 3.5 Flash-Lite on it is ignored, so the adapter drops it and logs `param_dropped` |
 | Refusal | `ModelRefusal` (typed); E2A's `model_routes` answer it with another model | `fallback_model_id` becomes a refusal route on every Claude profile here; a platform that falls back server-side declares `refusal_fallback_server`, and E2A then takes no route (Anthropic documents server-side fallback, beta, for the Claude API and Claude Models on Google Cloud, Anthropic managed) |
-| Input screening | E2A pattern firewall **and** the managed guardrail | the managed stage fails closed |
+| Input screening | E2A pattern firewall **and** the managed guardrail | the managed stage fails closed; since E2A v1.28.0 it screens every text of the request, one call for each, except `guardrail_trusted_fields` |
 | Output DLP | E2A egress DLP | always on, whatever the provider does |
 | Material effects | E2A `_act` through `io_modify` | never handed to a managed runtime (see below) |
 
@@ -119,9 +119,22 @@ Set `require_user: true` (`MCP_GATEWAY_REQUIRE_USER`) where people act: such a c
 `PermissionError` before anything is sent. `APIMGatewayTool` sends only a subscription key, which names no person,
 so with `require_user` it refuses every call.
 
-**With `require_user`, a gateway tool that a governed E2A workflow or agent calls is always refused today.** E2A
-v1.25.0 has no way to hand the user's token to a tool call made there (`io_read.call(...)`, `io_modify.call(...)`). Use the setting where
-your own code calls `tool.execute(..., gateway_token=...)`, and give the tools of a workflow a configuration without it.
+Your own code gives the token with the call: `tool.execute(..., gateway_token=...)`. For a tool that a governed E2A
+workflow or agent calls (`io_read.call(...)`, `io_modify.call(...)`), run it in a block (E2A v1.28.0):
+
+```python
+from e2a import gateway_user
+
+with gateway_user(user_token, tenant_id=identity.tenant_id):       # both from the verified request
+    workflow.execute(state, config)
+```
+
+- Only the tools that send a user's token get it, so not `APIMGatewayTool`, and only in requests of that tenant.
+  Without a block, or in a request of another tenant, a call with `require_user` is refused as before.
+- E2A keeps the token in no state, log, span or checkpoint. A workflow that paused has none any more: `resume()`
+  needs a block of its own, with the token of the person on whose behalf it continues.
+- With an E2A before v1.28.0, which a project may pin, there is no such block: a call with `require_user` in a workflow is
+  always refused.
 
 All of this was tested against the server of mcp 2.4.1 in a local process with the revisions 2024-11-05 to
 2026-07-28, and with scripted answers. It was not tried with a gateway in a cloud account.
@@ -156,7 +169,7 @@ form for raises `UnsupportedContentError` before anything is sent.
 
 ## Retrieval
 
-What each index does with the optional abilities of E2A v1.25.0. Everything here was checked against the SDKs'
+What each index does with the optional abilities of E2A v1.25.0 or later. Everything here was checked against the SDKs'
 types and stand-ins that evaluate the requests, not in a cloud account.
 
 | | S3 Vectors | Azure AI Search | Vertex Vector Search | OGX | Bedrock Knowledge Bases |
@@ -186,7 +199,9 @@ types and stand-ins that evaluate the requests, not in a cloud account.
 * **Groundedness.** `lexical_groundedness()` compares words, figures and negations. It is no proof of the meaning;
   its docstring lists what it cannot see. The older measure is `word_overlap()`.
 * **Bedrock Knowledge Bases.** `bedrock_knowledge_base_type: managed` needs `retrieve(user_id=...)`. The service trusts
-  that id, so take it from a verified token.
+  that id, so take it from a verified token. A result without text, such as an image, is left out, and the log says how
+  many. `managed_rag()` works with it bound as `rag_pipeline`: `retrieve()` asks the service, and `ingest()` puts every
+  document in `failed_keys`, because the service reads its documents from its own data source.
 
 ## Tokens, cost, metrics and traces
 
@@ -201,8 +216,13 @@ types and stand-ins that evaluate the requests, not in a cloud account.
   service, agent, model and status. The tenant is a label only with `otel_metrics_tenant_label`.
 * Traces: one span each for the agent run, the model call and each tool call, with real times and the
   error, named after the OpenTelemetry GenAI conventions (still in development). All text in them is
-  masked with `e2a.evals.redact`: e-mail addresses, card, phone and US social security numbers and
-  bearer tokens. Names and postal addresses are not recognised.
+  masked with `e2a.evals.redact`: e-mail addresses, card numbers, phone numbers that start with `+`, US social
+  security numbers with hyphens, and the text `Bearer <token>`. API keys, passwords, other tokens, names and postal
+  addresses are not recognised.
+* The entries of the message log are masked in the same way before they are written as JSON lines (EMP-057). An entry
+  that cannot be masked is replaced by `log_entry_withheld`. This holds with one of this package's observability engines
+  bound, and for the local log of `ManagedReleasePipeline`; a workflow without an engine uses E2A's own local log, unmasked. A card number stored as a number is masked too (EMP-064):
+  13 to 19 digits with a valid check digit that are not the time since 1970; every other number stays a number.
 * The MCP client of the extra `mcp` makes spans of its own, with the server's error text unmasked. The gateway tools
   switch them off; the tool span has the call, and the server still gets the trace context. Other instrumentation
   that you install, such as for httpx or a provider's SDK, exports what it exports: this package does not mask it.

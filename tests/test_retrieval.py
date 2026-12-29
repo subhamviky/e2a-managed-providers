@@ -19,6 +19,7 @@ from e2a_inmemory_adapters import InMemoryVectorIndex
 from openai.types.vector_store_search_params import VectorStoreSearchParams
 from pydantic import TypeAdapter
 
+from e2a_managed import bindings_from_profile
 from e2a_managed import managed_rag as rag
 from e2a_managed.clouds.aws.bedrock import BedrockKnowledgeBaseRAGPipeline, S3VectorsIndex, TitanEmbeddingModel
 from e2a_managed.clouds.azure.services import AzureAISearchIndex
@@ -399,6 +400,53 @@ def test_a_knowledge_base_refuses_a_user_it_cannot_check_and_an_unknown_type():
         knowledge_base(vector_search()).retrieve("refunds", tenant_id="acme", user_id="ana")
     with pytest.raises(ValueError, match="'vector' or 'managed'"):
         knowledge_base(vector_search(), config={"bedrock_knowledge_base_type": "x"}).retrieve("refunds", tenant_id="acme")
+
+
+# ------------------------------------------------------------------ EMP-063 results without text
+def test_a_knowledge_base_result_without_text_is_left_out_and_counted(caplog):
+    results = [{"content": {"type": "IMAGE", "byteContent": "data:image/png;base64,AAAA"}, "score": 0.9,
+                "location": {"type": "S3", "s3Location": {"uri": "s3://kb/salaries.png"}}},
+               {"content": {"type": "TEXT", "text": "Refunds within 14 days."}, "score": 0.8},
+               {"content": {"text": ""}, "score": 0.7}, {"content": {}, "score": 0.6}]
+    hits = knowledge_base(vector_search(), results).retrieve("refunds", tenant_id="acme")
+    assert [(h["text"], h["chunk_id"]) for h in hits] == [("Refunds within 14 days.", "1")]
+    (record,) = [r for r in caplog.records if "without text" in r.getMessage()]
+    assert "3 of 4" in record.getMessage() and "IMAGE" in record.getMessage()
+    assert "salaries" not in caplog.text and "AAAA" not in caplog.text
+    caplog.clear()
+    assert knowledge_base(vector_search(), results[:1]).retrieve("refunds", tenant_id="acme") == []
+    knowledge_base(vector_search(), results[1:2]).retrieve("refunds", tenant_id="acme")
+    assert caplog.text.count("without text") == 1
+
+
+# ------------------------------------------------------------------ EMP-062 managed_rag() with a knowledge base
+KNOWLEDGE_BASE = {"rag_pipeline": "e2a_managed.clouds.aws.bedrock:BedrockKnowledgeBaseRAGPipeline"}
+
+
+def test_managed_rag_takes_a_knowledge_base_that_embeds_itself(caplog):
+    results = [{"content": {"text": "Refunds within 14 days."}, "score": 0.9}]
+    bindings = SimpleNamespace(rag_pipeline=knowledge_base(vector_search(), results), config=dict,
+                               embedding_model=Model(), vector_index=InMemoryVectorIndex(), reranker=None)
+    pipeline = rag.managed_rag(bindings)
+    assert [h["text"] for h in pipeline.retrieve("refunds", tenant_id="acme")] == ["Refunds within 14 days."]
+    # nothing may go to the profile's own index, which a knowledge base never reads
+    report = pipeline.ingest([{"id": "new", "text": "secret text"}, {"id": "gone", "op": "delete"},
+                              {"id": "numbered", "op": "delete", "change_number": 1}], tenant_id="acme")
+    assert report["failed_keys"] == ["new", "gone", "numbered"] and report["indexed"] == report["deleted"] == 0
+    assert bindings.vector_index.is_empty()
+    assert "data source" in caplog.text and "secret text" not in caplog.text
+
+
+def test_managed_rag_builds_with_a_knowledge_base_bound_in_a_profile():
+    pipeline = rag.managed_rag(bindings_from_profile("anthropic_bedrock", factories=KNOWLEDGE_BASE))
+    assert isinstance(pipeline.retrieval, BedrockKnowledgeBaseRAGPipeline)
+
+
+def test_managed_rag_still_wants_the_model_of_a_pipeline_that_does_not_embed_itself():
+    bindings = SimpleNamespace(rag_pipeline=ManagedRAGPipeline({}, None, InMemoryVectorIndex()), config=dict,
+                               embedding_model=Model(), vector_index=InMemoryVectorIndex(), reranker=None)
+    with pytest.raises(ValueError, match="embedding_model on both sides"):
+        rag.managed_rag(bindings)
 
 
 class Reranker:

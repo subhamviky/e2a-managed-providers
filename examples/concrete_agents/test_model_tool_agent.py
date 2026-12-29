@@ -1,4 +1,5 @@
 """No-network tests for genuine model-directed function-call loop."""
+import io
 import json
 import unittest
 from unittest.mock import patch
@@ -84,6 +85,19 @@ class ToolLoopTests(unittest.TestCase):
         empty = {"choices": [{"finish_reason": "stop", "message": {
             "role": "assistant", "content": ""}}]}
         self.assertEqual(run(transport=lambda *_: empty)["status"], "incomplete")
+
+    def test_the_request_has_no_temperature(self):
+        """Current reasoning models refuse the parameter with HTTP 400 (EMP-058)."""
+        sent = []
+        def urlopen(request, timeout):
+            sent.append(json.loads(request.data))
+            return io.StringIO(json.dumps({"choices": [{"finish_reason": "stop", "message": {
+                "role": "assistant", "content": "done"}}]}))
+        env = {"CONCRETE_AGENT_API_KEY": "test", "CONCRETE_AGENT_MODEL": "m",
+               "CONCRETE_AGENT_CHAT_COMPLETIONS_URL": "https://model.example/v1/chat/completions"}
+        with patch.dict("os.environ", env), patch("urllib.request.urlopen", urlopen):
+            self.assertEqual(run()["status"], "completed")
+        self.assertEqual(set(sent[0]), {"model", "messages", "tools", "tool_choice"})
 
     def test_bad_parameter_rejected(self):
         with self.assertRaises(AgentError):

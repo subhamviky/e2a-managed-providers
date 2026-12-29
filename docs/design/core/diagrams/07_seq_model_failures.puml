@@ -7,7 +7,7 @@ participant "Provider API\n(SDK retries = 0)" as P
 participant "Fallback route\n(model_routes)" as F
 S -> P : request (remaining deadline)
 alt throttled / overloaded / transient
-  P --> S : 429 / 529 / 5xx (Retry-After)
+  P --> S : 429 / 529 / 5xx (Retry-After), or the\nsame error inside a 200 answer or stream
   S -> S : _classify_error -> ErrorClass(kind, retry_after)
   S -> S : wait within the request deadline,\nbounded attempts, circuit state updated once
   S -> P : retry
