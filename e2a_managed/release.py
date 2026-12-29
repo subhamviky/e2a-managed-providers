@@ -48,20 +48,6 @@ from .observability import masked_entry
 _ALLOW, _ALLOW_ENV = "release_gate_allow_missing_evals", "E2A_RELEASE_GATE_ALLOW_MISSING_EVALS"
 
 
-class _AnswerOnce:
-    """The answer to the one question whether evaluations may be missing, which E2A asks right after the
-    attack cases. With the answer it takes itself out of the caller's config, which is as it was before."""
-
-    def __init__(self, config: Dict[str, Any], answer: bool) -> None:
-        self._config, self._answer, self._before = config, answer, {k: v for k, v in config.items() if k == _ALLOW}
-        config[_ALLOW] = self
-
-    def __bool__(self) -> bool:
-        self._config.pop(_ALLOW, None)
-        self._config.update(self._before)
-        return self._answer
-
-
 def _score(value: Any) -> float:
     """The score of an evaluation: a number, NaN when it could not score. True or infinity would pass any threshold."""
     if isinstance(value, bool) or not isinstance(value, (Real, Decimal)) or math.isinf(value):
@@ -145,34 +131,26 @@ class ManagedReleasePipeline(BasePipeline):
         return score
 
     def _check_the_answers(self) -> None:
-        """E2A has one setting for every missing evaluation, and reads it from the run, not from the project's
-        config. `release_rag_eval_required: false` lets only the RAG evaluation be missing, so the answer
-        depends on the attack cases: for this run their hook gives it."""
-        evaluate, attack, missing = self._run_rag_eval, self._run_dynamic_security_checks, []
+        """For this run, the answers of the two evaluation hooks are checked, a project's own hooks too."""
+        evaluate, attack = self._run_rag_eval, self._run_dynamic_security_checks
 
         def rag_eval(config: Dict[str, Any], **kwargs: Any) -> Union[float, str]:
             self.__dict__.pop("_run_rag_eval", None)
             score = evaluate(config, **kwargs)
-            if isinstance(score, str) and score == NOT_CONFIGURED:
-                missing.append("ragas_gate")
-                return score
-            return _score(score)
+            return score if isinstance(score, str) and score == NOT_CONFIGURED else _score(score)
 
         def attacks(config: Dict[str, Any], **kwargs: Any) -> Union[bool, str]:
             self.__dict__.pop("_run_dynamic_security_checks", None)
             result = attack(config, **kwargs)
-            none_ran = isinstance(result, str) and result == NOT_CONFIGURED
-            if not none_ran and not isinstance(result, bool):
+            if not isinstance(result, bool) and not (isinstance(result, str) and result == NOT_CONFIGURED):
                 raise ValueError(f"_run_dynamic_security_checks must return True, False or NOT_CONFIGURED, got {result!r}")
-            if result and (none_ran or missing):             # E2A asks now
-                allowed = self._allows_missing(config, kwargs)
-                if kwargs.get(_ALLOW) is None:
-                    _AnswerOnce(config, allowed or (not none_ran and self._rag_eval_optional))
-                elif kwargs[_ALLOW] and not allowed:         # E2A would take this text for true, and it cannot be replaced
-                    raise ValueError(f"evaluations are missing, and {_ALLOW}={kwargs[_ALLOW]!r} of the call does not "
-                                     "allow that. Pass False, not a text")
             return result
         self._run_rag_eval, self._run_dynamic_security_checks = rag_eval, attacks
+
+    def _allows_missing_evals(self, stages: List[str], config: Dict[str, Any], **kwargs: Any) -> bool:
+        """E2A has one setting for every missing evaluation. `release_rag_eval_required: false` lets only the RAG
+        evaluation be missing, and a project's own config counts too."""
+        return self._allows_missing(config, kwargs) or (self._rag_eval_optional and stages == ["ragas_gate"])
 
     def _flush_logs(self, message_log, config=None, **kwargs) -> None:
         """The local log of a run, masked as ManagedObservability does. The report keeps the entries as they are."""

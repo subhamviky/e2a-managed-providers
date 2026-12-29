@@ -715,11 +715,11 @@ def test_missing_evaluations_are_allowed_only_by_a_clear_true(cls, where, value,
     report = cls(given if where == "project" else {}, profile=None).run_pipeline(
         config, skip_tests=True, **(given if where == "call" else {}))
     if opens is None:
-        assert report["status"] == "FAILED" and ALLOW in report["error"] and "expected true or false" in report["error"]
+        assert report["status"] == "FAILED" and ALLOW in report["error"] and "true or false" in report["error"]
     elif opens:
         assert report["status"] == "SUCCESS", report.get("error")
-    else:                                    # E2A reads the text of a call itself, so that run fails instead
-        assert report["status"] == ("FAILED" if where == "call" else "INCOMPLETE")
+    else:
+        assert report["status"] == "INCOMPLETE"
         assert ALLOW in report["error"] or "rag_eval" in report["error"]
     assert ("deployment_metadata" in report) is bool(opens) and config == kept
 
