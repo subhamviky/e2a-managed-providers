@@ -36,7 +36,8 @@ class TerraformInfraProvisioner(BaseInfraProvisioner):
                 "availability_tier": manifest["availability_tier"]}
 
     def _tool_secrets(self, config: Dict[str, Any]) -> List[str]:
-        """The secrets that the tools read (secret_headers, E2A_SECRET_HEADERS), each once: the service may read these."""
+        """The secrets that the tools read (secret_headers, E2A_SECRET_HEADERS), each once: the service may read these. The module checks
+        their form."""
         return sorted({s["secret"] for s in resolve_config("secret_headers", config) or []})
 
     def _apply_infrastructure_graph(self, manifest, config=None, **kwargs) -> bool:

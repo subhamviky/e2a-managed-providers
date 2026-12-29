@@ -60,7 +60,9 @@ class ManagedObservability(BaseObservability):
         return {"service.name": self.service_name, **self.cloud_resource}
 
     def _ship_logs(self, enriched_logs, config, **kwargs) -> None:
-        self.shipped = [_masked_entry(entry) for entry in enriched_logs]
+        # in place: E2A passes the same list to _export_traces, and writes it to the local log when a later hook fails
+        enriched_logs[:] = [masked_entry(entry) for entry in enriched_logs]
+        self.shipped = list(enriched_logs)
         for entry in self.shipped:
             log.log(logging.ERROR if entry.get("level") == "ERROR" else logging.INFO,
                     json.dumps({**self._resource(), **entry}))
@@ -134,7 +136,7 @@ class ManagedObservability(BaseObservability):
         span = trace.get_current_span()
         if span.is_recording():
             for entry in logs:
-                entry = _masked_entry(entry)
+                entry = masked_entry(entry)
                 span.add_event(str(entry.get("event", "log")),
                                _masked({k: v for k, v in entry.items() if k != "event"}))
 
@@ -153,20 +155,30 @@ def _is_card(value: float) -> bool:
 
 
 def _clean(value: Any) -> Any:
-    """The value as JSON can hold it, with personal data and credentials replaced at every depth. Numbers
+    """The value as JSON can hold it, with what e2a.evals.redact knows replaced at every depth: e-mail addresses,
+    card numbers, phone numbers with "+", US social security numbers with hyphens, and "Bearer <token>". API keys,
+    passwords and names stay as they are. Numbers
     stay numbers, except a card number."""
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
         return "[card]" if _is_card(value) else value
     if isinstance(value, dict):
-        return {str(_clean(k)): _clean(v) for k, v in value.items()}
+        out: Dict[str, Any] = {}
+        for k, v in value.items():
+            name = key = str(_clean(k))
+            n = 1
+            while key in out:                                # two keys can have the same masked text: "[email]", "[email] 2"
+                n += 1
+                key = f"{name} {n}"
+            out[key] = _clean(v)
+        return out
     if isinstance(value, (list, tuple, set, frozenset)):
         return [_clean(v) for v in value]
     return redact(value if isinstance(value, str) else str(value))     # str() of an enum is its name, not its text
 
 
-def _masked_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+def masked_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
     """An entry of the message log that may leave the process. One that cannot be masked, or written as JSON, is
     left out (EMP-057), and no error is raised: E2A would then write the raw entries to the local log."""
     try:
@@ -178,7 +190,7 @@ def _masked_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _masked(attributes: Dict[str, Any]) -> Dict[str, Any]:
-    """Attributes that OpenTelemetry accepts, with personal data and credentials replaced in every text."""
+    """Attributes that OpenTelemetry accepts, masked in every text (see _clean)."""
     out = {}
     for key, value in attributes.items():
         if value is None:
@@ -187,7 +199,7 @@ def _masked(attributes: Dict[str, Any]) -> Dict[str, Any]:
         if isinstance(value, list) and all(isinstance(v, str) for v in value):
             out[key] = value
         else:
-            out[key] = value if isinstance(value, (bool, int, float)) else redact(str(value))
+            out[key] = value if isinstance(value, (bool, int, float)) else str(value)     # clean already
     return out
 
 

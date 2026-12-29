@@ -400,6 +400,29 @@ async def test_a_passing_claude_fault_inside_a_stream_is_retried(profile, error,
     assert len(rt.requests) == (2 if retried else 1) and {c.kind for c in seen} == {kind}
 
 
+@pytest.mark.parametrize("error,retried,kind", [
+    ({"code": 429}, True, "throttled"), ({"code": "503"}, True, "overloaded"), ({"code": 500, "type": "server_error"}, True, "transient"),
+    ({"status_code": 502, "type": "server_error"}, True, "transient"), ({"status_code": 429}, True, "throttled"),
+    ({"code": 400, "type": "server_error"}, False, "unknown"), ({"code": 429, "type": "insufficient_quota"}, False, "unknown"),
+    ({"code": "insufficient_quota", "status_code": 429}, False, "unknown"), ({"code": True}, False, "unknown")])
+@pytest.mark.parametrize("streamed", [True, False])
+async def test_a_numeric_ogx_fault_inside_an_answer_is_retried(error, retried, kind, streamed):
+    error = {"message": "try again", **error}
+    svc, rt = first_answer_fails("ogx_aws", lambda whole: sse({"error": error}) if streamed
+                                 else {**whole, "error": error, "choices": []}, streamed=streamed)
+    seen, classify = [], svc._classify_error
+    svc._classify_error = lambda e: seen.append(classify(e)) or seen[-1]
+    try:
+        if streamed:
+            text = "".join([c async for c in svc.process_inference_stream([SYSTEM, USER], tenant_id="acme")])
+        else:
+            text = (await svc.process_inference([SYSTEM, USER], tenant_id="acme")).get("text")
+    except Exception:
+        text = None
+    assert (text == "the answer") is retried and len(rt.requests) == (2 if retried else 1)
+    assert {c.kind for c in seen} == {kind}
+
+
 def test_an_error_without_a_code_is_known_by_its_type():
     from e2a import classify_error
 

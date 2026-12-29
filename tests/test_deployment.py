@@ -313,6 +313,7 @@ def test_deploy_gcp_gives_the_right_to_read_the_secrets_of_the_service(monkeypat
     written = provision("google_vertex", tmp_path)[1]
     assert written["tool_secrets"] == ["a", "projects/other/secrets/b/versions/3"]
     pattern = re.search(r'regex\("([^"]+)"', variables_of("gcp")["tool_secrets"]).group(1)
+    assert not re.search(pattern, "projects/other/secrets/b")     # the service cannot read it without a version
     assert all(re.search(pattern, s) for s in written["tool_secrets"])
     monkeypatch.setenv("E2A_SECRET_HEADERS", "")                 # an unset repository variable
     assert provision("google_vertex", tmp_path)[1]["tool_secrets"] == []

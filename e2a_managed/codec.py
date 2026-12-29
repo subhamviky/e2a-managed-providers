@@ -354,19 +354,29 @@ def anthropic_to_result(message: Any, request_id: Optional[str] = None) -> Dict[
 RATE_LIMIT_CODES = frozenset({"rate_limit_exceeded", "slow_down"})        # 429s that do clear: retried
 
 
-def openai_retryable_status(code: Any, kind: Any = None) -> Optional[int]:
+def _number(value: Any) -> Optional[int]:
+    return int(value) if not isinstance(value, bool) and str(value).isdecimal() else None
+
+
+def openai_retryable_status(code: Any, kind: Any = None, status: Any = None) -> Optional[int]:
     """The HTTP status of an OpenAI error that came inside a 200 answer, when a retry can help: 500 for a
     server error, 429 for a rate limit (EMP-065). None for every other code, such as a spend limit or an
-    invalid prompt. `kind` is the error's type, which counts only when it has no code."""
+    invalid prompt. `kind` is the error's type, which counts only when it has no code. OGX puts the HTTP status itself into
+    `code` or `status_code` (`status`); a code that is a word goes before it."""
+    if kind == "insufficient_quota":
+        return None
+    number = _number(status if code in (None, "") else code)
+    if number is not None:
+        return number if number == 429 or 500 <= number < 600 else None
     name = code or kind
     return 500 if name == "server_error" else 429 if name in RATE_LIMIT_CODES else None
 
 
 def openai_error(provider: str, error: Msg, status: Any = None, detail: Optional[str] = None) -> ProviderResponseError:
     code = error.get("code")
-    return ProviderResponseError(provider, status or code or "error",
+    return ProviderResponseError(provider, status or str(code or "error"),       # a text: E2A reads a number as HTTP
                                  str(error.get("message") or "") if detail is None else detail,
-                                 openai_retryable_status(code, error.get("type")))
+                                 openai_retryable_status(code, error.get("type"), error.get("status_code")))
 
 
 # ----------------------------------------------------------------------- OpenAI Responses API

@@ -51,9 +51,12 @@ def classify_streamed_error(error: BaseException) -> ErrorClass:
     """E2A's classification. An error object inside a stream makes the SDK raise an APIError without an HTTP
     status, so its code decides (EMP-065)."""
     if getattr(error, "status_code", None) is None:
-        status = openai_retryable_status(*openai_error_code(error))
+        body = getattr(error, "body", None)
+        inner = body.get("error", body) if isinstance(body, dict) else None
+        status = openai_retryable_status(*openai_error_code(error),
+                                         inner.get("status_code") if isinstance(inner, dict) else None)
         if status:
-            return ErrorClass("throttled" if status == 429 else "transient")
+            return ErrorClass("throttled" if status == 429 else "overloaded" if status in (503, 529) else "transient")
     return classify_error(error)
 
 

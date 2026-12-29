@@ -162,7 +162,8 @@ resource "azurerm_servicebus_queue" "tasks" {
 }
 
 # ---- Tool credentials (e2a-adapters' KeyVaultCredentialProvider): an empty vault for this tenant's tool
-# secrets. The secrets and their values are yours, and are never part of this state.
+# secrets. The secrets and their values are yours, and are never part of this state. Purge protection is off:
+# it can never be switched off again, so it is your choice (docs/TERRAFORM_STATE.md).
 data "azurerm_client_config" "this" {}
 
 resource "azurerm_key_vault" "tools" {

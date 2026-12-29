@@ -63,8 +63,12 @@ run "only_the_named_secrets_can_be_read" {
     tool_secrets = ["partner-api-token", "projects/other/secrets/shared/versions/3"]
   }
   assert {
-    condition     = toset(keys(google_secret_manager_secret_iam_member.tool)) == toset(["partner-api-token", "projects/other/secrets/shared"]) && alltrue([for m in google_secret_manager_secret_iam_member.tool : m.role == "roles/secretmanager.secretAccessor"])
+    condition     = toset(keys(google_secret_manager_secret_iam_member.tool)) == toset(["projects/e2a-test/secrets/partner-api-token", "projects/other/secrets/shared"]) && alltrue([for m in google_secret_manager_secret_iam_member.tool : m.role == "roles/secretmanager.secretAccessor"])
     error_message = "the credential provider reads the named secrets"
+  }
+  assert {
+    condition     = toset([for m in google_secret_manager_secret_iam_member.tool : "${m.project}:${m.secret_id}"]) == toset(["e2a-test:partner-api-token", "other:shared"])
+    error_message = "the right is in the secret's own project"
   }
 }
 
@@ -80,6 +84,22 @@ run "a_secret_is_named_not_matched" {
   command = plan
   variables {
     tool_secrets = ["partner-*"]
+  }
+  expect_failures = [var.tool_secrets]
+}
+
+run "a_long_name_has_a_version" {
+  command = plan
+  variables {
+    tool_secrets = ["projects/other/secrets/shared"]
+  }
+  expect_failures = [var.tool_secrets]
+}
+
+run "a_short_name_has_none" {
+  command = plan
+  variables {
+    tool_secrets = ["partner-api-token/versions/3"]
   }
   expect_failures = [var.tool_secrets]
 }

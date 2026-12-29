@@ -216,10 +216,12 @@ types and stand-ins that evaluate the requests, not in a cloud account.
   service, agent, model and status. The tenant is a label only with `otel_metrics_tenant_label`.
 * Traces: one span each for the agent run, the model call and each tool call, with real times and the
   error, named after the OpenTelemetry GenAI conventions (still in development). All text in them is
-  masked with `e2a.evals.redact`: e-mail addresses, card, phone and US social security numbers and
-  bearer tokens. Names and postal addresses are not recognised.
+  masked with `e2a.evals.redact`: e-mail addresses, card numbers, phone numbers that start with `+`, US social
+  security numbers with hyphens, and the text `Bearer <token>`. API keys, passwords, other tokens, names and postal
+  addresses are not recognised.
 * The entries of the message log are masked in the same way before they are written as JSON lines (EMP-057). An entry
-  that cannot be masked is replaced by `log_entry_withheld`. A card number stored as a number is masked too (EMP-064):
+  that cannot be masked is replaced by `log_entry_withheld`. This holds with one of this package's observability engines
+  bound, and for the local log of `ManagedReleasePipeline`; a workflow without an engine uses E2A's own local log, unmasked. A card number stored as a number is masked too (EMP-064):
   13 to 19 digits with a valid check digit that are not the time since 1970; every other number stays a number.
 * The MCP client of the extra `mcp` makes spans of its own, with the server's error text unmasked. The gateway tools
   switch them off; the tool span has the call, and the server still gets the trace context. Other instrumentation

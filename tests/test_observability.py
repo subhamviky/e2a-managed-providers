@@ -253,3 +253,34 @@ def test_ordinary_numbers_stay_numbers():
     with telemetry.engine.span("tool", "pay", numbers):
         pass
     assert dict(telemetry.spans()["pay"].attributes) == numbers
+
+
+@pytest.mark.parametrize("hook", ["_emit_metrics", "_export_traces"])
+def test_the_entries_stay_masked_when_a_later_step_of_the_telemetry_fails(hook, caplog, monkeypatch):
+    caplog.set_level(logging.DEBUG)
+    engine = Telemetry().engine
+
+    def fails(*args, **kwargs):
+        raise ConnectionError("collector down")
+    monkeypatch.setattr(engine, hook, fails)
+    engine.record_telemetry([{"event": "refund", **SECRETS}], "corr-1", tenant_id="acme")
+    assert "Telemetry dispatch failed" in caplog.text and "[email]" in caplog.text
+    assert not any(s in caplog.text for s in ("jane.doe", "4111 1111", "41111111", "abcdefghij"))
+
+
+def test_numbers_inside_a_nested_attribute_stay_as_they_are():
+    telemetry = Telemetry()
+    with telemetry.engine.span("tool", "pay", {"order": {"at": 1798000000000, "minor": 5_000_000_000_000, "card": 4111111111111111},
+                                               "times": [1798000000000, 7]}):
+        pass
+    attributes = telemetry.spans()["pay"].attributes
+    assert attributes["order"] == "{'at': 1798000000000, 'minor': 5000000000000, 'card': '[card]'}"
+    assert attributes["times"] == "[1798000000000, 7]"
+
+
+def test_two_keys_with_the_same_masked_text_are_both_kept(caplog):
+    caplog.set_level(logging.INFO)
+    entry = {"event": "sent", "to": {"a@example.com": 1, "b@example.com": 2, "[email] 2": 3, "c@example.com": 4}}
+    Telemetry().engine.record_telemetry([entry], "corr-1", tenant_id="acme")
+    (line,) = map(json.loads, shipped(caplog))
+    assert line["to"] == {"[email]": 1, "[email] 2": 2, "[email] 2 2": 3, "[email] 3": 4}

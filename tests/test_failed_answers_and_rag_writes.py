@@ -697,3 +697,67 @@ def test_only_a_clear_false_releases_without_a_rag_evaluation(where, value, stat
     assert report["status"] == status, report.get("error")
     if status == "FAILED":
         assert "RELEASE_RAG_EVAL_REQUIRED" in report["error"] and "expected true or false" in report["error"]
+
+
+# ----------------------------------------------------------------- what opens the gate, and what an answer may be
+ALLOW, ALLOW_ENV = "release_gate_allow_missing_evals", "E2A_RELEASE_GATE_ALLOW_MISSING_EVALS"
+
+
+@pytest.mark.parametrize("value,opens", [("false", False), ("no", False), ("0", False), (" ", False), ("true", True), ("ture", None)])
+@pytest.mark.parametrize("where", ["project", "run", "call", "environment"])
+@pytest.mark.parametrize("cls", [ManagedReleasePipeline, AttackCasesPass])
+def test_missing_evaluations_are_allowed_only_by_a_clear_true(cls, where, value, opens, monkeypatch):
+    if where == "environment":
+        monkeypatch.setenv(ALLOW_ENV, value)
+    given, before = {ALLOW: value}, {"faithfulness_threshold": 0.5}
+    config = {**before, **(given if where == "run" else {})}
+    kept = dict(config)
+    report = cls(given if where == "project" else {}, profile=None).run_pipeline(
+        config, skip_tests=True, **(given if where == "call" else {}))
+    if opens is None:
+        assert report["status"] == "FAILED" and ALLOW in report["error"] and "expected true or false" in report["error"]
+    elif opens:
+        assert report["status"] == "SUCCESS", report.get("error")
+    else:                                    # E2A reads the text of a call itself, so that run fails instead
+        assert report["status"] == ("FAILED" if where == "call" else "INCOMPLETE")
+        assert ALLOW in report["error"] or "rag_eval" in report["error"]
+    assert ("deployment_metadata" in report) is bool(opens) and config == kept
+
+
+@pytest.mark.parametrize("answer", ["FAILED", "PASSED", math.nan, 1, None, [], {"failed": 3}], ids=repr)
+def test_an_attack_hook_answers_with_true_false_or_not_configured(answer):
+    class Cases(ManagedReleasePipeline):
+        def _run_dynamic_security_checks(self, config, **kwargs):
+            return answer
+    for allow in (True, False):
+        report = Cases({ALLOW: allow}, profile=None, rag_eval=lambda config: 0.9).run_pipeline(
+            {"faithfulness_threshold": 0.5}, skip_tests=True)
+        assert report["status"] == "FAILED" and "must return True, False or NOT_CONFIGURED" in report["error"]
+
+
+@pytest.mark.parametrize("own_hook", [False, True])
+@pytest.mark.parametrize("score", [True, math.inf, -math.inf, "0.9", None], ids=repr)
+def test_an_evaluation_answers_with_a_finite_number(score, own_hook):
+    class Own(AttackCasesPass):
+        def _run_rag_eval(self, config, **kwargs):
+            return score
+    pipeline = Own({}, profile=None) if own_hook else AttackCasesPass({}, profile=None, rag_eval=lambda config: score)
+    report = pipeline.run_pipeline({"faithfulness_threshold": 0.5}, skip_tests=True)
+    assert report["status"] == "FAILED" and "must return a finite number" in report["error"]
+
+
+def test_a_project_with_its_own_evaluation_hook_has_the_same_gate():
+    class Own(ManagedReleasePipeline):
+        def _run_rag_eval(self, config, **kwargs):
+            return 0.9
+    for allow, status in (("false", "INCOMPLETE"), ("true", "SUCCESS")):
+        assert Own({ALLOW: allow}, profile=None).run_pipeline(
+            {"faithfulness_threshold": 0.5}, skip_tests=True)["status"] == status
+
+
+def test_the_local_log_of_a_release_is_masked(caplog):
+    caplog.set_level("INFO")
+    log = [{"event": "start", "by": "jane.doe@example.com", "card": 4111111111111111}]
+    report = ManagedReleasePipeline({}, profile=None).run_pipeline({}, message_log=log, skip_tests=True)
+    assert "[email]" in caplog.text and "jane.doe" not in caplog.text and "4111111" not in caplog.text
+    assert report["message_log"][0]["by"] == "jane.doe@example.com"          # the report belongs to the caller

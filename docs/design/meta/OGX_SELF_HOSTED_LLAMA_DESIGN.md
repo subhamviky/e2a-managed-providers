@@ -80,7 +80,7 @@ Everything else keeps the core default.
 |---|---|
 | 429 from OGX or its provider | throttled: retried within the deadline |
 | 5xx, provider unreachable | transient: retried within the deadline |
-| an error object with `server_error`, `rate_limit_exceeded` or `slow_down` inside a 200 answer or stream | transient or throttled: retried within the deadline (since v0.7.0); every other code there: no retry, `FAILED` |
+| an error object with `server_error`, `rate_limit_exceeded`, `slow_down` or the number 429 or 5xx inside a 200 answer or stream | transient or throttled: retried within the deadline (since v0.7.0); every other code there: no retry, `FAILED` |
 | 400 (unknown model, unsupported parameter for the provider) | deterministic: no retry, `FAILED` |
 | 401 / 403 (OGX authentication, tenant missing) | auth: no retry, alert. A request with no tenant sees nothing (OGX's default deny). |
 | moderation flags content inside the Responses loop | `REFUSED` (governance) |

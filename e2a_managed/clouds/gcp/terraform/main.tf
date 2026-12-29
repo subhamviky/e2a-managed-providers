@@ -176,9 +176,9 @@ resource "google_pubsub_subscription_iam_member" "agent" {
 # ---- Tool credentials (e2a-adapters' SecretManagerCredentialProvider): the right to read each named secret.
 # The secret and its value are yours, and are never part of this state.
 resource "google_secret_manager_secret_iam_member" "tool" {
-  for_each  = toset([for s in var.tool_secrets : replace(s, "/\\/versions\\/.*$/", "")])
-  project   = var.project_id
-  secret_id = each.value
+  for_each  = toset([for s in var.tool_secrets : startswith(s, "projects/") ? replace(s, "/\\/versions\\/.*$/", "") : "projects/${var.project_id}/secrets/${s}"])
+  project   = split("/", each.value)[1] # of the secret: with another one, each apply would replace the right
+  secret_id = split("/", each.value)[3]
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.tier["tier2"].email}"
 }

@@ -332,7 +332,7 @@ Since E2A v1.7.4, `e2a_adapters.ingress` reads the verified claims where each cl
 | Model → tools | Read tools only for managed runtimes; material tools stay behind `io_modify`, with approval, idempotency and confirmation. |
 | Tenant | Carried in E2A's request context to every store, index, tool and telemetry record; vector indexes are namespaced by tenant. |
 | Safety | Provider safety and cloud classifiers are governance stages in E2A's order. They do not replace domain policy. Since E2A v1.28.0 the classifier gets every text of the request; `guardrail_trusted_fields` names exceptions. |
-| Telemetry | The log entries and traces that this package writes are masked: e-mail addresses, card, phone and US social security numbers, bearer tokens. Names and postal addresses are not recognised. |
+| Telemetry | With this package's observability engine bound, log entries and traces are masked: e-mail addresses, card numbers, phone numbers that start with `+`, US social security numbers with hyphens, and the text `Bearer <token>`. API keys, passwords, other tokens, names and postal addresses are not recognised. |
 
 ## 8. Verification and evidence
 
