@@ -8,7 +8,9 @@
   wait its whole SDK timeout (set `LLM_SDK_TIMEOUT` low, and leave `LLM_SDK_MAX_RETRIES` at 0,
   so an agent falls back quickly); and Gemini wraps JSON in a markdown code fence even when asked for plain
   JSON (the agent must read a JSON object from a fence). Details in
-  `docs/design/gemini/GEMINI_API_DESIGN.md`, Section 7. The statement below holds for the other profiles.
+  `docs/design/gemini/GEMINI_API_DESIGN.md`, Section 7. A second free-tier run, of the finance example with a
+  Gemma model, was recorded on 21 December 2026, and CI replays it
+  ([report](design/evidence/live-gemini-20261221.md)). The statement below holds for the other profiles.
 * **No live call was made** (all profiles except `gemini_api`). The adapters are exercised through the real provider SDKs
   with the HTTP layer replaced. That proves request building, auth signing (SigV4 for
   Bedrock), parsing, streaming and tool-call mapping as the SDKs implement them. It does

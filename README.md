@@ -93,9 +93,11 @@ answers one question: **can those E2A seams carry real managed AI services witho
 changing project code?** It does this in code, with no provider or cloud account, in the
 same way the projects treat cloud (IaC tested against mock providers).
 
-> This is an architecture reference, like the projects. Nothing here has been deployed
-> or called against a live provider. What *is* executed is listed under
-> [Evidence](#evidence); what is not is in [docs/CHALLENGES.md](docs/CHALLENGES.md).
+> This is an architecture reference, like the projects. Only the `gemini_api` profile has
+> called a live provider, and only the A2A example has run in a cloud, once, for about 12
+> minutes. The Terraform modules have never been applied in a real cloud account. What *is*
+> executed is listed under [Evidence](#evidence); what is not is in
+> [docs/CHALLENGES.md](docs/CHALLENGES.md).
 
 ## The profiles
 
@@ -186,8 +188,13 @@ e2a_managed/                     the vendor half; the neutral half is E2A's (doc
 java/                            LlmService adapters for e2a-core (Java) on the official SDKs; CI builds them
                                  against e2a-java 1.23.0; released with their own tag, java-v0.2.0
 examples/                        run_landscape.py, run_project_suites.sh, live_smoke.py, aws_bindings_check.py
-.github/workflows/               ci.yml, newest-sdks.yml (no accounts), deploy-{aws,azure,gcp}.yml (OIDC, inert by default)
-docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALLENGES, TERRAFORM_STATE, UPSTREAM
+  concrete_agents/               the finance agents, governed capabilities and evals (not in the package)
+deploy/gcp/cloudrun/             scripts to run the A2A example on Cloud Run
+integration/                     tests that need orchestration, or an installation without the extra `mcp`
+.github/workflows/               ci.yml, concrete-agent-evidence.yml, newest-sdks.yml (no accounts),
+                                 deploy-{aws,azure,gcp}.yml (OIDC, inert by default)
+docs/                            ARCHITECTURE, CAPABILITY_MATRIX, TESTING, CHALLENGES, TERRAFORM_STATE, UPSTREAM;
+                                 design/ (design documents), engineering/ (decisions, security, operations)
 ```
 
 ## Evidence
@@ -198,7 +205,7 @@ Everything below runs with no account (in CI on every push):
 
 | Check | Result |
 |---|---|
-| This package's tests: profiles, every LLM adapter through its **real SDK** (unary, streaming, tool round trip, structured output, per-call override, refusal and fallback, E2A DLP still applied), AWS services against AWS's own API models (botocore Stubber), Azure/GCP/Llama Stack REST shapes, **E2A's model contract (`check_llm_service`, 10 scenarios) on every profile**, the claim and checkpoint stores (e2a-adapters) against **E2A's own contract kit** (`e2a.port_contract`) on moto and, races included, on DynamoDB Local and the Firestore and Cosmos DB emulators, delegated runtimes, IaC manifests, release gate, E2A conformance | all pass; 3 are skipped without the emulators, and CI runs those 3 on them |
+| This package's tests: profiles, every LLM adapter through its **real SDK** (unary, streaming, tool round trip, structured output, per-call override, refusal and fallback, E2A DLP still applied), AWS services against AWS's own API models (botocore Stubber), Azure, Google Cloud and OGX REST shapes, **E2A's model contract (`check_llm_service`, 10 scenarios) on every profile**, the claim and checkpoint stores (e2a-adapters) against **E2A's own contract kit** (`e2a.port_contract`) on moto and, races included, on DynamoDB Local and the Firestore and Cosmos DB emulators, delegated runtimes, IaC manifests, release gate, E2A conformance | all pass; 3 are skipped without the emulators, and CI runs those 3 on them |
 | The three projects' **own** test suites, at their latest `main`, each in its own venv with this package and the E2A release that the project pins (v1.22.0 when v0.6.0 was made), with the model binding swapped to each profile; O2C and audit-ai a second time with their state on the Firestore and Cosmos DB emulators | pass on every profile; no project file changed. One test of each project is left out: it checks the model factory that the swap replaces, and runs in the project's own CI. CI writes the full table to each run's summary (`EVIDENCE_FILE`). |
 | Landscape scenario per profile (`examples/run_landscape.py`): policy answer, payment exceptions, order placed, order paused for four-eyes approval, audit finding flagged and explained | every profile |
 | Java adapters (anthropic-java, openai-java, google-genai) against local wire replay | run in CI |

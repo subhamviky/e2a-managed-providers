@@ -10,7 +10,7 @@ digraph G {
     ret [label="retrieval\nVertexVectorSearchIndex, Ranking"];
     gs [label="ModelArmorStage"];
   }
-  subgraph cluster_x { label=<<b>E2A service on AWS or Azure (pattern 4)</b>>; style="rounded,filled"; fillcolor="#F2F2F2"; color="#7F7F7F";
+  subgraph cluster_x { label=<<b>E2A service on AWS or Azure (pattern 4)</b>>; labelloc=b; style="rounded,filled"; fillcolor="#F2F2F2"; color="#7F7F7F";
     xl [label="VertexGeminiLLMService\n(external-account credential)"];
     xi [label="local index, stores, broker\n(aws / azure profile)"];
   }

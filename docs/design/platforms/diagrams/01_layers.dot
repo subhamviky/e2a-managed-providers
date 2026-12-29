@@ -1,5 +1,5 @@
 digraph layers {
-  rankdir=TB; nodesep=0.25; ranksep=0.25; newrank=true;
+  rankdir=TB; nodesep=0.25; ranksep=0.25; newrank=true; compound=true;
   node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, fillcolor="#EEF3FA", color="#1F3864", width=2.6];
   label="Two halves, five conceptual layers: the E2A family and the providers"; labelloc=t; fontname="Helvetica-Bold"; fontsize=12;
   subgraph cluster_build { label="Building software (agentic coding)"; fontname="Helvetica-Bold"; fontsize=11; style="rounded,dashed"; color="#7F7F7F";
@@ -12,6 +12,6 @@ digraph layers {
   }
   L4 [label="L4 Verification and evidence (both halves)\nfamily: A2C Phase C, E2A release gate, observability seam\nproviders: hooks, property tests, code review, online evaluations, tracing", fillcolor="#E2EFDA", color="#38761D", width=5.6];
   L1 -> L2 -> L5 [color="#555555"];
-  L2 -> L3 [style=dashed, color="#555555"];
+  L2 -> L3 [lhead=cluster_run, style=dashed, color="#555555"];
   L5 -> L4; L3 -> L4;
 }

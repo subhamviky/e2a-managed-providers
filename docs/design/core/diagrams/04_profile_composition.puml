@@ -1,7 +1,6 @@
 @startuml
 !include ../../common/style.puml
 title Profile composition: a provider profile extends a cloud profile
-skinparam linetype ortho
 class "Profile\n(e2a.bindings)" as Profile {
   name, provider, cloud
   extends

@@ -22,6 +22,8 @@ alt stop_reason "refusal"
 else answer
   C --> A : canonical result
 end
-A -> G : screen output (egress)
 A -> R : evaluate_answer (grounding threshold)
+opt the application adds ManagedGuardrailEgressStage
+  A -> G : screen output (egress)
+end
 @enduml

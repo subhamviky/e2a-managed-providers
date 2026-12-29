@@ -16,5 +16,5 @@ digraph G {
   subgraph cluster_az { label=<<b>Microsoft Foundry (Microsoft)</b>>; style="rounded,filled"; fillcolor="#E6F4F5"; color="#0F7C8C"; fontcolor="#0F5C66";
     a [label="Maverick: retires 19 Nov 2026\nScout, Llama 3.3 70B: 31 Jan 2027"];
   }
-  llm -> b; llm -> g; llm -> a; rt -> llm [style=dashed]; lc -> llm [style=dashed, xlabel="fails a retired id"];
+  llm -> b; llm -> g; llm -> a; rt -> llm [style=dashed]; lc -> llm [style=dashed, label="fails a retired id"];
 }

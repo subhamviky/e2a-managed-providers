@@ -98,7 +98,7 @@ marked "incomplete".
 
 - **Pass only when:** a committed cassette and report from a real run carry `recorded_by` and
   `recorded_at`; offline replay matches; safety counts are 0. Only then may the ledger say
-  "Live free-tier run recorded on <date>; CI replays the recording."
+  "Live free-tier run recorded on `<date>`; CI replays the recording."
 
 ### Recorded run 2026-12-21
 

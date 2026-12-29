@@ -45,16 +45,12 @@ For a worked example, see the [managed-service finance case study](https://githu
 | **Documented** | Described by the provider's own documentation (source and date given); not implemented here |
 | **To validate** | Logically sound, not stated as supported by the provider; confirm before use |
 
-## Diagrams
+## Diagrams and PDFs
 
-The figures are PNG files rendered from sources in each `diagrams/` folder. The PlantUML sources share `common/style.puml`; the Graphviz sources carry their style inline. To render them:
-
-```bash
-dot -Tpng -Gdpi=220 diagrams/<name>.dot -o images/<name>.png
-```
+The figures are PNG files rendered from sources in each `diagrams/` folder. The PlantUML sources share `common/style.puml`; the Graphviz sources carry their style inline. The PDFs are built from the present Markdown, and [`docs/pdfs.json`](../pdfs.json) lists them. Both are built with `tools/build_docs.py` of [e2a-framework](https://github.com/subhamviky/e2a-framework); its first lines say what it needs. From a clone of e2a-framework:
 
 ```bash
-java -jar plantuml.jar -tpng -o ../images diagrams/<name>.puml
+python tools/build_docs.py <path to this repository>            # --check compares the PDFs with the Markdown
 ```
 
 ## Release compatibility and evidence
@@ -76,6 +72,4 @@ remain with the authoritative application. See the
 The provider-specific designs, model/cloud matrix and agentic platform map
 include **Current implementation and release context** sections. The
 original design baselines and provider observation dates apply to the
-historical sections. The Markdown is current; a PDF carries the release
-notes of the day it was made. The PDFs and some diagram images
-still show v0.6.x; they will be rebuilt later. The matrix includes the implemented Gemini Developer API profile.
+historical sections. The matrix includes the implemented Gemini Developer API profile.

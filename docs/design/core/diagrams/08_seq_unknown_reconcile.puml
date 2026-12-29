@@ -2,7 +2,7 @@
 !include ../../common/style.puml
 title An unknown effect is reconciled, never blindly repeated
 autonumber "<b>0."
-participant "BaseAgent._act" as A
+participant "BaseWorkflow\n(BaseAgent._act)" as A
 participant "io_modify" as T
 database "System of\nrecord" as S
 database "Idempotency\nstore" as I
