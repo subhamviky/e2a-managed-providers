@@ -215,17 +215,20 @@ def test_masking_keeps_the_value_of_an_enum_and_every_numeric_key(caplog):
     assert line["status"] == "PAUSED" and line["at"] == {"1798000000000": "a", "1798000001000": "b", "[card]": "c"}
 
 
-def test_an_entry_that_cannot_be_masked_is_left_out_everywhere(caplog):
-    class Hostile:
-        def __str__(self):
-            raise RuntimeError("jane.doe@example.com")
+class Hostile:
+    def __str__(self):
+        raise RuntimeError("jane.doe@example.com")
+
+
+@pytest.mark.parametrize("value, error", [(Hostile(), "RuntimeError"), (10 ** 5000, "ValueError")], ids=["text", "number"])
+def test_an_entry_that_cannot_be_masked_is_left_out_everywhere(value, error, caplog):
     caplog.set_level(logging.DEBUG)                    # also E2A's own fallback, which writes the raw entries
     telemetry = Telemetry()
-    entries = [{"event": "bad", "note": "jane.doe@example.com", "value": Hostile()}, {"event": "good"}]
+    entries = [{"event": "bad", "note": "jane.doe@example.com", "value": value}, {"event": "good"}]
     with telemetry.provider.get_tracer("app").start_as_current_span("POST /orders"):
         telemetry.engine.record_telemetry(entries, "corr-1", tenant_id="acme")
     withheld, good = map(json.loads, shipped(caplog))
-    assert withheld["event"] == "log_entry_withheld" and withheld["error_type"] == "RuntimeError" and good["event"] == "good"
+    assert withheld["event"] == "log_entry_withheld" and withheld["error_type"] == error and good["event"] == "good"
     assert [e.name for e in telemetry.spans()["POST /orders"].events] == ["log_entry_withheld", "good"]
     assert "jane.doe" not in caplog.text
 

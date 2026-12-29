@@ -44,6 +44,9 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # anthropic SDK, 2.25.0). The cause is in error.details.error_code; error.type is `rate_limit_error` for all.
 ACCOUNT_LIMIT_CODES = frozenset({"enforced_spend_limit_reached", "contract_spend_limit_reached"})
 RATE_LIMIT_CODES = frozenset({"ramp_limit_exceeded"})                     # clears after Retry-After: retried
+# An error inside a stream has the HTTP status of the stream, 200, so its type decides (EMP-065).
+STREAMED_ERRORS = {"overloaded_error": "overloaded", "rate_limit_error": "throttled", "api_error": "transient",
+                   "timeout_error": "transient"}
 
 
 def claude_error_code(error: BaseException) -> Optional[str]:
@@ -55,15 +58,23 @@ def claude_error_code(error: BaseException) -> Optional[str]:
     return getattr(error, "error_code", None) or body
 
 
+def streamed_error_class(error: BaseException) -> Optional[str]:
+    """E2A's class of an error that came inside a 200 answer, when a retry can help."""
+    body = getattr(error, "body", None)
+    inner = body.get("error") if isinstance(body, dict) and getattr(error, "status_code", None) == 200 else None
+    return STREAMED_ERRORS.get(str(inner.get("type"))) if isinstance(inner, dict) else None
+
+
 def classify_claude_error(error: BaseException) -> ErrorClass:
     """E2A's classification, except a spend limit: no call can succeed until somebody raises it, so
     it is `deterministic` and not retried."""
-    if getattr(error, "status_code", None) == 429:
+    streamed = streamed_error_class(error)
+    if getattr(error, "status_code", None) == 429 or streamed == "throttled":
         code = claude_error_code(error)
         if code in ACCOUNT_LIMIT_CODES:
             return ErrorClass("deterministic")
         log_unknown_limit("anthropic", code, RATE_LIMIT_CODES)
-    return classify_error(error)
+    return ErrorClass(streamed) if streamed else classify_error(error)
 
 
 class ClaudeMessagesLLMService(ManagedLLMService):

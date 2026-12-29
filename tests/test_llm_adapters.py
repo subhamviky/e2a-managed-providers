@@ -379,6 +379,27 @@ async def test_a_passing_openai_fault_inside_a_stream_is_retried(profile, event,
     assert len(rt.requests) == (2 if retried else 1)
 
 
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws"])
+@pytest.mark.parametrize("error,retried,kind", [
+    ({"type": "overloaded_error"}, True, "overloaded"), ({"type": "api_error"}, True, "transient"),
+    ({"type": "rate_limit_error"}, True, "throttled"), ({"type": "invalid_request_error"}, False, "unknown"),
+    ({"type": "rate_limit_error", "details": {"error_code": "enforced_spend_limit_reached"}}, False, "deterministic")])
+async def test_a_passing_claude_fault_inside_a_stream_is_retried(profile, error, retried, kind):
+    svc, rt = first_answer_fails(profile, lambda whole: sse({"type": "error", "error": {"message": "try again", **error}}),
+                                 streamed=True)
+    seen, classify = [], svc._classify_error
+    svc._classify_error = lambda e: seen.append(classify(e)) or seen[-1]
+
+    async def read():
+        return "".join([c async for c in svc.process_inference_stream([SYSTEM, USER], tenant_id="acme")])
+    if retried:
+        assert await read() == "the answer"
+    else:
+        with pytest.raises(Exception, match="try again"):
+            await read()
+    assert len(rt.requests) == (2 if retried else 1) and {c.kind for c in seen} == {kind}
+
+
 def test_an_error_without_a_code_is_known_by_its_type():
     from e2a import classify_error
 
