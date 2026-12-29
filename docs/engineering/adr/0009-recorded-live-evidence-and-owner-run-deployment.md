@@ -38,7 +38,7 @@ The constraints:
   - a teardown script that removes everything it created
 
   The evidence file is committed only from a real run.
-- **Ledger wording** stays "Pending owner run" until such a file is committed. Afterwards, a Gemini row may read only "Live free-tier run recorded on <date>; CI replays the recording".
+- **Ledger wording** stays "Pending owner run" until such a file is committed. Afterwards, a Gemini row may read only "Live free-tier run recorded on `<date>`; CI replays the recording".
 
 ## Consequences
 

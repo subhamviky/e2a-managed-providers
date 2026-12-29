@@ -17,6 +17,6 @@ digraph G {
     ma [label="Model Armor stage"];
     iap [label="MCP servers behind IAP"];
   }
-  llm -> fr; oss -> go; llm -> go [style=dashed, xlabel="model_routes"];
+  llm -> fr; oss -> go; llm -> go [style=dashed, label="model_routes"];
   tools -> iap; tools -> vs; gov -> ma;
 }

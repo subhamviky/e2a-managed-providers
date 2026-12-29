@@ -22,7 +22,7 @@ that knows a project becomes an example runner.
 **Where this stands.** The assessment of this proposal (hub, design note MP-00) decided what
 goes upstream. E2A v1.5.1, v1.6.0 and v1.6.1 shipped the vendor-neutral parts listed above. This
 repository stays separate on purpose: it changes at the pace of the providers' SDKs and wire
-formats, not of E2A's contracts, so it is released on its own and pins an E2A range.
+formats, not of E2A's contracts, so it is released on its own and pins one E2A tag.
 
 The last exception is gone: `DelegatedAgent`, which overrode the protected seam
 `_resolve_llm_service`, is replaced by E2A's per-agent scopes (v1.6.1).

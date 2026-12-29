@@ -77,7 +77,7 @@ Model choice and fallback are configuration: `model_id` defaults to `anthropic.c
 | Refusal outcome | COMPOSE, with E2A's route authoritative | No server-side fallback on Bedrock. `fallback_model_id` becomes a `model_routes` refusal route, and E2A records `fallback_from`. |
 | `DelegatedRuntime` | EXTEND | No Claude Managed Agents. **AgentCore Runtime** hosts the agent session ("any framework and foundation model"); E2A binds read tools only. |
 | `MCPToolService` transport | REPLACE transport, EXTEND policy | No MCP connector. **AgentCore Gateway** exposes APIs, Lambda functions and MCP servers as MCP tools; E2A calls it with a bearer token and its tenant context. |
-| `ManagedGuardrailStage` | EXTEND | **Bedrock Guardrails** through `ApplyGuardrail`, "decoupled from foundation models". It screens input and output in E2A's governance order and fails closed. |
+| `ManagedGuardrailStage` | EXTEND | **Bedrock Guardrails** through `ApplyGuardrail`, "decoupled from foundation models". It screens input in E2A's governance order and fails closed; an application adds E2A's `ManagedGuardrailEgressStage` to screen output too. |
 | `BaseRAGPipeline.retrieve` | COMPOSE by default; REPLACE optional | Titan, S3 Vectors and Bedrock Rerank behind E2A's ports (tenant namespace per index). Knowledge Bases may replace the pipeline if tenant isolation, evidence ids and failure reporting pass the gate. |
 | `BasePromptRegistry` | REPLACE | Bedrock Prompt Management |
 | Batches, Files API | Not available | E2A runs evaluation sets through its release pipeline instead |

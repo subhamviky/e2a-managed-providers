@@ -15,7 +15,7 @@ digraph G {
       kb [label="Knowledge Bases\n(optional managed RAG)"];
       ac [label="AgentCore Gateway (MCP)\nAgentCore Runtime"];
     }
-    s3v [label="S3 Vectors\n(vector bucket / index per tenant)", shape=cylinder];
+    s3v [label="S3 Vectors\n(one namespace per tenant;\nSILO: an index of its own)", shape=cylinder];
     ddb [label="DynamoDB\nclaims, checkpoints, rows + outbox", shape=cylinder];
     sqs [label="SQS / SNS + DLQ", shape=cds];
     sm [label="Secrets Manager", shape=cylinder];

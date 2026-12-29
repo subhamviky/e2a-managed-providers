@@ -20,6 +20,6 @@ digraph G {
   }
   ext [label="MCP server\n(scopes the tenant itself)", fillcolor="#FFFFFF"];
   llm -> key; rt -> key; key -> resp [lhead=cluster_oai];
-  rt -> agents [style=dashed, xlabel="option"];
+  rt -> agents [style=dashed, label="option"];
   mcp -> ext; agents -> ext [style=dashed];
 }

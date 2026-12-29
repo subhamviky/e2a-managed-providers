@@ -21,5 +21,5 @@ digraph G {
   }
   llm -> api; rt -> api; vi -> api; gs -> bgr;
   bgr [label="Amazon Bedrock Guardrails\n(ApplyGuardrail)", fillcolor="#FFFFFF"];
-  api -> bed; api -> self; api -> pg; api -> s3; api -> ten [style=dashed];
+  api -> bed [lhead=cluster_p]; api -> self [style=invis]; api -> pg [style=invis]; api -> s3 [style=invis]; api -> ten [style=dashed];
 }

@@ -18,6 +18,6 @@ digraph G {
     gw [label="AgentCore Gateway\n(no remote MCP)"];
     gr [label="Bedrock Guardrails\n(ApplyGuardrail stage)"];
   }
-  llm -> rtm; llm -> man; rt -> bma [style=dashed, xlabel="option"];
+  llm -> rtm; llm -> man; rt -> bma [style=dashed, label="option"];
   tools -> gw; tools -> s3v; gov -> gr;
 }

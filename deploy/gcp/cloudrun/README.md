@@ -2,8 +2,8 @@
 
 Hands-on deployment of the synthetic A2A finance specialist
 (`examples/concrete_agents/a2a_cloud_run.py`) to Cloud Run. **Not production.**
-Synthetic data only. Nothing here has been deployed by CI or by the author of
-this change: every `gcloud` step is the owner's, run by hand.
+Synthetic data only. CI deploys nothing: every `gcloud` step is the owner's, run by hand.
+The owner did so once, on 2026-12-21 ([record](../../../docs/design/CLOUD_RUN_DEPLOYMENT.md)).
 
 ## What gets created and why it costs nothing at idle
 
@@ -66,14 +66,14 @@ number, bearer tokens and IP addresses, and fails if the project id or a
 private key is still present. Review the files before copying anything into
 `docs/design/CLOUD_RUN_DEPLOYMENT.md`.
 
-## What was verified offline, and what was not
+## What was verified, and what was not
 
 - **Verified:**
   - Every `gcloud` subcommand and flag in these scripts appears in `gcloud <command> --help` for Google Cloud SDK 570.0.0 (2026-12-20). That checks syntax only.
   - The scripts pass `bash -n` and `shellcheck` 0.12.0.
   - The image builds from a copy of this Dockerfile, using the same hash-pinned wheels, runs as UID 10001, refuses to start without settings, and returns 401/401/401/413 for no token, forged token, unknown path and oversized body.
   - CI builds the real Dockerfile and repeats those checks (job `cloud-run-image`).
+- **Verified in one owner run (2026-12-21):** deploy, the five smoke steps, evidence and teardown ([evidence](../../../docs/design/evidence/cloud-run-20261221/README.md)).
 - **Not verified:**
-  - Anything against Google Cloud: no deploy, IAM or Secret Manager call has been run.
   - The deterministic service URL format. `deploy.sh` compares it with `status.url` after deploying and fixes the card URL and audience if they differ.
   - Current free-tier limits.

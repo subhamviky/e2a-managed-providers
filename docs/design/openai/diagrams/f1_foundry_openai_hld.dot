@@ -21,6 +21,6 @@ digraph G {
     apim [label="API Management\n(MCP gateway)"];
     cos [label="Cosmos DB, Service Bus,\nKey Vault (azure profile)"];
   }
-  llm -> mi; emb -> mi; rt -> mi; mi -> flt; flt -> dep; rt -> ag [style=dashed, xlabel="option"];
+  llm -> mi; emb -> mi; rt -> mi; mi -> flt; flt -> dep; rt -> ag [style=dashed, label="option"];
   ports -> srch; ports -> apim; ports -> cos;
 }

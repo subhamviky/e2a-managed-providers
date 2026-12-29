@@ -10,8 +10,8 @@ participant "Inference provider\n(Bedrock or self-hosted)" as P
 participant "MCP server / file_search\n(read only)" as T
 participant "io_modify (E2A)" as X
 A -> R : process_inference(read tools only, deadline)
-R -> O : create response (tenant identity, guardrails=true)
-O -> M : screen input
+R -> O : create response (tenant identity;\nguardrails=true only with ogx_guardrails)
+O -> M : screen input (with guardrails)
 alt flagged
   M --> O : flagged
   O --> R : refusal
@@ -23,7 +23,7 @@ else clean
     O -> T : read tool (scoped by OGX's tenant partition)
     T --> O : facts
   end
-  O -> M : screen generated text
+  O -> M : screen generated text (with guardrails)
   O --> R : output
   R --> A : canonical result
   A -> A : evaluate

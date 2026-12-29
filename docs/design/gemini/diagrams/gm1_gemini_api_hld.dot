@@ -16,6 +16,6 @@ digraph G {
     ma [label="managed agents\nPUBLIC PREVIEW"];
   }
   ext [label="MCP server\n(scopes the tenant itself)", fillcolor="#FFFFFF"];
-  llm -> key; key -> gc; llm -> ia [style=dashed, xlabel="follow-up"];
+  llm -> key; key -> gc; llm -> ia [style=dashed, label="follow-up"];
   ia -> mcp [style=dashed]; mcp -> ext; ia -> fs [style=dashed]; ia -> ma [style=dotted];
 }

@@ -95,8 +95,8 @@ python -m examples.concrete_agents.evals.live --replay examples/concrete_agents/
 
 `test_live.py` covers the transport, the guards and the CLI refusals in every environment. The
 SDK path is tested against a fake upstream with temporary `fake_*` cassettes, and those tests run
-in the `gemini-record-replay` CI job, which installs the `gemini-api` extra. The test that
-replays a committed cassette skips with "no recorded live cassette" until one exists.
+in the `gemini-record-replay` CI job, which installs the `gemini-api` extra. Another test
+replays the committed cassette, `gemini-20261221.json`.
 
 ## E2A names relied on (v1.28.0)
 
