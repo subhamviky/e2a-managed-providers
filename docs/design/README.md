@@ -77,4 +77,5 @@ The provider-specific designs, model/cloud matrix and agentic platform map
 include **Current implementation and release context** sections. The
 original design baselines and provider observation dates apply to the
 historical sections. The Markdown is current; a PDF carries the release
-notes of the day it was made. The matrix includes the implemented Gemini Developer API profile.
+notes of the day it was made. The PDFs and some diagram images
+still show v0.6.x; they will be rebuilt later. The matrix includes the implemented Gemini Developer API profile.
