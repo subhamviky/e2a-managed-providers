@@ -23,7 +23,7 @@
 
 The repository exercises the Responses wire through openai_azure. This release contains no direct OpenAI API profile. Keep provider research and target-account validation separate from evidence for the Azure profile.
 
-Managed providers v0.6.0 pins E2A core and adapter source v1.25.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
