@@ -1,0 +1,127 @@
+{
+  "repository": "subhamviky/e2a-managed-providers",
+  "author": "Subham Gupta",
+  "pdfs": [
+    {
+      "pdf": "docs/design/CONCRETE_AGENTS_DESIGN.pdf",
+      "sources": [
+        "docs/design/CONCRETE_AGENTS_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/core/E2A_Managed_Providers_Core_Design.pdf",
+      "sources": [
+        "docs/design/core/E2A_MANAGED_PROVIDERS_CORE_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/matrix/Model_Cloud_Matrix.pdf",
+      "sources": [
+        "docs/design/matrix/MODEL_CLOUD_MATRIX.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/platforms/Agentic_Platform_Map.pdf",
+      "sources": [
+        "docs/design/platforms/AGENTIC_PLATFORM_MAP.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/anthropic/Anthropic_Operated_Claude_Design.pdf",
+      "sources": [
+        "docs/design/anthropic/ANTHROPIC_OPERATED_CLAUDE_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/anthropic/Claude_on_Amazon_Bedrock_Design.pdf",
+      "sources": [
+        "docs/design/anthropic/CLAUDE_ON_AMAZON_BEDROCK_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/anthropic/Claude_in_Microsoft_Foundry_Design.pdf",
+      "sources": [
+        "docs/design/anthropic/CLAUDE_IN_MICROSOFT_FOUNDRY_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/anthropic/Claude_on_Google_Cloud_Design.pdf",
+      "sources": [
+        "docs/design/anthropic/CLAUDE_ON_GOOGLE_CLOUD_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/openai/OpenAI_API_Design.pdf",
+      "sources": [
+        "docs/design/openai/OPENAI_API_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/openai/OpenAI_in_Microsoft_Foundry_Design.pdf",
+      "sources": [
+        "docs/design/openai/OPENAI_IN_MICROSOFT_FOUNDRY_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/openai/OpenAI_on_Amazon_Bedrock_Design.pdf",
+      "sources": [
+        "docs/design/openai/OPENAI_ON_AMAZON_BEDROCK_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/openai/OpenAI_on_Google_Cloud_Design.pdf",
+      "sources": [
+        "docs/design/openai/OPENAI_ON_GOOGLE_CLOUD_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/gemini/Gemini_API_Design.pdf",
+      "sources": [
+        "docs/design/gemini/GEMINI_API_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/gemini/Gemini_on_Google_Cloud_Design.pdf",
+      "sources": [
+        "docs/design/gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/meta/Llama_on_Cloud_Platforms_Design.pdf",
+      "sources": [
+        "docs/design/meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/meta/OGX_Self_Hosted_Llama_Design.pdf",
+      "sources": [
+        "docs/design/meta/OGX_SELF_HOSTED_LLAMA_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/engineering/E2A_Managed_Providers_Engineering_Records.pdf",
+      "title": "E2A Managed Providers Engineering Records",
+      "sources": [
+        "docs/engineering/README.md",
+        "docs/engineering/adr/README.md",
+        "docs/engineering/adr/0001-frontier-provider-managed-services-behind-e2a.md",
+        "docs/engineering/adr/0002-configured-model-past-its-retirement-date.md",
+        "docs/engineering/adr/0003-offline-wire-replay-tests-with-real-sdks-no.md",
+        "docs/engineering/adr/0004-profile-bound-stores-are-tested-emulators.md",
+        "docs/engineering/adr/0005-gemini-api-profile-for-gemini-developer-api.md",
+        "docs/engineering/adr/0006-consumers-pin-tag-fixes-may-sit-main-until-tag.md",
+        "docs/engineering/adr/0007-one-gemini-request-builder-for-both-variants.md",
+        "docs/engineering/adr/0008-governed-finance-examples.md",
+        "docs/engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md",
+        "docs/engineering/security/data-handling.md",
+        "docs/engineering/security/threat-model.md",
+        "docs/engineering/operations/release-process.md",
+        "docs/engineering/operations/support-and-vulnerabilities.md",
+        "docs/engineering/testing/test-strategy.md",
+        "docs/engineering/product/solution-overview.md",
+        "docs/engineering/product/requirements-and-user-stories.md",
+        "docs/engineering/product/onboarding.md"
+      ]
+    }
+  ]
+}
