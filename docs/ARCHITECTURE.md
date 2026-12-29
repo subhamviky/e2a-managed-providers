@@ -119,9 +119,22 @@ Set `require_user: true` (`MCP_GATEWAY_REQUIRE_USER`) where people act: such a c
 `PermissionError` before anything is sent. `APIMGatewayTool` sends only a subscription key, which names no person,
 so with `require_user` it refuses every call.
 
-**With `require_user`, a gateway tool that a governed E2A workflow or agent calls is always refused today.** E2A
-v1.25.0 has no way to hand the user's token to a tool call made there (`io_read.call(...)`, `io_modify.call(...)`). Use the setting where
-your own code calls `tool.execute(..., gateway_token=...)`, and give the tools of a workflow a configuration without it.
+Your own code gives the token with the call: `tool.execute(..., gateway_token=...)`. For a tool that a governed E2A
+workflow or agent calls (`io_read.call(...)`, `io_modify.call(...)`), run it in a block (E2A v1.26.0):
+
+```python
+from e2a import gateway_user
+
+with gateway_user(user_token, tenant_id=identity.tenant_id):       # both from the verified request
+    workflow.execute(state, config)
+```
+
+- Only the tools that send a user's token get it, so not `APIMGatewayTool`, and only in requests of that tenant.
+  Without a block, or in a request of another tenant, a call with `require_user` is refused as before.
+- E2A keeps the token in no state, log, span or checkpoint. A workflow that paused has none any more: `resume()`
+  needs a block of its own, with the token of the person on whose behalf it continues.
+- With an E2A before v1.26.0, which a project may pin, there is no such block: a call with `require_user` in a workflow is
+  always refused.
 
 All of this was tested against the server of mcp 2.4.1 in a local process with the revisions 2024-11-05 to
 2026-07-28, and with scripted answers. It was not tried with a gateway in a cloud account.
@@ -156,7 +169,7 @@ form for raises `UnsupportedContentError` before anything is sent.
 
 ## Retrieval
 
-What each index does with the optional abilities of E2A v1.25.0. Everything here was checked against the SDKs'
+What each index does with the optional abilities of E2A v1.25.0 or later. Everything here was checked against the SDKs'
 types and stand-ins that evaluate the requests, not in a cloud account.
 
 | | S3 Vectors | Azure AI Search | Vertex Vector Search | OGX | Bedrock Knowledge Bases |

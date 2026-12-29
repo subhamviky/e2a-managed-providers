@@ -65,6 +65,8 @@ jobs:
           E2A_RELEASE_GATE_ALLOW_MISSING_EVALS: ${{ inputs.allow_missing_evals }}
         run: python -c "from e2a_managed import bindings_from_profile as b; import sys; r=b('${{ inputs.profile }}').release_pipeline.run_pipeline({'faithfulness_threshold':0.8}); print(r['status'], r.get('error', '')); sys.exit(r['status']!='SUCCESS')"
       - name: Landing-zone variables from the profile
+        env:
+          E2A_SECRET_HEADERS: ${{ vars.E2A_SECRET_HEADERS }} # the service account may read the secrets named here
         run: python -c "from e2a_managed import bindings_from_profile as b; x=b('${{ inputs.profile }}'); type(x.infra_provisioner)(x.config(), out_dir='e2a_managed/clouds/gcp/terraform').provision_landing_zone('${{ inputs.tenant }}','POOL','HIGH', config=x.profile.config)"
       - uses: hashicorp/setup-terraform@v3
         with:

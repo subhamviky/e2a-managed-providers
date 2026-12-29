@@ -84,7 +84,7 @@ MANAGED_KEYS = [
     ConfigKey("mcp_servers", "MCP_SERVERS", [], _list, _COMMON,
               "provider MCP connector — [{name, url, allowed_tools, token_env}] remote MCP servers the model may call; allowed_tools (the names of the read tools) is required"),
     ConfigKey("require_user", "MCP_GATEWAY_REQUIRE_USER", False, strict_bool, _COMMON,
-              "MCP gateway tools — True: refuse a call without gateway_token (the user's token) instead of using the configured technical identity; nothing is sent. Leave it off for jobs without a person, and for a tool that a governed E2A workflow calls: E2A v1.25.0 passes no user token there, so every call would be refused"),
+              "MCP gateway tools — True: refuse a call without gateway_token (the user's token) instead of using the configured technical identity; nothing is sent. In a governed E2A workflow or agent the token comes from `with gateway_user(token, tenant_id=...)` (E2A v1.26.0). Leave the setting off for jobs without a person"),
     ConfigKey("embedding_model_id", "EMBEDDING_MODEL_ID", None, str, _COMMON,
               "Managed embedding models — provider model / deployment id"),
     ConfigKey("embedding_dimensions", "EMBEDDING_DIMENSIONS", None, _opt_int, _COMMON,

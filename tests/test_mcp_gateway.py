@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import httpx
 import httpx2
 import pytest
-from e2a import BaseAgent, BaseWorkflow, Step, Steps
+from e2a import BaseAgent, BaseWorkflow, Step, Steps, gateway_user
 from e2a_inmemory_adapters import InMemoryIdempotencyStore
 
 from e2a_managed.clouds.aws.bedrock import AgentCoreGatewayTool
@@ -241,3 +241,53 @@ def test_a_refused_posting_in_a_workflow_sends_nothing():
     out = WriteOff().execute({"tenant_id": "t1"}, {"idempotency_store": InMemoryIdempotencyStore(), "tools": {"post": tool}})
     assert out["failure"]["error"] == "PermissionError" and "require_user" in out["errors"][0]
     assert out.get("outcome") != "UNKNOWN" and sent == []
+
+
+# ------------------------------------------------------------------------ the user's token in a governed workflow (E2A-090)
+class Look(Post):
+    def _act(self, state, ctx, io_modify):
+        return []
+
+    def _prepare(self, state, ctx, io_read):
+        state["answer"] = io_read.call("post", {})
+
+
+class Lookup(WriteOff):
+    def _build_workflow(self, ctx):
+        return Steps(Step("look", Look()))
+
+
+def run(workflow, tool, tenant="t1"):
+    tool.material = workflow is WriteOff
+    return workflow().execute({"tenant_id": tenant}, {"idempotency_store": InMemoryIdempotencyStore(), "tools": {"post": tool}})
+
+
+@pytest.mark.parametrize("transport", TRANSPORTS)
+@pytest.mark.parametrize("kind", [BearerGatewayTool, AgentCoreGatewayTool, IAPGatewayTool])
+@pytest.mark.parametrize("workflow", [WriteOff, Lookup])
+def test_a_workflow_calls_the_gateway_with_the_users_token(workflow, kind, transport, fetches):
+    sent = []
+    with gateway_user("ann-token", tenant_id="t1"):
+        out = run(workflow, user_tool(kind, sent, transport, require_user=True))
+    assert sent and {r.headers["authorization"] for r in sent} == {"Bearer ann-token"} and fetches.audiences == []
+    assert "ann-token" not in repr(out)
+
+
+def test_a_posting_with_the_users_token_is_committed():
+    sent = []
+
+    def respond(request):
+        sent.append(request.headers["authorization"])
+        return answer(result=OK)(json.loads(request.content))
+    tool = BearerGatewayTool({**TECHNICAL, "require_user": True}, tool_name="post", transport=httpx.MockTransport(respond))
+    with gateway_user("ann-token", tenant_id="t1"):
+        out = run(WriteOff, tool)
+    assert "failure" not in out and sent == ["Bearer ann-token"]
+
+
+@pytest.mark.parametrize("kind, tenant", [(BearerGatewayTool, "t2"), (APIMGatewayTool, "t1")], ids=["other tenant", "key"])
+def test_the_users_token_stays_with_its_tenant_and_with_the_tools_that_send_it(kind, tenant):
+    sent = []
+    with gateway_user("ann-token", tenant_id="t1"):
+        out = run(WriteOff, user_tool(kind, sent, "plain", require_user=True), tenant)
+    assert out["failure"]["error"] == "PermissionError" and "require_user" in out["errors"][0] and sent == []

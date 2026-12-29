@@ -110,6 +110,16 @@ def allowed():
             for action in actions}
 
 
+def create_landing_zone(suffix=""):
+    db, sqs = boto3.client("dynamodb", region_name="us-east-1"), boto3.client("sqs", region_name="us-east-1")
+    for name in TABLES:
+        db.create_table(TableName=name + suffix, BillingMode="PAY_PER_REQUEST",
+                        KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
+                        AttributeDefinitions=[{"AttributeName": k, "AttributeType": "S"} for k in ("pk", "sk")])
+    for name in (f"tasks{suffix}", f"tasks{suffix}-dlq"):
+        sqs.create_queue(QueueName=name)
+
+
 @pytest.fixture
 def account(monkeypatch, tmp_path):
     """The tables, the queues and the secret of the landing zone, in moto."""
@@ -120,13 +130,7 @@ def account(monkeypatch, tmp_path):
     variables.write_text(json.dumps({"region": "us-east-1", "idempotency_table": "claims", "checkpoint_table": "checkpoints",
                                      "state_table": "rows", "task_queue": "tasks"}))
     with mock_aws():
-        db, sqs = boto3.client("dynamodb", region_name="us-east-1"), boto3.client("sqs", region_name="us-east-1")
-        for name in TABLES:
-            db.create_table(TableName=name, BillingMode="PAY_PER_REQUEST",
-                            KeySchema=[{"AttributeName": "pk", "KeyType": "HASH"}, {"AttributeName": "sk", "KeyType": "RANGE"}],
-                            AttributeDefinitions=[{"AttributeName": k, "AttributeType": "S"} for k in ("pk", "sk")])
-        for name in ("tasks", "tasks-dlq"):
-            sqs.create_queue(QueueName=name)
+        create_landing_zone()
         boto3.client("secretsmanager", region_name="us-east-1").create_secret(Name=SECRET, SecretString="not-a-real-token")
         yield variables
 
@@ -230,3 +234,119 @@ def test_the_provisioner_names_the_queue_and_the_secrets_of_the_profile(profile,
     monkeypatch.setenv("E2A_SECRET_HEADERS", "")                 # an unset repository variable
     type(b.infra_provisioner)(b.config(), out_dir=tmp_path).provision_landing_zone("acme", "POOL", "HIGH", config=b.profile.config)
     assert json.loads((tmp_path / "acme.auto.tfvars.json").read_text())["tool_secrets"] == []
+
+
+# ------------------------------------------------------------------ EMP-059, EMP-061, EMP-068: through the workflows
+def variables_of(cloud):
+    """{name: the text of its block} of the Terraform variables."""
+    text = (ROOT / f"e2a_managed/clouds/{cloud}/terraform/variables.tf").read_text()
+    return dict(re.findall(r'(?ms)^variable "(\w+)" {\n(.*?)^}$', text))
+
+
+def provision(profile, out_dir, tenancy="POOL"):
+    """The manifest, and the variables file as the workflow writes it."""
+    b = bindings_from_profile(profile)
+    manifest = type(b.infra_provisioner)(b.config(), out_dir=out_dir).provision_landing_zone(
+        "acme", tenancy, "HIGH", config=b.profile.config)
+    assert manifest["status"] == "PROVISIONED", manifest.get("error_trace")
+    return manifest["topology_maps"], json.loads((out_dir / "acme.auto.tfvars.json").read_text())
+
+
+def test_deploy_aws_passes_the_optional_variables():
+    _, step = steps("aws")
+    terraform = step["Terraform"]["env"]
+    assert terraform["TF_VAR_name_suffix"] == step[
+        "Use each infrastructure binding once, and ask IAM whether the Tier-2 role may do the same"]["env"]["NAME_SUFFIX"] \
+        == "${{ inputs.name_suffix }}"
+    assert terraform["TF_VAR_prompt_arns"] == "${{ vars.PROMPT_ARNS || '[]' }}"
+    assert step["Landing-zone variables from the profile"]["env"]["RERANK_MODEL_ID"] == "${{ vars.RERANK_MODEL_ID }}"
+    assert {n.removeprefix("TF_VAR_") for n in terraform if n.startswith("TF_VAR_")} <= set(variables_of("aws"))
+    workflow = yaml.safe_load((ROOT / ".github/workflows/deploy-aws.yml").read_text())
+    assert workflow[True]["workflow_dispatch"]["inputs"]["name_suffix"]["default"] == ""      # YAML reads "on" as true
+
+
+@pytest.mark.parametrize("change, code", [
+    ('  # aws_dynamodb_table.state["state"] must be replaced', 1),
+    ('  # aws_dynamodb_table.state["idempotency"] will be destroyed', 1),
+    ('  # aws_dynamodb_table.state["state"] will be updated in-place', 0),
+    ('  # aws_dynamodb_table.state["state"] will be created', 0),
+    ('  # aws_bedrock_guardrail_version.input must be replaced', 0)])
+def test_a_run_with_another_suffix_never_deletes_tables(change, code, tmp_path):
+    _, step = steps("aws")
+    (tmp_path / "terraform").write_text(f"#!/bin/sh\necho \"ran $1\"\n[ \"$1\" != show ] || echo '{change}'\n")
+    (tmp_path / "terraform").chmod(0o755)
+    env = {**dict.fromkeys(STATE["aws"][1], "x"), "TENANT": "acme"}
+    done, said = run_script(step["Terraform"]["run"], env, f"{tmp_path}:")
+    assert done == code and ("ran apply" in said) is (code == 0)
+    assert ("::error::Nothing was deployed" in said and change.strip() in said) is (code == 1)
+
+
+@pytest.mark.parametrize("in_file", [False, True], ids=["option", "variables file"])
+def test_the_check_uses_the_names_with_the_suffix(in_file, account, monkeypatch):
+    create_landing_zone("-b")                                    # beside the first tenant's
+    calls = set()
+    monkeypatch.setattr(check, "refused_for", lambda role, seen, region: calls.update(seen) or [])
+    if in_file:
+        account.write_text(json.dumps({**json.loads(account.read_text()), "name_suffix": "-b"}))
+    option = [] if in_file else ["--name-suffix=-b"]
+    assert check.main(["--variables", str(account), *option, "--role", "arn:aws:iam::123456789012:role/r"]) == 0
+    assert {name for _, name in calls} == {"claims-b", "checkpoints-b", "rows-b", "tasks-b", "tasks-b-dlq", SECRET}
+
+
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "ogx_aws"])
+def test_the_role_gets_the_reranker_of_the_service(profile, monkeypatch, tmp_path):
+    default = re.search(r'default\s+= "([^"]+)"', variables_of("aws")["rerank_model_id"]).group(1)
+    assert provision(profile, tmp_path)[1].get("rerank_model_id", default) == default
+    monkeypatch.setenv("RERANK_MODEL_ID", "")                    # an unset repository variable
+    assert provision(profile, tmp_path)[1].get("rerank_model_id", default) == default
+    monkeypatch.setenv("RERANK_MODEL_ID", "amazon.rerank-v1:0")
+    assert provision(profile, tmp_path)[1]["rerank_model_id"] == "amazon.rerank-v1:0"
+
+
+def test_deploy_gcp_gives_the_right_to_read_the_secrets_of_the_service(monkeypatch, tmp_path):
+    for cloud in ("aws", "gcp"):
+        assert steps(cloud)[1]["Landing-zone variables from the profile"]["env"]["E2A_SECRET_HEADERS"] \
+            == "${{ vars.E2A_SECRET_HEADERS }}"
+    monkeypatch.setenv("E2A_SECRET_HEADERS", json.dumps([
+        {"target": "https://b.example", "secret": "projects/other/secrets/b/versions/3"},
+        {"target": "https://a.example", "secret": "a"}, {"target": "https://a.example/v2", "secret": "a"}]))
+    written = provision("google_vertex", tmp_path)[1]
+    assert written["tool_secrets"] == ["a", "projects/other/secrets/b/versions/3"]
+    pattern = re.search(r'regex\("([^"]+)"', variables_of("gcp")["tool_secrets"]).group(1)
+    assert all(re.search(pattern, s) for s in written["tool_secrets"])
+    monkeypatch.setenv("E2A_SECRET_HEADERS", "")                 # an unset repository variable
+    assert provision("google_vertex", tmp_path)[1]["tool_secrets"] == []
+
+
+def test_azure_needs_no_names_because_the_vault_holds_only_the_tools_secrets():
+    module = (ROOT / "e2a_managed/clouds/azure/terraform/main.tf").read_text()
+    assert re.search(r'secrets\s+= { scope = azurerm_key_vault.tools.id, role = "Key Vault Secrets User" }', module)
+    assert "tool_secrets" not in variables_of("azure")
+
+
+@pytest.mark.parametrize("tenancy", ["POOL", "SILO"])
+@pytest.mark.parametrize("profile, cloud", [("google_vertex", "gcp"), ("openai_azure", "azure")])
+def test_the_manifest_names_the_queue_its_reader_and_the_deliveries_of_the_module(profile, cloud, tenancy, tmp_path):
+    from e2a import resolve_config
+    maps, written = provision(profile, tmp_path, tenancy)
+    module, declared = (ROOT / f"e2a_managed/clouds/{cloud}/terraform/main.tf").read_text(), variables_of(cloud)
+    data, rights = maps["data_perimeter"], maps["iam_governance"]
+    assert set(written) <= set(declared)
+    deliveries = int(re.search(r"default\s+= (\d+)", declared["dlq_max_receives"]).group(1))
+    assert data["dlq_max_receives"] == written["dlq_max_receives"] == deliveries
+    assert deliveries > resolve_config("consumer_max_deliveries", {}) + 1
+    if cloud == "gcp":
+        names = re.search(r"(?m)^  queues = {(.+)}$", module).group(1).replace("${local.name}", "e2a-acme")
+        assert dict(re.findall(r'(tasks|parked) = "([^"]+)"', names)) == {
+            "tasks": data["pubsub_task_queue"], "parked": data["pubsub_parked_messages"]}
+        for tier in ("tier2", "tier4"):
+            block = re.search(rf'(?s)"google_project_iam_member" "{tier}" {{(.*?)\n}}', module).group(1)
+            assert set(rights[f"{tier}_role"].split(",")) == set(re.findall(r'"(roles/[^"]+)"', block))
+        assert set(rights["tier2_queue_role"].split(",")) == set(re.findall(r'"(roles/pubsub[^"]+)"', module))
+        assert rights["tier2_secret_role"] in module
+    else:
+        assert data["task_queue"] == written["task_queue"] and f'"{data["task_queue"]}"' in declared["task_queue"]
+        block = re.search(r'(?s)"azurerm_role_assignment" "tier2" {(.*?)\n}', module).group(1)
+        assert {r.split(" (")[0] for r in rights["tier2"]} - {"Cosmos DB Built-in Data Contributor"} \
+            == set(re.findall(r'role = "([^"]+)"', block))
+        assert rights["tier4"] == ["Search Index Data Contributor"]

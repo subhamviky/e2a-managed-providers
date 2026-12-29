@@ -1,10 +1,11 @@
 """After an installation on AWS: use each infrastructure binding of E2A_PROVIDER_PROFILE once.
 
-    python examples/aws_bindings_check.py --variables <tenant>.auto.tfvars.json [--role <Tier-2 role ARN>]
+    python examples/aws_bindings_check.py --variables <tenant>.auto.tfvars.json [--name-suffix=-acme] [--role <Tier-2 role ARN>]
 
 It uses the claims, checkpoints, rows, lease, outbox, message broker and tool secrets through the
 profile's own adapters, with the credentials it runs under, so a missing table, queue or secret shows
-here and not at the first request. With --role it then asks IAM (simulate-principal-policy) whether
+here and not at the first request. Give --name-suffix when the landing zone was applied with the Terraform
+variable name_suffix. With --role it then asks IAM (simulate-principal-policy) whether
 that role may make the same calls: the workflow's own role is another one. It needs
 iam:SimulatePrincipalPolicy and secretsmanager:DescribeSecret for that.
 
@@ -157,17 +158,21 @@ def refused_for(role: str, calls: Set[Call], region: str) -> List[str]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--variables", required=True, help="the Terraform variables file that was applied")
+    parser.add_argument("--name-suffix", default="", help="the Terraform variable name_suffix (a value in the variables file wins, "
+                        "as in Terraform). Write it with '=': --name-suffix=-acme")
     parser.add_argument("--role", help="ARN of the Tier-2 role: ask IAM about its rights too")
     args = parser.parse_args(argv)
     applied = json.loads(Path(args.variables).read_text(encoding="utf-8"))
-    config = {"aws_region": applied["region"], "dynamodb_idempotency_table": applied["idempotency_table"],
-              "dynamodb_checkpoint_table": applied["checkpoint_table"],
-              "dynamodb_state_table": applied.get("state_table", "e2a-state")}
+    suffix = applied.get("name_suffix", args.name_suffix)
+    task_queue = applied["task_queue"] + suffix
+    config = {"aws_region": applied["region"], "dynamodb_idempotency_table": applied["idempotency_table"] + suffix,
+              "dynamodb_checkpoint_table": applied["checkpoint_table"] + suffix,
+              "dynamodb_state_table": applied.get("state_table", "e2a-state") + suffix}
     recorder = Recorder()
     b = bindings_from_profile(overrides=config)
-    print(f"profile {b.profile.name}, queue {applied['task_queue']}")
+    print(f"profile {b.profile.name}, queue {task_queue}")
     try:
-        use_each_binding(b, applied["task_queue"])
+        use_each_binding(b, task_queue)
     except Exception as error:                      # an AccessDenied or a missing resource, by name
         print(f"::error::A binding does not work: {type(error).__name__}: {error}")
         return 1

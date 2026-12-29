@@ -377,10 +377,19 @@ class GCPManagedInfraProvisioner(TerraformInfraProvisioner, GCPInfraProvisioner)
     def _define_edge_security(self, networks, config=None, **kwargs):
         return {**super()._define_edge_security(networks, config, **kwargs), "mcp_gateway": "iap on cloud run"}
 
+    def _define_data_perimeter_substrate(self, networks, tenant_id, tenancy_model, config=None, **kwargs):
+        queue = f"e2a-{tenant_id}-tasks"                       # the module's names, each a topic and a subscription
+        return {**super()._define_data_perimeter_substrate(networks, tenant_id, tenancy_model, config, **kwargs),
+                "pubsub_task_queue": queue, "pubsub_parked_messages": f"{queue}-dlq", "dlq_max_receives": 10}
+
     def _define_iam_governance_framework(self, compute, data_meta, config=None, **kwargs):
-        iam = super()._define_iam_governance_framework(compute, data_meta, config, **kwargs)
-        iam["tier2_role"] += ",roles/aiplatform.user,roles/modelarmor.user,roles/discoveryengine.viewer"
-        return iam
+        """The rights that the module gives: Tier 2 sends to the task queue and reads it, Tier 4 does not."""
+        return {**super()._define_iam_governance_framework(compute, data_meta, config, **kwargs),
+                "tier2_role": "roles/aiplatform.user,roles/modelarmor.user,roles/discoveryengine.viewer,"
+                              "roles/datastore.user,roles/cloudtrace.agent,roles/logging.logWriter",
+                "tier2_queue_role": "roles/pubsub.publisher,roles/pubsub.subscriber",         # on these queues only
+                "tier2_secret_role": "roles/secretmanager.secretAccessor",                    # on the named tool secrets only
+                "tier4_role": "roles/aiplatform.user,roles/datastore.user"}
 
     def _managed_ai_resources(self, config):
         return {"model_id": resolve_config("model_id", config), "vector_index": resolve_config("vector_index_name", config),
@@ -390,7 +399,9 @@ class GCPManagedInfraProvisioner(TerraformInfraProvisioner, GCPInfraProvisioner)
         ai = manifest["topology_maps"]["managed_ai"]
         return {**super()._tfvars(manifest, config), "project_id": resolve_config("gcp_project", config),
                 "region": resolve_config("gcp_location", config), "vector_index_name": ai["vector_index"],
-                "embedding_dimensions": ai["embedding_dimensions"] or 768}
+                "embedding_dimensions": ai["embedding_dimensions"] or 768,
+                "dlq_max_receives": manifest["topology_maps"]["data_perimeter"]["dlq_max_receives"],
+                "tool_secrets": self._tool_secrets(config)}
 
 
 class GCPReleasePipeline(ManagedReleasePipeline):
