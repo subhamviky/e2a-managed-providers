@@ -7,7 +7,7 @@ participant "AzureContentSafetyStage\n(E2A governance)" as G
 participant "AzureOpenAIResponsesLLMService" as L
 participant "Foundry deployment\n(DefaultV2 guardrails)" as F
 participant "fallback deployment\n(model_routes)" as B
-A -> G : screen retrieved text and tool output
+A -> G : screen every text of the request
 alt attack detected
   G --> A : GovernanceRefusal (REFUSED)
 else clean
@@ -15,7 +15,9 @@ else clean
   L -> F : POST /openai/v1/responses
   alt prompt blocked by the platform
     F --> L : 400, code content_filter
-    L --> A : today FAILED; intent REFUSED (follow-up)
+    L --> A : ModelRefusal (category content_filter)
+    A -> B : model_routes
+    B --> A : answer, or REFUSED
   else model refusal
     F --> L : 200, refusal content part
     L --> A : ModelRefusal

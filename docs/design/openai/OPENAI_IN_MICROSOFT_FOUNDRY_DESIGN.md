@@ -23,7 +23,7 @@
 
 The openai_azure profile binds Azure OpenAI model and runtime services. The Foundry Agent Service discussion is architectural research. Treat live model availability and use of any separate managed agent service as distinct validation work.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -62,7 +62,7 @@ Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [rele
 |---|---|---|
 | `_format_and_validate_output`, reasoning, caching, refusal part | as the OpenAI API document | the same Responses wire (`text.format`, `reasoning.effort`, `prompt_cache_key`, `refusal` part) |
 | Refusal outcome | COMPOSE | no server-side fallback; E2A's `model_routes` (`fallback_model_id` names a second deployment) |
-| Content safety | COMPOSE | **Platform:** DefaultV2 filters on every call, outside E2A's control. **E2A:** `AzureContentSafetyStage` stays, because it screens what the platform does not by default: retrieved documents and tool outputs (document attacks), before they enter the prompt. |
+| Content safety | COMPOSE | **Platform:** DefaultV2 filters on every call, outside E2A's control. **E2A:** `AzureContentSafetyStage` stays: it screens every text of the request before the agent reads or calls anything, and fails closed. It does not see what the agent fetches later: send retrieved text and tool output through `stage.screen_text()` in your own `_prepare`. The platform's document attack detection is off by default. |
 | Platform filter outcome | ADAPT | A blocked prompt returns **400 with code `content_filter`**; Responses output carries a top-level `content_filters` array (a Foundry extension the SDK does not type). Since P-2, `AzureOpenAIResponsesLLMService` raises `ModelRefusal` (category `content_filter`) for both, so E2A reports `REFUSED` and `model_routes` may answer from another deployment; before, the 400 was `FAILED`. |
 | `DelegatedRuntime` | EXTEND | **Today:** `ResponsesAgentRuntime`. **Option:** a Foundry **prompt agent** or **hosted agent** called through the Agent Service. E2A binds read tools only and keeps `_act`; a toolbox's MCP endpoint replaces the per-server list when the toolbox holds read tools only. |
 | `MCPToolService` | REPLACE transport, EXTEND policy | `mcp` tools called by the service (`require_approval: "never"` only for read tools), or API Management as a governed MCP gateway (`APIMGatewayTool`), which is where per-tenant policy can be enforced |
@@ -81,6 +81,7 @@ Everything else keeps the core default: the business idempotency key, approval, 
 |---|---|---|
 | 429 | throttled: retried within the deadline (SDK retries 0) | same |
 | 5xx | transient or overloaded: retried within the deadline | same |
+| `server_error`, `rate_limit_exceeded` or `slow_down` inside a 200 answer or stream | transient or throttled: retried like the same error with an HTTP status (since v0.7.0); every other code there: no retry, `FAILED` | same |
 | 400 `content_filter` (prompt blocked by the platform) | `REFUSED` (category `content_filter`), then `model_routes`; no retry | same |
 | 200 with `content_filters[].blocked` on output | `REFUSED` (category `content_filter`) | same |
 | 400 other (unknown deployment name, invalid request) | deterministic: no retry, `FAILED` | same |
@@ -93,7 +94,7 @@ Everything else keeps the core default: the business idempotency key, approval, 
 - **Identity.** Managed identity with the Cognitive Services OpenAI User role; no key. Callers are verified by Container Apps authentication (E2A v1.7.4).
 - **Data.** Microsoft is the processor; content is not available to OpenAI. Choose Standard or DataZone deployments where residency matters; Global deployments may process anywhere. Customers may apply to modify abuse monitoring.
 - **Network.** Private endpoints and virtual network isolation are Azure configuration, not part of this repository's Terraform.
-- **Guardrails.** Keep DefaultV2 or stricter; enable document attack detection, or keep E2A's Content Safety stage on retrieved text.
+- **Guardrails.** Keep DefaultV2 or stricter; enable document attack detection, or send retrieved text through E2A's Content Safety stage in your own code (Section 3).
 - **Cost drivers.** Tokens per deployment type (Global, DataZone, Standard, provisioned), AI Search units and semantic ranker queries, Content Safety calls, API Management, Agent Service hosted agents.
 
 ## 7. Evidence

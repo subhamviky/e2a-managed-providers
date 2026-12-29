@@ -23,7 +23,7 @@
 
 P0, G2C and A2C operate at build time. E2A core provides runtime contracts and governance. The optional adaptive layer gathers authorized evidence, and deterministic commands and governed workflows retain execution authority. Provider platform observations below retain their stated baseline dates.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 **Build time and run time (21 December 2026).** Managed coding agents (Claude Code, OpenAI Codex, the GitHub Copilot coding agent, Gemini CLI, and GitLab Duo's agents and flows) work at build time: they change a repository. They integrate with the family through A2C, which writes the standing context they read and provides the `aidlc-verify` gate that checks their pull requests (Section 4.1). They do not integrate through this repository: e2a-managed-providers binds the platforms that *run* agents (Section 5). A2C v1.10.0 (22 December 2026) releases the generated context and the gate; all five finance services run it.
 
@@ -149,7 +149,7 @@ Rows are E2A responsibilities and seams (core design, Section 4.1). Cells name t
 | Policy on tool calls (governance stages) | **COMPOSE**: a managed decision is one more stage; E2A keeps order, fail-closed and the typed refusal | E2A's stages | AWS: AgentCore Policy (Cedar at the Gateway). Microsoft: Control Plane guardrails on tool calls and responses. Google: Agent Gateway with IAM. Anthropic: SDK permissions and hooks. OpenAI: SDK guardrails. All Documented (B-6) |
 | Content guardrails (`guardrail_stage`) | **EXTEND** | `BedrockGuardrailStage`, `AzureContentSafetyStage`, `ModelArmorStage` | Anthropic: none separate. OpenAI: Guardrails, open source (Documented) |
 | Workload and agent identity (`identity_resolver`, `credential_provider`) | **COMPOSE** | Entra workload federation (SI-01, E2A v1.8.0) | AWS: AgentCore Identity. Microsoft: Entra Agent ID. Google: Agent Identity (SPIFFE). Anthropic: vaults for MCP credentials. All Documented |
-| Long-term memory | **Gap** (E2A has short-term pruning only); COMPOSE candidate (B-1) | none | AWS: AgentCore Memory. Microsoft: Foundry memory (preview). Google: Memory Bank (GA). Anthropic: Managed Agents memory (preview). OpenAI: SDK sessions |
+| Long-term memory | **Gap** (E2A keeps one conversation: `ConversationStore`, `SlidingWindowMemory` and `run_turn()`, v1.27.0; nothing across conversations); COMPOSE candidate (B-1) | none | AWS: AgentCore Memory. Microsoft: Foundry memory (preview). Google: Memory Bank (GA). Anthropic: Managed Agents memory (preview). OpenAI: SDK sessions |
 | Idempotency of material effects, checkpoints | **RETAIN** (storage REPLACE) | E2A; DynamoDB, Firestore, Cosmos DB stores (e2a-adapters) | none at any provider |
 | Online evaluation (`online_evaluator`) | **COMPOSE**: since E2A v1.9.0 a port, `BaseOnlineEvaluator`; E2A samples, budgets, redacts and submits after settlement (through the outbox when one is bound); a managed evaluator scores (Section 5.3) | E2A's `RecordingOnlineEvaluator`, `OutboxOnlineEvaluator`, `ScoringOnlineEvaluator`; no managed binding (Documented) | AWS: AgentCore Evaluations. Microsoft: Foundry evaluations, Agent Optimizer. Google: Agent Evaluation, Simulation. Anthropic: Outcomes (preview). OpenAI: Evals **Retired** 30 November 2026 |
 | Release gate (offline) | **RETAIN** | `e2a.release`; since E2A v1.9.0 the `e2a.evals` scorers (trajectory, refusal, schema, contains, no PII, groundedness), several trials per case, and the evidence kind (wiring, quality, live) with profile and model | none equivalent at any provider |
@@ -271,7 +271,7 @@ These are candidates, not commitments. Each would get its own design note first.
 
 | # | Candidate | Why | Disposition when built |
 |---|---|---|---|
-| B-1 | A long-term memory port, bound to AgentCore Memory, Foundry memory, Memory Bank and Managed Agents memory | Every provider has it; E2A has short-term pruning only | COMPOSE: E2A keeps tenant scoping and redaction |
+| B-1 | A long-term memory port, bound to AgentCore Memory, Foundry memory, Memory Bank and Managed Agents memory | Every provider has it; E2A keeps one conversation only (v1.27.0) | COMPOSE: E2A keeps tenant scoping and redaction |
 | B-2 | An online-evaluation hook beside the offline release gate | Providers evaluate production traces; E2A's gate runs before release | **Port built** (E2A v1.9.0, `BaseOnlineEvaluator`); the managed bindings remain candidates (Section 5.3) |
 | B-3 | A2A for E2A agents (expose and call) | Foundry, ADK and Agent Platform support it | ADAPT at the edge, E2A governance inside |
 | B-4 | A2C writes the coding tools' standing context (`AGENTS.md`, Kiro steering, Copilot instructions, `CLAUDE.md`) from the request | The tools advise what AI-DLC enforces; one source keeps both aligned | **Built** for `AGENTS.md`, `CLAUDE.md` and Copilot instructions, with the `aidlc-verify` gate (A2C v1.10.0). Kiro steering not generated |

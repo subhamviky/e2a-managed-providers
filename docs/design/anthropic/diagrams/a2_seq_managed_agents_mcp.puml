@@ -17,7 +17,9 @@ loop agent turns (bounded by E2A's deadline)
 end
 M --> R : outcome / transcript
 R --> A : canonical result
-A -> A : _evaluate_output; approval; _apply_policy
+A -> A : _evaluate_output
+== a later step without a model ==
+A -> A : approval; _apply_policy
 A -> T : _act (material effect stays in E2A)
 T --> A : PhysicalOutcome
 A -> A : _confirm

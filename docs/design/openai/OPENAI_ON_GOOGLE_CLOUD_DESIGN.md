@@ -23,7 +23,7 @@
 
 The shipped google_vertex profile targets Gemini. The OpenAI-on-Google routing and model-access details below are provider research with their original observation dates. A new profile would require independent implementation and validation.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -64,7 +64,7 @@ For **gpt-oss-120b**, the transport is Chat Completions. `OGXLLMService` already
 | Refusal outcome | COMPOSE | E2A's `model_routes` (for example to `gpt-oss-120b-maas` or a Gemini model) |
 | `MCPToolService` | RETAIN (host-side) | server-side remote MCP is not available; "client-run MCP" means tools run in the caller, so E2A runs them under the tenant, through IAP where the server is private |
 | Retrieval | REPLACE with Google services | Vector Search and the ranking API, tenant-filtered; E2A keeps `evaluate_answer` |
-| Guardrail | REPLACE (stage) | Model Armor as a fail-closed governance stage, on prompts and on retrieved text |
+| Guardrail | REPLACE (stage) | Model Armor as a fail-closed governance stage on the texts of the request; retrieved text goes through `stage.screen_text()` in the agent's own `_prepare` |
 | Release-pipeline evaluation | RETAIN | no batch for the frontier models; evaluation runs as ordinary calls inside the pipeline's budget |
 | Production use of the frontier models | gate: not passed | private preview fails the replacement gate's "generally available" item; use for evaluation only, with a GA route configured |
 

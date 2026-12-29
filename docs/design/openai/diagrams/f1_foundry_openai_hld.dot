@@ -6,7 +6,7 @@ digraph G {
     llm [label="AzureOpenAIResponsesLLMService\n(v1 base URL, deployment name)"];
     emb [label="AzureOpenAIEmbeddingModel"];
     rt [label="ResponsesAgentRuntime"];
-    gs [label="AzureContentSafetyStage\n(retrieved text, tool output)"];
+    gs [label="AzureContentSafetyStage\n(every text of the request)"];
     ing [label="identity at ingress\nazure_container_apps"];
     ports [label="retrieval, MCP tools, stores\n(host-side, tenant-scoped)"];
   }

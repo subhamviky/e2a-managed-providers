@@ -2,6 +2,63 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.7.0
+
+A release without attack cases no longer passes, log entries are masked, and the landing zones have what the profiles use. **Several defaults change. Read "To upgrade" first.** Nothing here was tried in a real cloud account or against a live model.
+
+**Versions**
+
+- **Pin E2A core v1.28.0; the adapters stay at 1.17.0.** It installs together with orchestration v0.6.1 and A2C v1.21.0. The Java module is unchanged (java-v0.2.0). What matters here:
+  - the managed guardrails (Bedrock Guardrails, Content Safety, Model Armor) get every text of a request, not only `query`. Each text is one call of the service, or two with Content Safety. Name your own long texts in `guardrail_trusted_fields`;
+  - with `model_routes`, tokens and cost are counted once; they were counted twice;
+  - with `with gateway_user(token, tenant_id=...)` a gateway tool in a governed workflow gets the user's own token. So `require_user` now works there ([ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
+**Release gate**
+
+- **A release whose attack cases never ran no longer says that they passed (EMP-055). Security. Behaviour change: releases that passed are now INCOMPLETE.** The stage `dynamic_security` answered `PASSED`, although this package has no attack cases. It now says `NOT_CONFIGURED`, and nothing is rolled out, as for a missing RAG evaluation. Implement `_run_dynamic_security_checks` in your pipeline class (true: all cases passed; false: one failed), or set `release_gate_allow_missing_evals: true`. The report still says `NOT_CONFIGURED` then. The three deploy workflows have the new input `allow_missing_evals`, off by default; `skip_rag_eval` alone is no longer enough there.
+- **Only a clear "false" switches the RAG evaluation off (EMP-056). Behaviour change.** An empty or mistyped `RELEASE_RAG_EVAL_REQUIRED` counted as an opt-out. Empty now means required, and an unknown word fails the release with an error that names the setting. The text "false" or "no" in a configuration works too; it was read as true.
+
+**Logs and traces**
+
+- **Log entries are masked like the traces (EMP-057). Security. Behaviour change.** The entries of the message log were written with e-mail addresses, card numbers and tokens in them. They now go through the same masking, at every depth and in the keys. An entry that cannot be masked is replaced by `log_entry_withheld`. An identifier of 13 to 19 digits that is stored as text looks like a card number and becomes `[card]`. Names and postal addresses are not recognised.
+- **A card number stored as a number is masked (EMP-064). Security. Behaviour change.** This holds for logs and traces: whole numbers of 13 to 19 digits with a valid check digit, except those that can be a time since 1970. Tokens, durations, amounts and times stay numbers. About one in ten other identifiers of that length has a valid check digit by chance and is masked too.
+
+**Model calls**
+
+- **A passing fault inside an HTTP 200 answer is retried (EMP-065). Behaviour change.** OpenAI and OGX can report `server_error`, `rate_limit_exceeded` or `slow_down` in an answer or a stream, and Claude `overloaded_error`, `api_error`, `timeout_error` or `rate_limit_error` in a stream. Such a call ended at once. E2A now retries it like the same error with an HTTP status, a stream only until its first text is shown. Every other error there, a spend limit too, is still final. Gemini needed no change.
+- **A tool without `parameters` works in a stream (EMP-066).** The stream ended with a `KeyError`. Such a tool now has an empty object schema, as in a normal call, and `input_schema` is accepted too.
+
+**Retrieval**
+
+- **`managed_rag()` works with a Bedrock knowledge base (EMP-062).** It stopped with "set embedding_model on both sides or on neither". A knowledge base embeds its documents itself, so no model is asked for. `ingest()` puts every document in `failed_keys` and logs why: the service reads its documents from its own data source. A pipeline of your own can declare the same with `embeds_itself = True`.
+- **A knowledge base result without text no longer stops the search (EMP-063).** A result such as an image raised a `KeyError`. It is left out, and one warning gives the number and the kinds, without content. A search can therefore return fewer hits than `top_k`.
+
+**Deployment** (Terraform; planned with mock providers only)
+
+- **The Google Cloud landing zone has the message queue and the rights on the tool secrets (EMP-059). Security.** New: the topic and the subscription `e2a-<tenant>-tasks` (output `TASK_QUEUE`), the same pair with `-dlq` for parked messages, and the rights of the Tier-2 service account on these four and on the secrets that `E2A_SECRET_HEADERS` names.
+- **The Azure landing zone has them too (EMP-060). Security.** New: a Service Bus namespace without keys, with the queue `e2a-tasks`; an empty Key Vault for the tools' secrets; the rights of the Tier-2 identity to send, receive and read secrets. Outputs: `SERVICEBUS_NAMESPACE`, `KEYVAULT_URL`, `TASK_QUEUE`.
+- **A second tenant fits in one AWS account and region (EMP-061).** The new variable `name_suffix`, also an input of `deploy-aws`, is added to the names of the tables, the queues and the alarm. Without it every name stays as it was. Never set or change it for a landing zone that exists: its tables would be replaced, and their data lost. `deploy-aws` now stops before the apply when a plan deletes a table.
+- **Reranking and prompts on AWS are limited (EMP-068). Security. Behaviour change.** The Tier-2 role may call one reranker (`rerank_model_id`, default `cohere.rerank-v3-5:0`). Before, it had `bedrock:Rerank` but not the `bedrock:InvokeModel` that AWS asks for too. The new variable `prompt_arns` limits the prompts; without it the role reads all prompts of the account in its region, as before.
+- `providers/ogx/terraform` has a commented example of a remote state.
+
+**Examples, version and documents**
+
+- **The model tool example sends no temperature (EMP-058).** Current reasoning models refuse the parameter. `grounded_rag.py` uses the same request.
+- **`e2a_managed.__version__` is the version of the installed package (EMP-067).** It said 0.1.0. A source tree that is not installed says `0+unknown`. The capability matrix already had `gemini_api`; a test now compares it with the code.
+- The design documents were read against the code and corrected. Among other things, they now say that a guardrail stage does not see retrieved text by itself, and that a model may not run between an approval and the posting.
+
+**To upgrade**
+
+1. Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.28.0/CHANGELOG.md) for v1.28.0.
+2. Decide on the attack cases: implement `_run_dynamic_security_checks`, or set `release_gate_allow_missing_evals: true` (`E2A_RELEASE_GATE_ALLOW_MISSING_EVALS`). Without either, no release is rolled out.
+3. Check `RELEASE_RAG_EVAL_REQUIRED`: only false, no, off or 0 opt out.
+4. With a managed guardrail: expect more calls, and put your own long texts, such as policies, into `guardrail_trusted_fields`. A text that the service does not accept, for example because it is too long, refuses the request.
+5. If a search in your logs depends on personal data or on numeric identifiers of 13 to 19 digits, change it.
+6. Only if you deploy with the Terraform modules:
+   - AWS: if the service has another `RERANK_MODEL_ID`, give the repository variable, or `rerank_model_id`, the same value.
+   - Azure: the module needs azurerm 4.42 or later. Service Bus Standard has a monthly base price; check it for your region.
+   - The deployment identities need more rights: [TERRAFORM_STATE.md](docs/TERRAFORM_STATE.md) lists them.
+
 ## v0.6.1
 
 - **Pin E2A core v1.27.0 and adapters 1.17.0.** No code change here. It installs together with orchestration v0.6.0 and A2C v1.20.1. What matters here:

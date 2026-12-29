@@ -14,14 +14,14 @@ The three AWS profiles of one tenant share a state, because their resources have
 
 **One tenant per AWS account and region.** `deploy-aws` uses the tenancy `POOL`, in which the tables and the queue have the
 same names for every tenant, but each tenant has a state of its own. A second tenant in the same account and region
-therefore fails on the names that exist already.
+therefore fails on the names that exist already, unless it has a suffix.
 
-If you run Terraform yourself, set `name_suffix` for the second tenant, such as `TF_VAR_name_suffix=-acme`. The tables,
-the queue, its `-dlq` and the alarm then end with it. The outputs `DYNAMODB_IDEMPOTENCY_TABLE`,
+For the second tenant set the input `name_suffix` of `deploy-aws`, such as `-acme`, in every run of that tenant. If you
+run Terraform yourself, set `TF_VAR_name_suffix=-acme`. The tables, the queue, its `-dlq` and the alarm then end with it. The outputs `DYNAMODB_IDEMPOTENCY_TABLE`,
 `DYNAMODB_CHECKPOINT_TABLE`, `DYNAMODB_STATE_TABLE` and `TASK_QUEUE` have the full names: give them to the service.
-`deploy-aws` does not pass the variable, and `examples/aws_bindings_check.py` reads the names without the suffix from the
-variables file. **Never set or change it for a landing zone that exists: Terraform replaces its tables, and their data is
-lost.** Without it, every name is as before. With the tenancy `SILO`, the variables file already has the tenant in the
+`examples/aws_bindings_check.py` needs the suffix too (`--name-suffix=-acme`); the workflow passes it. **Never set or
+change it for a landing zone that exists: Terraform replaces its tables, and their data is lost.** `deploy-aws` stops
+before the apply when the plan deletes a table; your own run does not. Without a suffix, every name is as before. With the tenancy `SILO`, the variables file already has the tenant in the
 names of the queue and of two tables, but not of the state table: set `state_table` too, and not `name_suffix`.
 
 `providers/ogx/terraform` has no workflow and no remote state. Its `main.tf` has an example in a comment, with a key of its
@@ -66,10 +66,8 @@ If an earlier run of a workflow created resources, their state is lost. Import t
 
 ## The reranker and the prompts on AWS
 
-- **Reranker.** The Tier-2 role may call one, `cohere.rerank-v3-5:0`. If you set `RERANK_MODEL_ID`, set the variable `rerank_model_id` to the same value. AWS offers no resource for `bedrock:Rerank`, so that action has `*`; `bedrock:InvokeModel` on the model, which the call needs too, is the limit.
-- **Prompts.** Without the variable `prompt_arns` the role reads every Bedrock prompt of the account in its region, as before. Name the prompts, by ARN without a version, to limit it to those and their versions, for example `TF_VAR_prompt_arns='["arn:aws:bedrock:us-east-1:123456789012:prompt/ABCDEFGHIJ"]'`.
-
-`deploy-aws` does not pass these two variables.
+- **Reranker.** The Tier-2 role may call one, `cohere.rerank-v3-5:0`. If the service has another `RERANK_MODEL_ID`, give the repository variable of that name the same value: `deploy-aws` passes it as `rerank_model_id`. AWS offers no resource for `bedrock:Rerank`, so that action has `*`; `bedrock:InvokeModel` on the model, which the call needs too, is the limit.
+- **Prompts.** Without the variable `prompt_arns` the role reads every Bedrock prompt of the account in its region, as before. Name the prompts, by ARN without a version, to limit it to those and their versions, for example `["arn:aws:bedrock:us-east-1:123456789012:prompt/ABCDEFGHIJ"]` in the repository variable `PROMPT_ARNS`, or in `TF_VAR_prompt_arns` if you run Terraform yourself.
 
 ## The task queue and the tool secrets on AWS
 
@@ -82,7 +80,7 @@ If an earlier run of a workflow created resources, their state is lost. Import t
 ## The task queue and the tool secrets on Google Cloud
 
 - **Queue.** The landing zone creates the topic and the subscription `e2a-<tenant>-tasks`, both with the name in the output `TASK_QUEUE`: publish to it and receive from it. `e2a-<tenant>-tasks-dlq`, again a topic and a subscription, takes the messages that could not be processed. E2A parks a message with the reason after 5 deliveries, Pub/Sub without a reason after about 10. For that, Pub/Sub's own service account gets the right to publish to the `-dlq` topic and to read the task subscription.
-- **Secrets.** Create each tool secret yourself. Name them in the variable `tool_secrets`, for example `TF_VAR_tool_secrets='["partner-api-token"]'`: the Tier-2 service account may read exactly those. A secret that does not exist stops the apply. `deploy-gcp` does not pass this variable, and `E2A_SECRET_HEADERS` does not fill it.
+- **Secrets.** Create each tool secret yourself. The repository variable `E2A_SECRET_HEADERS`, with the same value as in the service, names them, and the Tier-2 service account may read exactly those. `deploy-gcp` passes them as `tool_secrets`. A secret that does not exist stops the apply.
 - **Deployment account.** Compared with before, it must also manage Pub/Sub topics and subscriptions with their IAM policies, the IAM policies of the named secrets, and read the project (`resourcemanager.projects.get`).
 
 ## The task queue and the tool secrets on Azure

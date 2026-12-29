@@ -23,7 +23,7 @@
 
 Use ogx_aws for the implemented Bedrock Llama path. The packaged meta_llama_aws name is a compatibility alias for the same OGX bindings. Direct Google Cloud and Azure Llama scenarios remain documented. Model-lifecycle statements below retain their cited observation dates.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -48,7 +48,7 @@ No separate profile is proposed per cloud. Llama is reached the way each cloud's
 | Cloud | Binding |
 |---|---|
 | AWS | today through `ogx_aws` (OGX in front of Bedrock). A direct option is a Converse-based service like the Bedrock classes already in the repository. |
-| Google Cloud | the Chat Completions transport with a Google client (the same gap as gpt-oss in the OpenAI series): `LlamaStackLLMService`'s wire with an ADC-token client |
+| Google Cloud | the Chat Completions transport with a Google client (the same gap as gpt-oss in the OpenAI series): `OGXLLMService`'s wire with an ADC-token client |
 | Azure | the Foundry chat-completions endpoint with an Entra token |
 
 In every case the model id is configuration (`LLM_MODEL_ID`) and a `model_routes` entry names the fallback, so a retired Llama id can be replaced without code.

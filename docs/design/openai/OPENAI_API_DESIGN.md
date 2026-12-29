@@ -23,7 +23,7 @@
 
 The repository exercises the Responses wire through openai_azure. This release contains no direct OpenAI API profile. Keep provider research and target-account validation separate from evidence for the Azure profile.
 
-Managed providers v0.6.1 pins E2A core and adapter source v1.27.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 
@@ -82,6 +82,7 @@ The model call, failure handling, unknown effects, outbox and identity follow th
 | 429 rate limit / `slow_down` (`Retry-After`) | throttled: retried within the deadline | same |
 | 429 `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, `organization_usage_limit_exceeded`, or error type `insufficient_quota` | deterministic: no retry, `FAILED` (`classify_openai_error`, since P-2; before, it was retried as throttling) | same |
 | 500 / 503 | transient or overloaded: retried within the deadline | same |
+| `server_error`, `rate_limit_exceeded` or `slow_down` inside a 200 answer or stream | transient or throttled: retried like the same error with an HTTP status (since v0.7.0); every other code there: no retry, `FAILED` | same |
 | 400 invalid request | deterministic: no retry, `FAILED` | same |
 | 401 (key, organisation, IP allowlist), 403 (unsupported country or region) | auth: no retry, `FAILED`, alert | same |
 | 200 with a `refusal` content part | `ModelRefusal`, then `model_routes`, else `REFUSED` | same |

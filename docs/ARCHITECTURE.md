@@ -61,7 +61,7 @@ and OGX profiles on AWS bind the same classes.
 | Reasoning depth | `reasoning_effort` | Claude `output_config.effort`, OpenAI `reasoning.effort`, Gemini `thinking_level/budget` |
 | Sampling | not sent to Claude/OpenAI | current reasoning models reject it; still sent to Llama and to the Gemini models that use it. From Gemini 3.6 Flash and 3.5 Flash-Lite on it is ignored, so the adapter drops it and logs `param_dropped` |
 | Refusal | `ModelRefusal` (typed); E2A's `model_routes` answer it with another model | `fallback_model_id` becomes a refusal route on every Claude profile here; a platform that falls back server-side declares `refusal_fallback_server`, and E2A then takes no route (Anthropic documents server-side fallback, beta, for the Claude API and Claude Models on Google Cloud, Anthropic managed) |
-| Input screening | E2A pattern firewall **and** the managed guardrail | the managed stage fails closed |
+| Input screening | E2A pattern firewall **and** the managed guardrail | the managed stage fails closed; since E2A v1.28.0 it screens every text of the request, one call for each, except `guardrail_trusted_fields` |
 | Output DLP | E2A egress DLP | always on, whatever the provider does |
 | Material effects | E2A `_act` through `io_modify` | never handed to a managed runtime (see below) |
 
@@ -120,7 +120,7 @@ Set `require_user: true` (`MCP_GATEWAY_REQUIRE_USER`) where people act: such a c
 so with `require_user` it refuses every call.
 
 Your own code gives the token with the call: `tool.execute(..., gateway_token=...)`. For a tool that a governed E2A
-workflow or agent calls (`io_read.call(...)`, `io_modify.call(...)`), run it in a block (E2A v1.26.0):
+workflow or agent calls (`io_read.call(...)`, `io_modify.call(...)`), run it in a block (E2A v1.28.0):
 
 ```python
 from e2a import gateway_user
@@ -133,7 +133,7 @@ with gateway_user(user_token, tenant_id=identity.tenant_id):       # both from t
   Without a block, or in a request of another tenant, a call with `require_user` is refused as before.
 - E2A keeps the token in no state, log, span or checkpoint. A workflow that paused has none any more: `resume()`
   needs a block of its own, with the token of the person on whose behalf it continues.
-- With an E2A before v1.26.0, which a project may pin, there is no such block: a call with `require_user` in a workflow is
+- With an E2A before v1.28.0, which a project may pin, there is no such block: a call with `require_user` in a workflow is
   always refused.
 
 All of this was tested against the server of mcp 2.4.1 in a local process with the revisions 2024-11-05 to
