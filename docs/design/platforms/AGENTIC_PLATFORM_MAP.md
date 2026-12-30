@@ -23,7 +23,7 @@
 
 P0, G2C and A2C operate at build time. E2A core provides runtime contracts and governance. The optional adaptive layer gathers authorized evidence, and deterministic commands and governed workflows retain execution authority. Provider platform observations below retain their stated baseline dates.
 
-Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.8.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 **Build time and run time (21 December 2026).** Managed coding agents (Claude Code, OpenAI Codex, the GitHub Copilot coding agent, Gemini CLI, and GitLab Duo's agents and flows) work at build time: they change a repository. They integrate with the family through A2C, which writes the standing context they read and provides the `aidlc-verify` gate that checks their pull requests (Section 4.1). They do not integrate through this repository: e2a-managed-providers binds the platforms that *run* agents (Section 5). A2C v1.10.0 (22 December 2026) releases the generated context and the gate; all five finance services run it.
 
@@ -144,7 +144,7 @@ Rows are E2A responsibilities and seams (core design, Section 4.1). Cells name t
 | E2A responsibility (seam) | Disposition | Implemented here | Provider services |
 |---|---|---|---|
 | Agent and workflow lifecycle (`BaseAgent`, `BaseWorkflow`) | **RETAIN**: E2A owns the lifecycle; a peer SDK runs inside a delegated runtime | E2A itself | AWS: Strands Agents. Microsoft: Agent Framework. Google: ADK. Anthropic: Claude Agent SDK. OpenAI: Agents SDK |
-| Managed runtime (`delegated_runtime`) | **EXTEND**, read tools only | `AgentCoreRuntime`, `ResponsesAgentRuntime`, `VertexAgentEngineRuntime`, `ClaudeManagedAgentsRuntime` | AWS: AgentCore Runtime and Harness. Microsoft: Responses API; hosted agents (Documented). Google: Agent Runtime. Anthropic: Managed Agents. OpenAI: Agents API (Documented) |
+| Managed runtime (`delegated_runtime`) | **EXTEND**, read tools only | `AgentCoreRuntime`, `ResponsesAgentRuntime`, `GrokAgentRuntime`, `VertexAgentEngineRuntime`, `ClaudeManagedAgentsRuntime` | AWS: AgentCore Runtime and Harness. Microsoft: Responses API; hosted agents (Documented). Google: Agent Runtime. Anthropic: Managed Agents. OpenAI: Agents API (Documented) |
 | Tool gateway and MCP (`mcp_gateway_tool`) | **REPLACE** transport; **EXTEND** with tenant and tool policy | `AgentCoreGatewayTool`, `APIMGatewayTool`, `IAPGatewayTool` | AWS: AgentCore Gateway. Microsoft: API Management; Foundry Toolboxes (preview, Documented). Google: Agent Gateway with IAP. Anthropic: MCP connectors with vaults (Documented). OpenAI: Connector Registry (beta, Documented) |
 | Policy on tool calls (governance stages) | **COMPOSE**: a managed decision is one more stage; E2A keeps order, fail-closed and the typed refusal | E2A's stages | AWS: AgentCore Policy (Cedar at the Gateway). Microsoft: Control Plane guardrails on tool calls and responses. Google: Agent Gateway with IAM. Anthropic: SDK permissions and hooks. OpenAI: SDK guardrails. All Documented (B-6) |
 | Content guardrails (`guardrail_stage`) | **EXTEND** | `BedrockGuardrailStage`, `AzureContentSafetyStage`, `ModelArmorStage` | Anthropic: none separate. OpenAI: Guardrails, open source (Documented) |
@@ -253,6 +253,8 @@ No managed binding is implemented: this landscape has no provider account, so a 
 | Run | Agent Builder and Evals | **Retired**: withdrawn on 30 November 2026; OpenAI points to the Agents SDK |
 
 **How E2A binds today.** OpenAI models run through Microsoft Foundry (`openai_azure`, Responses API). The Agents API is not bound (Documented).
+
+**Grok (SpaceXSI), checked 30 December 2026.** Grok models run through four profiles; `grok_api` and `grok_azure` use the same Responses loop as a delegated runtime. The vendor also offers Grok Build, a coding tool, and an Agent SDK for TypeScript that runs inside an application. Both are Documented only: neither is bound, and neither is mapped in the tables of this document. See the [Grok design documents](../grok/README.md).
 
 **What OpenAI adds.** A managed coding harness reusable as an agent runtime; `AGENTS.md` (now an open standard).
 

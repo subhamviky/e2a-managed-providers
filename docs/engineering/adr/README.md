@@ -15,3 +15,4 @@ Template: [`0000-template.md`](0000-template.md).
 | [0007](0007-one-gemini-request-builder-for-both-variants.md) | One private Gemini request builder; Vertex-only fields are omitted for the Developer API | Accepted |
 | [0008](0008-governed-finance-examples.md) | Keep governed finance examples beside the fixtures | Accepted |
 | [0009](0009-recorded-live-evidence-and-owner-run-deployment.md) | Live evidence is a committed recording from an owner run; deployment is owner-run at zero spend | Proposed |
+| [0010](0010-grok-over-the-responses-wire-on-four-routes.md) | Grok over the Responses wire, on four routes | Accepted |

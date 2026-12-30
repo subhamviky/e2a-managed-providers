@@ -139,6 +139,38 @@ class ManagedLlmServicesTest {
     }
 
     @Test
+    void grokUsesTheResponsesWireWithItsOwnEfforts() {
+        reply = """
+                {"id":"resp_g","object":"response","created_at":0,"model":"grok-4.7","status":"completed",
+                 "output":[{"type":"reasoning","id":"rs1","summary":[],"encrypted_content":"opaque"},
+                  {"type":"message","id":"m1","role":"assistant","status":"completed",
+                   "content":[{"type":"output_text","text":"S-1 was flagged.","annotations":[]}]}],
+                 "parallel_tool_calls":true,"tool_choice":"auto","tools":[],
+                 "usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14,
+                   "input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":2}}}""";
+        var client = OpenAIOkHttpClient.builder().apiKey("offline").baseUrl(base + "/v1").maxRetries(0).build();
+        var direct = OpenAiResponsesLlmService.grok(client, "grok-4.7", "xhigh");
+        assertEquals("S-1 was flagged.", direct.infer(MESSAGES, effort("max")).text());
+        assertEquals("/v1/responses", paths.get(0));
+        assertTrue(bodies.get(0).contains("\"effort\":\"xhigh\""), bodies.get(0));
+        assertTrue(bodies.get(0).contains("\"model\":\"grok-4.7\""), bodies.get(0));
+        bodies.clear();
+        direct.infer(MESSAGES, effort("minimal"));
+        assertTrue(bodies.get(0).contains("\"effort\":\"low\""), bodies.get(0));
+        bodies.clear();
+        OpenAiResponsesLlmService.grok(client, "my-grok", "high").infer(MESSAGES, effort("max"));
+        assertTrue(bodies.get(0).contains("\"effort\":\"high\""), bodies.get(0));
+
+        reply = """
+                {"id":"resp_h","object":"response","created_at":0,"model":"grok-4.7","status":"incomplete",
+                 "incomplete_details":{"reason":"content_filter"},"output":[],
+                 "parallel_tool_calls":true,"tool_choice":"auto","tools":[]}""";
+        ModelRefusalException refused = assertThrows(ModelRefusalException.class,
+                () -> direct.infer(MESSAGES, RequestContext.begin("acme")));
+        assertTrue(refused.getMessage().contains("grok"), refused.getMessage());
+    }
+
+    @Test
     void llamaStackChatCompletions() {
         reply = """
                 {"id":"c1","object":"chat.completion","created":0,"model":"llama",

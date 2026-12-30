@@ -33,6 +33,7 @@ Each document exists as Markdown (read here) and as a PDF beside it (for reading
 | [OpenAI](openai/README.md) | Four documents by operator: OpenAI API (OpenAI operates); OpenAI in Microsoft Foundry (Implemented, `openai_azure`); OpenAI on Amazon Bedrock; OpenAI on Google Cloud | in the folder |
 | [Google Gemini](gemini/README.md) | Two documents: Gemini Developer API; Gemini on Google Cloud (Implemented, `google_vertex`), including use from AWS and Azure | in the folder |
 | [Meta Llama](meta/README.md) | Two documents: Llama on cloud AI platforms (Bedrock, Agent Platform, Foundry); OGX (formerly Llama Stack) and self-hosted Llama (Implemented, `ogx_aws`) | in the folder |
+| [Grok (SpaceXSI)](grok/README.md) | Four documents by operator, all Implemented offline: Grok API (`grok_api`); Grok in Microsoft Foundry (`grok_azure`); Grok on Amazon Bedrock (`grok_bedrock`); Grok on Google Cloud (`grok_vertex`) | in the folder |
 
 For a worked example, see the [managed-service finance case study](https://github.com/subhamviky/e2a-framework/blob/main/docs/architecture-journey/05-managed-service-composition-case-study.md). It uses the provider design material to compare implementation options and identify which controls the finance service owns.
 
@@ -55,7 +56,7 @@ python tools/build_docs.py <path to this repository>            # --check compar
 
 ## Release compatibility and evidence
 
-Managed providers v0.7.0 pins E2A v1.28.0 core and adapter sources. The
+Managed providers v0.8.0 pins E2A v1.28.0 core and adapter sources. The
 adapter package at that source tag is v1.17.0. Its offline Gemini
 compatibility job uses orchestration v0.6.1, which pins the same core. For an
 earlier E2A release, see the pairs in
@@ -67,7 +68,7 @@ replacement by the customer's actual requirements and provider evidence.
 Domain authorization, approval binding, the write effect and confirmation
 remain with the authoritative application. See the
 [provider validation limits](../CHALLENGES.md) and
-[released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.7.0/pyproject.toml).
+[released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.8.0/pyproject.toml).
 
 The provider-specific designs, model/cloud matrix and agentic platform map
 include **Current implementation and release context** sections. The

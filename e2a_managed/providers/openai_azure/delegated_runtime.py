@@ -22,6 +22,7 @@ from .llm_service import azure_openai_credential, azure_v1_base_url, classify_op
 
 class ResponsesAgentRuntime(DelegatedRuntime):
     provider = "openai_responses_agent"
+    wire_provider = "openai"                      # whose encrypted reasoning the calls carry
     include = ("reasoning.encrypted_content",)    # nothing is stored: the reasoning travels with the calls
 
     def _build_client(self, config, kwargs):
@@ -37,6 +38,15 @@ class ResponsesAgentRuntime(DelegatedRuntime):
         """SDK-level extras (extra_headers / extra_body) a platform adds to every request."""
         return {}
 
+    def _request_metadata(self, tenant_id) -> Dict[str, Any]:
+        return {"metadata": {"tenant_id": str(tenant_id)}}
+
+    def _effort(self, effort, model_id):
+        return "high" if effort == "max" else effort            # as OpenAIResponsesLLMService._effort
+
+    def _mcp_tools(self, config, kwargs) -> List[Dict[str, Any]]:
+        return mcp_tools(self._resolve_param("mcp_servers", config, kwargs))
+
     def _model(self, config, kwargs) -> str:
         return self._resolve_param("delegated_runtime_id", config, kwargs) or \
             self._resolve_param("model_id", config, kwargs)
@@ -44,15 +54,15 @@ class ResponsesAgentRuntime(DelegatedRuntime):
     async def _run_session(self, messages: List[Dict[str, Any]], config, tenant_id, session, kwargs) -> Dict[str, Any]:
         cfg = {**self._config, **(config or {})}
         client = self._client_for(cfg, kwargs)
-        instructions, items = messages_to_openai_responses(messages)
+        instructions, items = messages_to_openai_responses(messages, self.wire_provider)
         tools = tools_to_openai_responses(self.tool_declarations()) + \
-            mcp_tools(self._resolve_param("mcp_servers", cfg, kwargs))
-        effort = self._resolve_param("reasoning_effort", cfg, kwargs)
-        effort = "high" if effort == "max" else effort          # as OpenAIResponsesLLMService._effort
+            self._mcp_tools(cfg, kwargs)
+        model = self._model(cfg, kwargs)
+        effort = self._effort(self._resolve_param("reasoning_effort", cfg, kwargs), model)
         used: List[Dict[str, Any]] = []
         while True:                                     # run_tool raises DelegatedTurnLimit past the budget
-            req: Dict[str, Any] = {"model": self._model(cfg, kwargs), "input": items, "store": False,
-                                   "metadata": {"tenant_id": str(tenant_id)}}
+            req: Dict[str, Any] = {"model": model, "input": items, "store": False,
+                                   **self._request_metadata(tenant_id)}
             if instructions:
                 req["instructions"] = instructions
             if tools:
@@ -62,7 +72,8 @@ class ResponsesAgentRuntime(DelegatedRuntime):
                 if self.include:
                     req["include"] = list(self.include)
             req.update(self._request_extras(cfg, tenant_id))
-            out = openai_responses_to_result(await client.responses.create(**req))   # raises on failed (EMP-005)
+            out = openai_responses_to_result(await client.responses.create(**req),     # raises on failed (EMP-005)
+                                             provider=self.wire_provider)
             if out["metadata"].get("stop_reason") == "refusal":
                 raise ModelRefusal(self.provider, str(req.get("model", "")), out.get("text", ""),
                                    str(out["metadata"].get("refusal_category") or ""))
@@ -71,7 +82,7 @@ class ResponsesAgentRuntime(DelegatedRuntime):
             if not calls:
                 return with_usage_of(out, used)
             # replay the calls with the reasoning that led to them, then their outputs
-            items += messages_to_openai_responses([{"role": "assistant", "tool_calls": calls}])[1]
+            items += messages_to_openai_responses([{"role": "assistant", "tool_calls": calls}], self.wire_provider)[1]
             for call in calls:
                 items.append({"type": "function_call_output", "call_id": call["id"],
                               "output": await self.run_tool(call["name"], call["arguments"], tenant_id, cfg, session)})

@@ -99,6 +99,30 @@
       ]
     },
     {
+      "pdf": "docs/design/grok/Grok_API_Design.pdf",
+      "sources": [
+        "docs/design/grok/GROK_API_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/grok/Grok_in_Microsoft_Foundry_Design.pdf",
+      "sources": [
+        "docs/design/grok/GROK_IN_MICROSOFT_FOUNDRY_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/grok/Grok_on_Amazon_Bedrock_Design.pdf",
+      "sources": [
+        "docs/design/grok/GROK_ON_AMAZON_BEDROCK_DESIGN.md"
+      ]
+    },
+    {
+      "pdf": "docs/design/grok/Grok_on_Google_Cloud_Design.pdf",
+      "sources": [
+        "docs/design/grok/GROK_ON_GOOGLE_CLOUD_DESIGN.md"
+      ]
+    },
+    {
       "pdf": "docs/engineering/E2A_Managed_Providers_Engineering_Records.pdf",
       "title": "E2A Managed Providers Engineering Records",
       "sources": [
@@ -113,6 +137,7 @@
         "docs/engineering/adr/0007-one-gemini-request-builder-for-both-variants.md",
         "docs/engineering/adr/0008-governed-finance-examples.md",
         "docs/engineering/adr/0009-recorded-live-evidence-and-owner-run-deployment.md",
+        "docs/engineering/adr/0010-grok-over-the-responses-wire-on-four-routes.md",
         "docs/engineering/security/data-handling.md",
         "docs/engineering/security/threat-model.md",
         "docs/engineering/operations/release-process.md",

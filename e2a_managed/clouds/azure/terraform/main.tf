@@ -22,8 +22,9 @@ provider "azurerm" {
 }
 
 locals {
-  name = "e2a-${var.tenant_id}"
-  tags = { "e2a-tenant" = var.tenant_id, "e2a-tenancy" = var.tenancy_model }
+  name        = "e2a-${var.tenant_id}"
+  tags        = { "e2a-tenant" = var.tenant_id, "e2a-tenancy" = var.tenancy_model }
+  openai_only = var.chat_model_format == "OpenAI"
   # a vault name has 24 characters at most: a longer tenant is there as a hash
   vault = length("kv-${local.name}") <= 24 ? "kv-${local.name}" : "kv-e2a-${substr(sha256(var.tenant_id), 0, 12)}"
 }
@@ -41,12 +42,14 @@ resource "azurerm_user_assigned_identity" "tier" {
   resource_group_name = azurerm_resource_group.this.name
 }
 
-# ---- Azure OpenAI: chat (Responses API) + embeddings deployments, Entra-only auth
+# ---- Azure OpenAI or Foundry: chat (Responses API) + embeddings deployments, Entra-only auth. An account of
+# kind OpenAI has OpenAI models only; a model of another vendor (Grok: format xAI) needs a Foundry resource,
+# kind AIServices. Changing chat_model_format for a landing zone that exists replaces the account.
 resource "azurerm_cognitive_account" "openai" {
   name                  = "oai-${local.name}"
   location              = azurerm_resource_group.this.location
   resource_group_name   = azurerm_resource_group.this.name
-  kind                  = "OpenAI"
+  kind                  = local.openai_only ? "OpenAI" : "AIServices"
   sku_name              = "S0"
   custom_subdomain_name = "oai-${local.name}"
   local_auth_enabled    = false
@@ -57,7 +60,7 @@ resource "azurerm_cognitive_deployment" "chat" {
   name                 = var.chat_deployment
   cognitive_account_id = azurerm_cognitive_account.openai.id
   model {
-    format  = "OpenAI"
+    format  = var.chat_model_format
     name    = var.chat_model
     version = var.chat_model_version
   }
@@ -195,7 +198,7 @@ resource "azurerm_application_insights" "this" {
 # ---- Data-plane RBAC for Tier 2 (no keys anywhere)
 resource "azurerm_role_assignment" "tier2" {
   for_each = {
-    openai  = { scope = azurerm_cognitive_account.openai.id, role = "Cognitive Services OpenAI User" }
+    openai  = { scope = azurerm_cognitive_account.openai.id, role = local.openai_only ? "Cognitive Services OpenAI User" : "Cognitive Services User" }
     safety  = { scope = azurerm_cognitive_account.content_safety.id, role = "Cognitive Services User" }
     search  = { scope = azurerm_search_service.this.id, role = "Search Index Data Reader" }
     monitor = { scope = azurerm_application_insights.this.id, role = "Monitoring Metrics Publisher" }

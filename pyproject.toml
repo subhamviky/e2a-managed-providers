@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "e2a-managed-providers"
-version = "0.7.0"
-description = "Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the vendor-neutral E2A contracts, selected by configuration."
+version = "0.8.0"
+description = "Frontier-provider managed services (Anthropic, OpenAI, Google, Meta, SpaceXSI) behind the vendor-neutral E2A contracts, selected by configuration."
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
@@ -31,16 +31,20 @@ anthropic-aws = ["anthropic[bedrock,aws]>=2.0,<3", "boto3>=1.40,<2"]
 openai-azure = ["openai>=3.0,<4", "e2a-managed-providers[azure]"]
 google-vertex = ["google-genai>=3.0,<4", "e2a-managed-providers[gcp]"]
 gemini-api = ["google-genai>=3.0,<4", "e2a-managed-providers[gcp]"]   # GCP-01: Gemini Developer API, free tier
+grok-api = ["openai>=3.0,<4", "google-genai>=3.0,<4", "e2a-managed-providers[gcp]"]   # Gemini embeddings beside it
+grok-azure = ["openai>=3.0,<4", "e2a-managed-providers[azure]"]
+grok-bedrock = ["openai[bedrock]>=3.2,<4", "boto3>=1.40,<2"]      # 3.2: requests signed for bedrock-runtime
+grok-vertex = ["openai>=3.0,<4", "google-genai>=3.0,<4", "e2a-managed-providers[gcp]"]
 ogx = ["openai>=3.0,<4", "boto3>=1.40,<2"]
 meta-llama = ["e2a-managed-providers[ogx]"]   # alias, kept for one release
 aws = ["boto3>=1.40,<2"]
-azure = ["azure-identity>=1.19,<2", "azure-cosmos>=4.7,<5", "azure-servicebus>=7.12,<8", "azure-keyvault-secrets>=4.8,<5"]
+azure = ["azure-identity>=1.19,<2", "aiohttp>=3.9,<4", "azure-cosmos>=4.7,<5", "azure-servicebus>=7.12,<8", "azure-keyvault-secrets>=4.8,<5"]
 gcp = ["google-auth>=2.30,<3", "google-cloud-firestore>=2.16,<3", "google-cloud-pubsub>=2.21,<3", "google-cloud-secret-manager>=2.20,<3"]
 otel = ["opentelemetry-sdk>=1.30,<2", "opentelemetry-exporter-otlp>=1.30,<2"]
 # Sessions and protocol revisions for the MCP gateway tools (EMP-045). Not in `all`: mcp 2 and
 # langchain-mcp-adapters (0.3.2 needs mcp 1) cannot be installed together, and a project may use the second.
 mcp = ["mcp>=2.4,<3"]
-all = ["e2a-managed-providers[anthropic-aws,openai-azure,google-vertex,gemini-api,ogx,otel]"]
+all = ["e2a-managed-providers[anthropic-aws,openai-azure,google-vertex,gemini-api,ogx,grok-api,grok-azure,grok-bedrock,grok-vertex,otel]"]
 dev = ["pytest>=8.2", "pytest-asyncio>=0.24", "respx>=0.21", "moto[dynamodb]>=5.0", "e2a-managed-providers[all,mcp]"]
 
 [tool.setuptools.packages.find]

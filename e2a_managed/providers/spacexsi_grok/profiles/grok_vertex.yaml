@@ -1,0 +1,50 @@
+name: grok_vertex
+provider: grok
+cloud: gcp
+# E2A 1.7: the cloud infrastructure (stores, broker, secrets, identity claims) comes from
+# e2a-adapters' "gcp" profile; this profile adds the AI services and overrides what it must
+extends: gcp
+description: >
+  Grok models operated by Google Cloud (OpenAI-compatible Responses API, ADC / Workload Identity)
+  with the services of the google_vertex profile around it: gemini-embedding, Vertex AI Vector
+  Search (hybrid dense + sparse), the Vertex AI Ranking API, Model Armor, an ADK agent on Vertex AI
+  Agent Engine as the delegated runtime, MCP servers on Cloud Run behind IAP, Firestore for E2A
+  claims and checkpoints, and Cloud Trace / Logging through OpenTelemetry.
+features: [tool_use, structured_output, streaming, prompt_caching,
+           embeddings, vector_search, hybrid_search, rerank, guardrails, mcp_gateway,
+           managed_agent_runtime, idempotency_store, checkpoint_store, telemetry, infra_as_code,
+           release_pipeline]
+bindings:
+  llm_service: e2a_managed.providers.spacexsi_grok.llm_service:VertexGrokLLMService
+  embedding_model: e2a_managed.providers.google_vertex.llm_service:VertexGeminiEmbeddingModel
+  vector_index: e2a_managed.clouds.gcp.services:VertexVectorSearchIndex
+  reranker: e2a_managed.clouds.gcp.services:VertexRankingReranker
+  guardrail_stage: e2a_managed.clouds.gcp.services:ModelArmorStage
+  delegated_runtime: e2a_managed.clouds.gcp.services:VertexAgentEngineRuntime
+  mcp_gateway_tool: e2a_managed.clouds.gcp.services:IAPGatewayTool
+  observability_engine: e2a_managed.clouds.gcp.services:GCPObservability
+  infra_provisioner: e2a_managed.clouds.gcp.services:GCPManagedInfraProvisioner
+  release_pipeline: e2a_managed.clouds.gcp.services:GCPReleasePipeline
+config:
+  model_id: ${LLM_MODEL_ID:-xai/grok-4.7}
+  fallback_model_id: ${LLM_FALLBACK_MODEL_ID}
+  openai_store_responses: false
+  grok_vertex_location: ${GROK_VERTEX_LOCATION:-global} # Grok is not served in gcp_location
+  gcp_location: ${GOOGLE_CLOUD_LOCATION:-us-central1}
+  llm_max_latency: ${LLM_MAX_LATENCY:-60}
+  context_budget: ${LLM_CONTEXT_BUDGET:-150000}
+  # Google's default quota for Grok is 20 requests and 21,000 output tokens a minute for the whole project:
+  # 10 requests with 2,048 tokens stay inside both. Raise them with the quota, and share them between replicas.
+  max_output_tokens: ${LLM_MAX_OUTPUT_TOKENS:-2048}
+  max_rpm: ${LLM_MAX_RPM:-10}
+  embedding_model_id: ${EMBEDDING_MODEL_ID:-gemini-embedding-001}
+  embedding_dimensions: ${EMBEDDING_DIMENSIONS:-768}
+  vector_index_name: ${VECTOR_INDEX_NAME:-e2a-knowledge}
+  vertex_index: ${VERTEX_INDEX}
+  vertex_index_endpoint: ${VERTEX_INDEX_ENDPOINT}
+  vertex_deployed_index_id: ${VERTEX_DEPLOYED_INDEX_ID}
+  vertex_ranking_config: ${VERTEX_RANKING_CONFIG:-default_ranking_config}
+  model_armor_template: ${MODEL_ARMOR_TEMPLATE}
+  vertex_agent_engine: ${VERTEX_AGENT_ENGINE}
+  mcp_server_url: ${MCP_GATEWAY_URL}
+  otel_service_name: ${OTEL_SERVICE_NAME:-e2a-service}

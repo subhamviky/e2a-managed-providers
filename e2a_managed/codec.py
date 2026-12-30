@@ -386,14 +386,20 @@ def tools_to_openai_responses(tools: Optional[List[Msg]]) -> List[Msg]:
 
 
 _OPENAI_IMAGES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+_GROK_IMAGES = ("image/png", "image/jpeg", "image/webp")
 
 
-def _responses_part(part: Msg) -> Msg:
+def _responses_part(part: Msg, provider: str = "openai") -> Msg:
     if part["type"] == "text":
         return {"type": "input_text", "text": part["text"]}
     image = part["type"] == "image"
-    source, value, media_type = _source("openai", part, ("data", "url", "file_id"),
-                                        _OPENAI_IMAGES if image else ("application/pdf",))
+    if provider == "grok":          # its file inputs start a search loop on the provider's side
+        if not image:
+            raise UnsupportedContentError(provider, "document", "send the text of the document as a text part")
+        source, value, media_type = _source(provider, part, ("data", "url"), _GROK_IMAGES, ("https",))
+    else:
+        source, value, media_type = _source("openai", part, ("data", "url", "file_id"),
+                                            _OPENAI_IMAGES if image else ("application/pdf",))
     if source == "data":
         value = f"data:{media_type};base64,{value}"
     if image:
@@ -402,18 +408,22 @@ def _responses_part(part: Msg) -> Msg:
             {"data": "file_data", "url": "file_url", "file_id": "file_id"}[source]: value}
 
 
-def messages_to_openai_responses(messages: List[Msg]) -> Tuple[Optional[str], List[Msg]]:
-    system, rest = split_system(_flat("openai", messages))
+def messages_to_openai_responses(messages: List[Msg], provider: str = "openai") -> Tuple[Optional[str], List[Msg]]:
+    """`provider` is who serves the wire: reasoning that another provider encrypted is not sent to it."""
+    system, rest = split_system(_flat(provider, messages))
     items: List[Msg] = []
+
+    def part(p: Msg) -> Msg:
+        return _responses_part(p, provider)
     for m in rest:
         role = m.get("role")
         if role == "tool":
             items.append({"type": "function_call_output", "call_id": m["tool_call_id"],
-                          "output": _parts("openai", m, _responses_part)})
+                          "output": _parts(provider, m, part)})
         elif role == "assistant" and m.get("tool_calls"):
             call = lambda c: {"type": "function_call", "call_id": c["id"], "name": c["name"],
                               "arguments": json.dumps(c.get("arguments", {}))}
-            turn = _kept_turn("openai", m)
+            turn = _kept_turn(provider, m)
             if turn is not None:            # reasoning items go back unchanged, before the call they led to
                 items += [e["item"] if "item" in e else {"role": "assistant", "content": x} if "text" in e else call(x)
                           for e, x in _replay(turn, m)]
@@ -423,11 +433,11 @@ def messages_to_openai_responses(messages: List[Msg]) -> Tuple[Optional[str], Li
                 items += [call(c) for c in m["tool_calls"]]
         else:
             items.append({"role": "assistant" if role == "assistant" else "user",
-                          "content": _parts("openai", m, _responses_part)})
+                          "content": _parts(provider, m, part)})
     return system or None, items
 
 
-def openai_responses_to_result(response: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
+def openai_responses_to_result(response: Any, request_id: Optional[str] = None, provider: str = "openai") -> Dict[str, Any]:
     r = as_dict(response)
     status = r.get("status")
     incomplete_reason = (r.get("incomplete_details") or {}).get("reason")
@@ -446,7 +456,7 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
         detail = (": ".join(str(x) for x in (error.get("code"), error.get("message")) if x)
                   or (str(r["error"]) if r.get("error") else "")
                   or (str(incomplete_reason) if status == "incomplete" else ""))
-        raise openai_error("openai", error, status, detail)
+        raise openai_error(provider, error, status, detail)
     text, calls, turn = [], [], []
     for item in r.get("output") or []:
         kind = item.get("type")
@@ -466,7 +476,7 @@ def openai_responses_to_result(response: Any, request_id: Optional[str] = None) 
             calls.append({"id": item.get("call_id") or item.get("id"), "name": item["name"],
                           "arguments": _args(item.get("arguments"))})
             turn.append({"call": calls[-1]["id"]})
-    _keep_turn("openai", turn, calls)
+    _keep_turn(provider, turn, calls)
     stop = "tool_use" if calls else ("max_tokens" if (r.get("incomplete_details") or {}).get("reason") ==
                                      "max_output_tokens" else "end_turn")
     return result("".join(text), calls, stop_reason=stop, request_id=request_id, model=r.get("model"),

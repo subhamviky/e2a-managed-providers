@@ -37,6 +37,16 @@ variable "chat_model" {
   default = "gpt-5"
 }
 
+variable "chat_model_format" {
+  type        = string
+  description = "The vendor of the chat model as Azure names it: OpenAI, or xAI for Grok (grok_azure sets it)."
+  default     = "OpenAI"
+  validation {
+    condition     = contains(["OpenAI", "xAI"], var.chat_model_format)
+    error_message = "chat_model_format must be OpenAI or xAI."
+  }
+}
+
 variable "chat_model_version" {
   type    = string
   default = "2025-08-07"

@@ -29,6 +29,8 @@ public final class ManagedLlmServices {
                     .backend(com.anthropic.aws.backends.AwsBackend.fromEnv()).maxRetries(0).build(),
                     ManagedSettings.get(null, "model_id", "LLM_MODEL_ID", "claude-opus-5-5"));
             case "openai_azure" -> OpenAiResponsesLlmService.azure();
+            case "grok_api" -> OpenAiResponsesLlmService.grokApi();
+            case "grok_azure" -> OpenAiResponsesLlmService.grokAzure();
             case "google_vertex" -> GeminiLlmService.vertex();
             case "meta_llama_aws" -> OpenAiChatLlmService.llamaStack();
             default -> throw new IllegalArgumentException("unknown provider profile: " + profile);

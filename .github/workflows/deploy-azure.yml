@@ -1,4 +1,4 @@
-# Deploys the openai_azure profile.
+# Deploys an Azure profile (openai_azure, grok_azure).
 # Inert until the repository variable E2A_DEPLOY_ENABLED is 'true' and an OIDC role exists. It also needs
 # a place for Terraform's state: TF_STATE_STORAGE_ACCOUNT, TF_STATE_CONTAINER (docs/TERRAFORM_STATE.md).
 name: deploy-azure
@@ -7,7 +7,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [openai_azure]
+        options: [openai_azure, grok_azure]
       tenant:
         default: acme
       live_smoke:
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[openai-azure]"
+      - run: pip install -e ".[openai-azure,grok-azure]"
       - name: Release gate (static checks, profile verification, tests, RAG evaluation)
         env:
           RELEASE_RAG_EVAL_REQUIRED: ${{ !inputs.skip_rag_eval }}

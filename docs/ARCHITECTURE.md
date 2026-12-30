@@ -21,6 +21,7 @@ flowchart LR
   LLM --> A[Claude: Bedrock / Platform on AWS]
   LLM --> O[OpenAI on Azure]
   LLM --> G[Gemini on Vertex]
+  LLM --> X[Grok: Grok API / Foundry / Bedrock / Google Cloud]
   LLM --> M[OGX, formerly Llama Stack]
   GOV --> GR[Bedrock Guardrails / Content Safety / Model Armor]
   RAG --> V[S3 Vectors / AI Search / Vector Search / vector_io]
@@ -46,6 +47,16 @@ flowchart LR
 | `BaseInfraProvisioner` | Terraform (aws) + `ant apply` | Terraform (azurerm) | Terraform (google), reuses E2A's GCP reference | Terraform (aws) + ECS for OGX |
 | `BasePipeline` | ECR, Lambda/ECS rollout, OIDC | ACR, Container Apps revisions | Artifact Registry, Cloud Run split | as AWS |
 
+**Grok (SpaceXSI)** has a profile on each cloud and one for its own API. Its column would repeat the others, so only the
+model side is listed:
+
+| Profile | `BaseLLMAgentService` (openai SDK, Responses API) | Model-side MCP | Delegated runtime | Everything else |
+|---|---|---|---|---|
+| `grok_api` | `GrokAPILLMService` | Responses `mcp` tool, read tools only | `GrokAgentRuntime` | as `gemini_api` |
+| `grok_azure` | `FoundryGrokLLMService` | – | `FoundryGrokAgentRuntime` | as `openai_azure`; Terraform with an `AIServices` account |
+| `grok_bedrock` | `BedrockGrokLLMService` | – | AgentCore Runtime | as `anthropic_bedrock` |
+| `grok_vertex` | `VertexGrokLLMService` | – | Agent Engine | as `google_vertex` |
+
 Platform services (embeddings, vectors, guardrails, gateways, stores) live under
 `clouds/<cloud>/` because they belong to the cloud, not to the model vendor: the Anthropic
 and OGX profiles on AWS bind the same classes.
@@ -57,9 +68,9 @@ and OGX profiles on AWS bind the same classes.
 | Retries, circuit breaker | E2A `ResiliencePolicy` | SDK `max_retries=0` (`llm_sdk_max_retries`), so there's no double retry and outages stay visible |
 | Deadline | E2A `Deadline` | the SDK timeout is only a backstop |
 | Quota (RPM/TPM) | E2A token bucket | provider quotas are the outer limit; `max_rpm`/`max_tpm` should be set below them |
-| Prompt cache | E2A decides *what* (static prefix ≥ threshold) | provider decides *how*: Claude `cache_control`, OpenAI `prompt_cache_key`, Gemini `cached_content` |
+| Prompt cache | E2A decides *what* (static prefix ≥ threshold) | provider decides *how*: Claude `cache_control`, OpenAI and Grok `prompt_cache_key`, Gemini `cached_content` |
 | Reasoning depth | `reasoning_effort` | Claude `output_config.effort`, OpenAI `reasoning.effort`, Gemini `thinking_level/budget` |
-| Sampling | not sent to Claude/OpenAI | current reasoning models reject it; still sent to Llama and to the Gemini models that use it. From Gemini 3.6 Flash and 3.5 Flash-Lite on it is ignored, so the adapter drops it and logs `param_dropped` |
+| Sampling | not sent to Claude, OpenAI and Grok | current reasoning models reject it; still sent to Llama and to the Gemini models that use it. From Gemini 3.6 Flash and 3.5 Flash-Lite on it is ignored, so the adapter drops it and logs `param_dropped` |
 | Refusal | `ModelRefusal` (typed); E2A's `model_routes` answer it with another model | `fallback_model_id` becomes a refusal route on every Claude profile here; a platform that falls back server-side declares `refusal_fallback_server`, and E2A then takes no route (Anthropic documents server-side fallback, beta, for the Claude API and Claude Models on Google Cloud, Anthropic managed) |
 | Input screening | E2A pattern firewall **and** the managed guardrail | the managed stage fails closed; since E2A v1.28.0 it screens every text of the request, one call for each, except `guardrail_trusted_fields` |
 | Output DLP | E2A egress DLP | always on, whatever the provider does |

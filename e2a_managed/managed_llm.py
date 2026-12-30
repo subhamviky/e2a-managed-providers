@@ -61,7 +61,8 @@ READS_CLOSING_RESULT = hasattr(BaseObservability, "span")
 # another key adds it to its own `connection_keys`.
 CONNECTION_KEYS = ("llm_sdk_max_retries", "llm_sdk_timeout", "aws_region", "anthropic_aws_workspace_id",
                    "azure_openai_endpoint", "azure_openai_api_key", "gcp_project", "gcp_location",
-                   "gemini_api_key", "ogx_url", "ogx_api_key")
+                   "gemini_api_key", "ogx_url", "ogx_api_key", "grok_api_key", "grok_api_base_url",
+                   "grok_vertex_location")
 
 
 _unknown_limits: Set[tuple] = set()

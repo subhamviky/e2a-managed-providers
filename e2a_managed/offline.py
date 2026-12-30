@@ -376,7 +376,8 @@ class ReplayTransport:
 # ------------------------------------------------------------------ offline clients per provider
 OFFLINE_LIMITS = {"max_rpm": 600, "max_tpm": 300000, "gemini_max_requests_per_day": 0}
 
-WIRE_OF_PROVIDER = {"anthropic": "anthropic", "openai": "openai_responses", "google": "gemini", "ogx": "openai_chat"}
+WIRE_OF_PROVIDER = {"anthropic": "anthropic", "openai": "openai_responses", "google": "gemini", "ogx": "openai_chat",
+                    "grok": "openai_responses"}
 
 
 def offline_client(provider: str, transport: ReplayTransport, config: Optional[Dict[str, Any]] = None):
@@ -397,6 +398,19 @@ def offline_client(provider: str, transport: ReplayTransport, config: Optional[D
         from openai import AsyncOpenAI
         return AsyncOpenAI(base_url="https://offline-replay.openai.azure.com/openai/v1", api_key="offline-key",
                            max_retries=0, http_client=httpx2.AsyncClient(transport=transport.httpx2()))
+    if provider == "grok":
+        import httpx2
+        from openai import AsyncOpenAI
+        common = dict(max_retries=0, http_client=httpx2.AsyncClient(transport=transport.httpx2()))
+        if config.get("platform") == "bedrock":
+            from openai.providers import bedrock
+            return AsyncOpenAI(provider=bedrock(endpoint="runtime", region="us-east-1", access_key_id="AKIAOFFLINEREPLAY000",
+                                                secret_access_key="offline-replay-secret",
+                                                base_url="https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1"), **common)
+        url = {"azure_ai_foundry": "https://offline-replay.services.ai.azure.com/openai/v1",
+               "vertex_ai": "https://aiplatform.googleapis.com/v1/projects/offline-replay/locations/global/endpoints/openapi",
+               }.get(str(config.get("platform")), "https://api.grok.com/v1")
+        return AsyncOpenAI(base_url=url, api_key="offline-key", **common)
     if provider == "google":
         from google import genai
         from google.genai import types

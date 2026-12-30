@@ -1,4 +1,4 @@
-# Deploys an AWS profile (anthropic_bedrock, anthropic_claude_platform_aws, ogx_aws).
+# Deploys an AWS profile (anthropic_bedrock, anthropic_claude_platform_aws, ogx_aws, grok_bedrock).
 # Inert until the repository variable E2A_DEPLOY_ENABLED is 'true' and an OIDC role exists. It also needs
 # a place for Terraform's state: TF_STATE_BUCKET, TF_STATE_REGION, TF_STATE_LOCK_TABLE (docs/TERRAFORM_STATE.md).
 name: deploy-aws
@@ -7,7 +7,7 @@ on:
     inputs:
       profile:
         type: choice
-        options: [anthropic_bedrock, anthropic_claude_platform_aws, ogx_aws]
+        options: [anthropic_bedrock, anthropic_claude_platform_aws, ogx_aws, grok_bedrock]
       tenant:
         default: acme
       name_suffix:
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[anthropic-aws,ogx]"
+      - run: pip install -e ".[anthropic-aws,ogx,grok-bedrock]"
       - name: Release gate (static checks, profile verification, tests, RAG evaluation)
         env:
           RELEASE_RAG_EVAL_REQUIRED: ${{ !inputs.skip_rag_eval }}

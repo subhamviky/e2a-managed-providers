@@ -1,0 +1,27 @@
+digraph G {
+  graph [rankdir=LR, compound=true, fontname="DejaVu Sans", fontsize=13, labelloc=t, label=<<b>The Grok API behind E2A: the grok_api profile</b>>, fontcolor="#1F3864", nodesep=0.3, ranksep=0.7, pad=0.25];
+  node [shape=box, style="rounded,filled", fillcolor="#F4F8FC", color="#1F3864", fontname="DejaVu Sans", fontsize=10, fontcolor="#1F3864", margin="0.12,0.05"];
+  edge [color="#2E4A6B", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_e2a { label=<<b>E2A service</b>>; style="rounded,filled"; fillcolor="#EAF2FA"; color="#2E75B6";
+    llm [label="llm_service\nGrokAPILLMService"];
+    rt [label="delegated_runtime\nGrokAgentRuntime\n(read tools answered host-side)"];
+    act [label="_act through io_modify\n(material effects stay here)"];
+    emb [label="embedding_model\nVertexGeminiEmbeddingModel"];
+    st [label="gcp cloud profile:\nclaims, outbox, broker, secrets"];
+  }
+  subgraph cluster_id { label=<<b>Identity</b>>; style="rounded,filled"; fillcolor="#FBF3E6"; color="#D4A017"; fontcolor="#7A5A00";
+    key [label="XAI_API_KEY\n(secret store)"];
+  }
+  subgraph cluster_m0 { label=<<b>Grok API (SpaceXSI operates)</b>>; style="rounded,filled"; fillcolor="#E6F4F5"; color="#0F7C8C"; fontcolor="#0F5C66";
+    resp [label="Responses API: structured outputs, effort,\nencrypted reasoning, store=false"];
+    mcp [label="remote MCP tool\n(allowed_tools; no approval step)"];
+    no [label="not used: web search, X search,\nfile inputs, Collections"];
+  }
+  subgraph cluster_m1 { label=<<b>Google Cloud</b>>; style="rounded,filled"; fillcolor="#E6F4F5"; color="#0F7C8C"; fontcolor="#0F5C66";
+    gem [label="Gemini embeddings"];
+    gcp [label="Firestore, Pub/Sub, Secret Manager,\nCloud Logging and Trace"];
+  }
+  ext [label="MCP server\n(read tools; scopes the tenant itself)", fillcolor="#FFFFFF"];
+  llm -> key; rt -> key; key -> resp; resp -> mcp [style=invis]; mcp -> ext; emb -> gem; st -> gcp; act -> st [style=invis];
+  no [style="rounded,dashed"];
+}

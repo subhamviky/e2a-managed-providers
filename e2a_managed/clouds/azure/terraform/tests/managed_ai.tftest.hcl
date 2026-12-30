@@ -21,6 +21,36 @@ run "keys_are_disabled_everywhere" {
   }
 }
 
+run "openai_stays_as_it_was" {
+  command = plan
+  assert {
+    condition     = azurerm_cognitive_account.openai.kind == "OpenAI" && azurerm_cognitive_deployment.chat.model[0].format == "OpenAI" && azurerm_role_assignment.tier2["openai"].role_definition_name == "Cognitive Services OpenAI User"
+    error_message = "the default is an Azure OpenAI account with an OpenAI model"
+  }
+}
+
+run "grok_gets_a_foundry_resource" {
+  command = plan
+  variables {
+    chat_deployment    = "grok-4.7"
+    chat_model         = "grok-4.7"
+    chat_model_format  = "xAI"
+    chat_model_version = "1"
+  }
+  assert {
+    condition     = azurerm_cognitive_account.openai.kind == "AIServices" && azurerm_cognitive_deployment.chat.model[0].format == "xAI" && azurerm_cognitive_deployment.embedding.model[0].format == "OpenAI"
+    error_message = "a Grok deployment needs an account of kind AIServices; the embeddings stay OpenAI's"
+  }
+  assert {
+    condition     = azurerm_role_assignment.tier2["openai"].role_definition_name == "Cognitive Services User" && azurerm_cognitive_account.openai.local_auth_enabled == false
+    error_message = "the OpenAI role covers no Grok model, and no key is accepted"
+  }
+  assert {
+    condition     = output.AZURE_OPENAI_ENDPOINT == "https://oai-e2a-acme.services.ai.azure.com/"
+    error_message = "Microsoft documents the services.ai.azure.com host for Grok"
+  }
+}
+
 run "semantic_ranker_and_state_containers" {
   command = plan
   assert {
