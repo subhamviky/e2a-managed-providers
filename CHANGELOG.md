@@ -2,6 +2,33 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.8.0
+
+Grok models of SpaceXSI (xAI), on four routes. Nothing changes for the existing profiles, except the corrections listed below. **No live Grok model was called and no landing zone was applied**; the evidence is offline replay through the official SDK, contract tests and Terraform tests.
+
+**New: Grok**
+
+- **Four profiles**, named after the model family:
+  - `grok_api`: the Grok API with an API key (`XAI_API_KEY`), remote MCP servers with read tools, and a Responses-API agent as delegated runtime, on the `gcp` cloud profile;
+  - `grok_azure`: Microsoft Foundry with Entra ID and the services of `openai_azure`;
+  - `grok_bedrock`: Amazon Bedrock with signed requests and the services of `anthropic_bedrock`;
+  - `grok_vertex`: Google Cloud with Application Default Credentials and the services of `google_vertex`. Its limits stay inside Google's default quota: 10 requests a minute, 2,048 output tokens.
+- **One adapter on the Responses API**, through the `openai` SDK. Effort `max` becomes `xhigh`, or the highest level that the model and the route have. On Google Cloud no effort is sent, because Google's own pages disagree.
+- **Encrypted reasoning stays with its provider**, also when a conversation moves between Grok and OpenAI.
+- **Left out on purpose:** documents, web search and X search are not offered. An MCP server that asks for `require_approval` is refused, because the Grok API has no approval step.
+- **Terraform.** Azure: `chat_model_format = "xAI"` creates an `AIServices` account with a Grok deployment. The default is unchanged. AWS: a Grok model in `model_ids` also gives the right to the project `default`.
+- **Lifecycle.** Retirement dates of Grok in Foundry and on Bedrock. An entry can now name its own `source` and `checked` date.
+- **Extras** `grok-api`, `grok-azure`, `grok-bedrock` (needs `openai` 3.2 or later) and `grok-vertex`; all are part of `all`.
+- **Java 0.3.0** (tag java-v0.3.0): `grok_api` and `grok_azure`.
+- **Documents.** [Design documents for the four routes](docs/design/grok/README.md), Markdown and PDF, a Grok row in the models × clouds matrix, and [ADR 0010](docs/engineering/adr/0010-grok-over-the-responses-wire-on-four-routes.md).
+
+**Corrected**
+
+- **Azure: sign-in with Entra ID works after `pip install e2a-managed-providers[openai-azure]`.** The asynchronous credentials need `aiohttp`, which the extra did not install; without it the client failed with `ImportError: aiohttp package is not installed`. The extra `azure` now includes it.
+- **AWS: the right to call a model through an `eu.`, `apac.` or `global.` inference profile.** The Terraform module removed only the prefix `us.`, so the right to the model itself had a wrong name.
+
+**To upgrade:** nothing is needed. If you deploy with Terraform on AWS and use a `global.`, `eu.` or `apac.` model id, plan and apply again.
+
 ## v0.7.0
 
 A release without attack cases no longer passes, log entries are masked, and the landing zones have what the profiles use. **Several defaults change. Read "To upgrade" first.** Nothing here was tried in a real cloud account or against a live model.

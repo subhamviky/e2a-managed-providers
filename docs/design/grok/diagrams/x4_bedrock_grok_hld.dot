@@ -1,0 +1,27 @@
+digraph G {
+  graph [rankdir=LR, compound=true, fontname="DejaVu Sans", fontsize=13, labelloc=t, label=<<b>Grok on Amazon Bedrock: the grok_bedrock profile</b>>, fontcolor="#1F3864", nodesep=0.3, ranksep=0.7, pad=0.25];
+  node [shape=box, style="rounded,filled", fillcolor="#F4F8FC", color="#1F3864", fontname="DejaVu Sans", fontsize=10, fontcolor="#1F3864", margin="0.12,0.05"];
+  edge [color="#2E4A6B", fontname="DejaVu Sans", fontsize=9];
+  subgraph cluster_e2a { label=<<b>E2A service</b>>; style="rounded,filled"; fillcolor="#EAF2FA"; color="#2E75B6";
+    gov [label="guardrail_stage\nBedrockGuardrailStage"];
+    llm [label="llm_service\nBedrockGrokLLMService"];
+    rag [label="retrieval\nS3VectorsIndex + BedrockReranker"];
+    tools [label="mcp_gateway_tool\nAgentCoreGatewayTool"];
+    rt [label="delegated_runtime\nAgentCoreRuntime"];
+    st [label="aws cloud profile:\nclaims, outbox, broker, secrets"];
+  }
+  subgraph cluster_id { label=<<b>Identity</b>>; style="rounded,filled"; fillcolor="#FBF3E6"; color="#D4A017"; fontcolor="#7A5A00";
+    key [label="task role, SigV4\nInvokeModel: inference profile, model,\nproject/default"];
+  }
+  subgraph cluster_m0 { label=<<b>Amazon Bedrock</b>>; style="rounded,filled"; fillcolor="#E6F4F5"; color="#0F7C8C"; fontcolor="#0F5C66";
+    grok [label="bedrock-runtime /openai/v1\nus.xai.grok-4.7 or global.xai.grok-4.7"];
+    gr [label="Bedrock Guardrails"];
+    tr [label="Titan embeddings, Rerank"];
+  }
+  subgraph cluster_m1 { label=<<b>AWS services</b>>; style="rounded,filled"; fillcolor="#E6F4F5"; color="#0F7C8C"; fontcolor="#0F5C66";
+    s3 [label="S3 Vectors"];
+    ac [label="AgentCore Gateway\nand Runtime"];
+    aws [label="DynamoDB, SQS / SNS,\nSecrets Manager, CloudWatch"];
+  }
+  llm -> key -> grok; gov -> gr; rag -> tr; rag -> s3; tools -> ac; rt -> ac; st -> aws;
+}

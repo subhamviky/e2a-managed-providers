@@ -6,7 +6,7 @@
 
 ### Which frontier model families run on which cloud, how an E2A service reaches each one, and what each cloud adds around the model
 
-*This document is the map across the provider design series. E2A keeps two choices independent: the model family, chosen by binding a model service, and the cloud, chosen by binding a cloud capability pack. This document shows every combination of the four model families with the three clouds, the provider's own API and self-hosting, with each combination's hosting pattern, status, profile and governing document. It also covers calling a model in another cloud, and the managed services each cloud contributes around the model. It replaces the E2A Multi-Cloud AI Ecosystem Reference, which had grown out of date; Section 7 records where each of its parts now lives.*
+*This document is the map across the provider design series. E2A keeps two choices independent: the model family, chosen by binding a model service, and the cloud, chosen by binding a cloud capability pack. This document shows every combination of the five model families with the three clouds, the provider's own API and self-hosting, with each combination's hosting pattern, status, profile and governing document. It also covers calling a model in another cloud, and the managed services each cloud contributes around the model. It replaces the E2A Multi-Cloud AI Ecosystem Reference, which had grown out of date; Section 7 records where each of its parts now lives.*
 
 | | |
 |---|---|
@@ -14,16 +14,16 @@
 | Document type | Design Document, map of the provider design series |
 | Author | Subham Gupta, Principal Platform Architect |
 | Original design baseline | `subhamviky/e2a-framework` `v1.8.0`; `subhamviky/e2a-managed-providers` `main` (profiles under `e2a_managed/providers/*/profiles`, cloud service classes under `e2a_managed/clouds/*`); the provider documents in this folder's siblings, checked on 16 November 2026 |
-| Date | 19 November 2026 |
+| Date | 19 November 2026; the Grok row was added on 30 December 2026 |
 | Status | Every cell links to the provider document that states its facts and sources |
 
 > **Disclaimer.** This is independent reference material for studying software architecture. It has no affiliation with, and no endorsement by, any company named, and it is not a substitute for any provider's products, documentation or terms. Product names are trademarks of their owners. Product facts change: check the provider's current documentation. Provided "as is", without warranty; not legal, compliance, security or procurement advice. The full text is in [DISCLAIMER.md](../DISCLAIMER.md).
 
 ## Current implementation and release context
 
-The current release has six distinct profile paths, including the direct Gemini API profile. The meta_llama_aws name aliases ogx_aws. The matrix is a dated technology comparison. Confirm live service availability independently and use the design index for compatible application pins.
+The current release has ten distinct profile paths, including the direct Gemini API and Grok API profiles. The meta_llama_aws name aliases ogx_aws. The matrix is a dated technology comparison. Confirm live service availability independently and use the design index for compatible application pins.
 
-Managed providers v0.7.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.8.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Introduction
 
@@ -84,13 +84,15 @@ Meta Llama is a **model family**, not a cloud. It is reached through the same th
 | **OpenAI GPT** | **Bedrock Runtime and Mantle** (P3): Documented; [OpenAI on Amazon Bedrock](../openai/OPENAI_ON_AMAZON_BEDROCK_DESIGN.md) | <ul><li>**Frontier models** (P3): private preview, To validate</li><li>**gpt-oss-120b managed API** (P3): Documented</li><li>[OpenAI on Google Cloud](../openai/OPENAI_ON_GOOGLE_CLOUD_DESIGN.md)</li></ul> | **Microsoft Foundry** (P3): Implemented, `openai_azure`; [OpenAI in Microsoft Foundry](../openai/OPENAI_IN_MICROSOFT_FOUNDRY_DESIGN.md) | **OpenAI API** (P1): Documented; [OpenAI API](../openai/OPENAI_API_DESIGN.md) | gpt-oss open weights behind OGX (P5): To validate |
 | **Gemini** (Google) | Not offered in AWS. **Remote from AWS** (P4) through workload identity federation: Documented; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | **Agent Platform** (P3): Implemented, `google_vertex`; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | Not offered in Azure. **Remote from Azure** (P4): Documented; [Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md) | **Gemini Developer API** (P1): Implemented, `gemini_api`; [Gemini Developer API](../gemini/GEMINI_API_DESIGN.md) | Not offered (closed weights) |
 | **Llama** (Meta) | **Amazon Bedrock** (P3), used through OGX: Implemented, `ogx_aws`. Legacy: end of life 30 March 2027. [Llama on cloud AI platforms](../meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md) | **Agent Platform managed API** (P3): Documented; [Llama on cloud AI platforms](../meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md) | **Microsoft Foundry** (P3): Documented; retirements published (Maverick 19 November 2026, Scout and Llama 3.3 70B 31 January 2027); [Llama on cloud AI platforms](../meta/LLAMA_ON_CLOUD_PLATFORMS_DESIGN.md) | Not covered: no Meta-operated API is documented in this series | **OGX in front of vLLM or Ollama** (P5): the `ogx_aws` server profile is Implemented; self-hosted weights To validate; [OGX and self-hosted Llama](../meta/OGX_SELF_HOSTED_LLAMA_DESIGN.md) |
+| **Grok** (SpaceXSI) | **Amazon Bedrock** (P3): Implemented, `grok_bedrock`; [Grok on Amazon Bedrock](../grok/GROK_ON_AMAZON_BEDROCK_DESIGN.md) | **Managed API** (P3): Implemented, `grok_vertex`; [Grok on Google Cloud](../grok/GROK_ON_GOOGLE_CLOUD_DESIGN.md) | **Microsoft Foundry** (P3): Implemented, `grok_azure`; [Grok in Microsoft Foundry](../grok/GROK_IN_MICROSOFT_FOUNDRY_DESIGN.md) | **Grok API** (P1): Implemented, `grok_api`; [Grok API](../grok/GROK_API_DESIGN.md) | Not covered |
 
 ### 3.2 Reading the matrix
 
-- **Six distinct profiles are implemented**: Claude on Bedrock and through Claude Platform on AWS, OpenAI in Foundry, Gemini on Agent Platform, Gemini API, and Llama on Bedrock through OGX. Consult profile-specific CI and evidence for the scope of verification.
+- **Ten distinct profiles are implemented**: Claude on Bedrock and through Claude Platform on AWS, OpenAI in Foundry, Gemini on Agent Platform, Gemini API, Llama on Bedrock through OGX, and Grok on all three clouds and through the Grok API. Consult profile-specific CI and evidence for the scope of verification.
 - **Every implemented cloud has its service classes**, so a documented combination on the same cloud reuses them. Claude on Google Cloud, for example, uses the Google classes built for `google_vertex`; only a profile and a model service are missing.
 - **Gemini never runs inside AWS or Azure.** From those clouds it is pattern P4: prompts cross clouds, and data residency is decided by the Agent Platform location, not by the caller's region.
 - **Llama on the clouds is being wound down.** Microsoft Foundry published retirement dates in the cited provider guidance. Bedrock lists Llama models as Legacy. The provider documents add a lifecycle check to the release pipeline; self-hosting through OGX is the long-term route for open weights.
+- **Grok is the only family with an implemented profile in every cloud.** The same Responses wire serves all four routes, so one adapter covers them. The routes differ in effort, remote MCP and quota; none was called live.
 - **Third-party hosts** of open models (for example Together AI or Groq) are outside this series. OGX can route to them as inference providers.
 
 ## 4. A model in another cloud
@@ -111,6 +113,7 @@ An E2A service may run in one cloud and call a model hosted in another (pattern 
 |---|---|---|
 | AWS or Azure → Gemini on Agent Platform | Google workload identity federation | Documented ([Gemini on Google Cloud](../gemini/GEMINI_ON_GOOGLE_CLOUD_DESIGN.md)) |
 | AWS, Azure or Google Cloud → OpenAI API | OpenAI workload identity federation, or an API key from the secret store | Documented ([OpenAI API](../openai/OPENAI_API_DESIGN.md)) |
+| AWS, Azure or Google Cloud → Grok API | API key from the secret store | Implemented from Google Cloud (`grok_api`); others: a profile that extends their cloud ([Grok API](../grok/GROK_API_DESIGN.md)) |
 | Google Cloud → Microsoft Foundry | Entra federated credential trusting the Google service account | To validate |
 | Google Cloud or Azure → Amazon Bedrock | OIDC federation into an AWS role | To validate |
 
@@ -124,7 +127,7 @@ Beyond the model, each cloud offers managed services that an E2A profile binds t
 | `vector_index`, `reranker` | S3 Vectors and Bedrock Rerank: `S3VectorsIndex`, `BedrockReranker` | Vector Search (hybrid) and Ranking: `VertexVectorSearchIndex`, `VertexRankingReranker` | AI Search (hybrid) and semantic ranker: `AzureAISearchIndex`, `AzureSemanticRanker` |
 | `embedding_model` | Titan Embeddings: `TitanEmbeddingModel` (through OGX in `ogx_aws`) | Gemini embeddings: `VertexGeminiEmbeddingModel` | Azure OpenAI embeddings: `AzureOpenAIEmbeddingModel` |
 | `rag_pipeline` (fully managed, optional) | Bedrock Knowledge Bases: `BedrockKnowledgeBaseRAGPipeline` | composed from the services above | composed from the services above |
-| `delegated_runtime` (managed agent runtime, read tools only) | AgentCore Runtime: `AgentCoreRuntime` | Agent Platform Agent Runtime: `VertexAgentEngineRuntime` | Foundry Agent Service: Documented; today `ResponsesAgentRuntime` on the Responses API |
+| `delegated_runtime` (managed agent runtime, read tools only) | AgentCore Runtime: `AgentCoreRuntime` | Agent Platform Agent Runtime: `VertexAgentEngineRuntime` | Foundry Agent Service: Documented; today `ResponsesAgentRuntime` (OpenAI) and `FoundryGrokAgentRuntime` (Grok) on the Responses API |
 | MCP gateway | AgentCore Gateway: `AgentCoreGatewayTool` | IAP-fronted gateway: `IAPGatewayTool`; Agent Gateway Documented | API Management: `APIMGatewayTool`; Foundry toolboxes Documented |
 | `observability_engine`, `infra_provisioner`, `release_pipeline` | CloudWatch and X-Ray (OpenTelemetry), Terraform, CI: `AWSObservability`, `AWSInfraProvisioner`, `AWSReleasePipeline` | Cloud Monitoring and Trace: `GCPObservability`, `GCPManagedInfraProvisioner`, `GCPReleasePipeline` | Azure Monitor and Application Insights: `AzureObservability`, `AzureInfraProvisioner`, `AzureReleasePipeline` |
 | Infrastructure seams (stores, lease, broker, outbox, secrets, identity at ingress) | DynamoDB, SQS/SNS, Secrets Manager, Cognito or API Gateway claims | Firestore, Pub/Sub, Secret Manager, Identity Platform or API Gateway claims | Cosmos DB, Service Bus, Key Vault, Entra ID or Container Apps claims |

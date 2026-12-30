@@ -11,7 +11,7 @@
 [![ci](https://github.com/subhamviky/e2a-managed-providers/actions/workflows/ci.yml/badge.svg)](https://github.com/subhamviky/e2a-managed-providers/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Frontier-provider managed services (Anthropic, OpenAI, Google, Meta) behind the
+Frontier-provider managed services (Anthropic, OpenAI, Google, Meta, SpaceXSI) behind the
 vendor-neutral E2A contracts, chosen by configuration. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
 
 **Positioning:** This is a production-derived enterprise extension layer around managed AI services, not a replacement for them. It applies 13+ years of enterprise platform, customer advisory and transactional-system experience to the domain contracts, governance, approvals, evaluation, auditability and transaction safety that sit around a provider's models, retrieval, guardrails and agent runtimes. Consume the managed capability first; extend it where enterprise invariants require; build only the validated gap.
@@ -19,7 +19,7 @@ vendor-neutral E2A contracts, chosen by configuration. [The challenges it handle
 For a read-only walkthrough of configuration-based provider selection behind the E2A model contract, see the [Agent Framework Studio](https://subhamviky.github.io/enterprise-agentic-showcase/framework-studio/). It does not call providers.
 
 > **Disclaimer.** Independent reference material for studying software architecture. There is
-> no affiliation with, sponsorship by or endorsement by Anthropic, OpenAI, Google, Meta,
+> no affiliation with, sponsorship by or endorsement by Anthropic, OpenAI, Google, Meta, SpaceXSI (xAI),
 > Amazon / AWS, Microsoft or any other company named, and nothing here is a substitute for any
 > provider's products, services, documentation, terms or support. Product names are trademarks
 > of their owners, used only to identify the services. Facts change: check the provider's
@@ -115,14 +115,19 @@ what it must.
 | `openai_azure` | OpenAI on Azure AI Foundry (v1 Responses API, Entra ID) | text-embedding-3, Azure AI Search (hybrid + semantic ranker) | AI Content Safety (Prompt Shields) | Responses-API agent, APIM as MCP gateway | `azure`: Cosmos DB, Service Bus, outbox, Key Vault, Entra ID claims | Application Insights |
 | `google_vertex` | Gemini on Vertex AI | gemini-embedding, Vector Search (dense+sparse), Ranking API | Model Armor | Vertex AI Agent Engine, IAP MCP gateway | `gcp`: Firestore, Pub/Sub, outbox, Secret Manager, Identity Platform claims | Cloud Trace / Logging |
 | `gemini_api` | Gemini through the Gemini Developer API (API key) | gemini-embedding; retrieval stays with the service | E2A stages | — | `gcp`: Firestore, Pub/Sub, outbox, Secret Manager, Identity Platform claims | Cloud Trace / Logging |
+| `grok_api` | Grok through the Grok API of SpaceXSI (API key; remote MCP servers with read tools) | gemini-embedding; retrieval stays with the service | E2A stages | Responses-API agent | `gcp` | Cloud Trace / Logging |
+| `grok_azure` | Grok in Microsoft Foundry (v1 Responses API, Entra ID) | as `openai_azure` | AI Content Safety (Prompt Shields) | Responses-API agent, APIM as MCP gateway | `azure` | Application Insights |
+| `grok_bedrock` | Grok on Amazon Bedrock (Responses API, SigV4) | as `anthropic_bedrock` | Bedrock Guardrails | AgentCore Runtime + Gateway (MCP) | `aws` | CloudWatch / X-Ray |
+| `grok_vertex` | Grok on Google Cloud (OpenAI-compatible Responses API) | as `google_vertex` | Model Armor | Vertex AI Agent Engine, IAP MCP gateway | `gcp` | Cloud Trace / Logging |
 | `ogx_aws` | Llama (or any model) via OGX, formerly Llama Stack, on ECS (Bedrock inference) | OGX embeddings + vector stores | Bedrock Guardrails (OGX moderation in its Responses loop, optional) | OGX Responses API | `aws` | CloudWatch |
 
 Each pairing is the one most commonly used in practice: Claude mostly runs on Bedrock (and
 on Claude Platform on AWS for Anthropic's full API surface), OpenAI on Azure, and Gemini on
-Vertex. Meta has no cloud of its own; Llama runs on the clouds' AI platforms or self-hosted.
+Vertex. Grok is operated by its vendor and by all three clouds over the same Responses API, so it has a profile for each
+([design documents](docs/design/grok/README.md); offline evidence, no live call). Meta has no cloud of its own; Llama runs on the clouds' AI platforms or self-hosted.
 The self-hosted path is OGX (formerly Llama Stack, renamed in April 2026), an open server the
 customer runs, here on AWS. `meta_llama_aws` remains for one release as an alias of `ogx_aws`. Cohere appears where enterprises actually meet it, as the Bedrock
-Rerank model. A fifth vendor was left out on purpose (see docs/CHALLENGES.md).
+Rerank model. Which vendors were left out, and why, is in [docs/CHALLENGES.md](docs/CHALLENGES.md).
 
 `python -m e2a_managed matrix` prints the [capability matrix](docs/CAPABILITY_MATRIX.md),
 generated from the bindings. `python -m e2a_managed lifecycle <profile>` checks the configured
@@ -179,6 +184,7 @@ e2a_managed/                     the vendor half; the neutral half is E2A's (doc
     openai_azure/    llm_service.py  delegated_runtime.py  profiles/
     google_vertex/   llm_service.py  profiles/
     google_gemini_api/  llm_service.py  profiles/   (GCP-01: Gemini Developer API)
+    spacexsi_grok/   llm_service.py  delegated_runtime.py  infra.py  profiles/   (Grok, four routes)
     ogx/             llm_service.py  infra.py  distribution/config.yaml  terraform/  profiles/
     meta_llama/      the meta_llama_aws alias profile and old class names (one release)
   clouds/                        services shared by every provider on a cloud
@@ -186,7 +192,7 @@ e2a_managed/                     the vendor half; the neutral half is E2A's (doc
     azure/  services.py  terraform/
     gcp/    services.py  terraform/ (+ extensions/)
 java/                            LlmService adapters for e2a-core (Java) on the official SDKs; CI builds them
-                                 against e2a-java 1.23.0; released with their own tag, java-v0.2.0
+                                 against e2a-java 1.23.0; released with their own tag, java-v0.3.0
 examples/                        run_landscape.py, run_project_suites.sh, live_smoke.py, aws_bindings_check.py
   concrete_agents/               the finance agents, governed capabilities and evals (not in the package)
 deploy/gcp/cloudrun/             scripts to run the A2A example on Cloud Run
@@ -209,12 +215,12 @@ Everything below runs with no account (in CI on every push):
 | The three projects' **own** test suites, at their latest `main`, each in its own venv with this package and the E2A release that the project pins (v1.22.0 when v0.6.0 was made), with the model binding swapped to each profile; O2C and audit-ai a second time with their state on the Firestore and Cosmos DB emulators | pass on every profile; no project file changed. One test of each project is left out: it checks the model factory that the swap replaces, and runs in the project's own CI. CI writes the full table to each run's summary (`EVIDENCE_FILE`). |
 | Landscape scenario per profile (`examples/run_landscape.py`): policy answer, payment exceptions, order placed, order paused for four-eyes approval, audit finding flagged and explained | every profile |
 | Java adapters (anthropic-java, openai-java, google-genai) against local wire replay | run in CI |
-| Terraform `fmt`, `validate` and `test` with mock providers | run in CI for AWS (14 tests), Google Cloud (9), Azure (5) and OGX (2) |
+| Terraform `fmt`, `validate` and `test` with mock providers | run in CI for AWS (16 tests), Google Cloud (9), Azure (7) and OGX (2) |
 
 ### Supported E2A versions
 
-Managed providers v0.7.0 pins the Python core (1.28.0) and the adapters (1.17.0) to the E2A v1.28.0 Git tag, the
-version orchestration v0.6.1 pins too, so they install together. v0.6.1 pins E2A v1.27.0, like orchestration
+Managed providers v0.8.0 and v0.7.0 pin the Python core (1.28.0) and the adapters (1.17.0) to the E2A v1.28.0 Git tag,
+the version orchestration v0.6.1 pins too, so they install together. v0.6.1 pins E2A v1.27.0, like orchestration
 v0.6.0. v0.6.0 pins E2A v1.25.0, like orchestration
 v0.5.4. v0.5.0 pins E2A v1.23.0, like orchestration
 v0.5.3. v0.4.1 pins E2A v1.22.0, like A2C v1.17.0
@@ -257,7 +263,7 @@ v1.25.0, such as filters, spans and the release pipeline, does not work there.
 E2A (v1.5.1+) retries a model call by error class: throttled, overloaded and transient
 failures, honouring `Retry-After` within the request deadline, and throttling never opens the
 circuit. So the provider SDKs do not retry (`llm_sdk_max_retries` = 0): one retry authority.
-OpenAI and Claude can also report a server error, an overload or a rate limit inside an HTTP 200 answer or stream; it is
+OpenAI, Grok and Claude can also report a server error, an overload or a rate limit inside an HTTP 200 answer or stream; it is
 retried like the same error with an HTTP status, and every other error there is final.
 `check_llm_service` proves it for every profile: a replayed HTTP 429 is retried by E2A through
 each provider's real SDK.
@@ -288,7 +294,7 @@ Firestore and Cosmos DB emulators. Start them and set `DYNAMODB_LOCAL_ENDPOINT`,
 
 Apache License 2.0 ([LICENSE](LICENSE)).
 
-This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, Meta, Amazon Web Services, Microsoft or Cohere. Their names and services are referred to only to describe what this code integrates with, and they are the trademarks of their respective owners.
+This is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Google, Meta, SpaceXSI (xAI), Amazon Web Services, Microsoft or Cohere. Their names and services are referred to only to describe what this code integrates with, and they are the trademarks of their respective owners.
 
 The full disclaimer is in [docs/design/DISCLAIMER.md](docs/design/DISCLAIMER.md).
 

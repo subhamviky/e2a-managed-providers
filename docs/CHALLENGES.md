@@ -33,6 +33,10 @@
 | Vertex Vector Search delete | `removeDatapoints` takes ids only; ids are remembered per process. A deletion of a document that another process wrote removes `<doc>#0..N` and is reported in `failed_keys`, unless `vertex_delete_ids` names its ids | `clouds/gcp/services.py` |
 | Agent Engine `:query` and AgentCore payload contracts | defined by the agent code you deploy; this repo states the contract it expects | `clouds/*/…Runtime` docstrings |
 | Model ids (`claude-opus-5-5`, `gpt-5`, `gemini-3.8-flash`, `meta.llama4-maverick…`) | availability differs per region and account | profiles (all overridable by env) |
+| Grok: how a refusal is reported | not clearly documented; the adapter maps a `refusal` part and `content_filter`. A model that declines in its own words looks like a normal answer | `providers/spacexsi_grok/llm_service.py` |
+| Grok on Bedrock: the signed Responses call | the OpenAI SDK signs it; never sent to AWS | `BedrockGrokLLMService` |
+| Grok on Google Cloud: effort, and the host name of the United States multi-region | two pages of the documentation disagree on the effort, so none is sent; only `global` was read in an example | `VertexGrokLLMService` |
+| Grok in Foundry: the unit of `chat_capacity` | the module's default was chosen for OpenAI models | `clouds/azure/terraform` |
 | Azure OpenAI `reasoning`, `prompt_cache_key` on your deployment | supported per model/deployment | `providers/openai_azure/llm_service.py` |
 
 ## Platform gaps (what a profile cannot do)
@@ -41,6 +45,9 @@
   web search or Batches API. Use Claude Platform on AWS when they are needed; the capability
   check refuses the combination at startup.
 * **Anthropic has no embedding model.** Embeddings come from the cloud (Titan on AWS).
+* **Grok:** no embedding model is bound (embeddings come from the cloud), and documents, web search and X search are not
+  offered. The Grok API keeps every request for 30 days unless the team has Zero Data Retention. Remote MCP servers
+  work on the Grok API only and without an approval step, so read tools only.
 * **OGX embeds vector-store files itself** with the store's embedding model, so the vectors E2A
   computes are not sent; each chunk is one file, which makes replace and delete exact.
 * **No managed prompt registry is bound for Azure or GCP** (none is stable enough to bind).
@@ -53,7 +60,7 @@
 * **A shared S3 Vectors index has one key space for all tenants**, so the key holds the namespace
   (`<namespace>/<chunk id>`). An index filled before v0.4.0 must be filled anew.
 * **Reasoning models want their reasoning back with a tool result**: Gemini thought signatures,
-  Claude thinking blocks, OpenAI encrypted reasoning items. The first tool call of a result carries
+  Claude thinking blocks, OpenAI and Grok encrypted reasoning items. The first tool call of a result carries
   them as `provider_data`; an application sends `tool_calls` back unchanged and never reads it.
 
 ## Design tensions
@@ -69,12 +76,12 @@
   Gemini ignores it from 3.6 Flash and 3.5 Flash-Lite on. E2A's `temperature` key therefore only
   reaches Llama and older Gemini models; for a newer one it is dropped and logged (`param_dropped`).
   A temperature of 0 does not make the answers of these models repeatable.
-* **Stop sequences.** The OpenAI Responses API has no such parameter. They are dropped and logged.
+* **Stop sequences.** The OpenAI Responses API has no such parameter, and Grok rejects it. They are dropped and logged.
 * **Latency SLOs.** E2A's default `llm_max_latency` (3 s) suits a simulator, not a hosted
   model. Profiles raise it to 60 s; the request deadline still bounds every call.
-* **Fifth vendor.** Mistral and Cohere were considered. Market use is far below the four
-  covered, and Cohere already appears where enterprises use it (Bedrock Rerank). Adding one
-  is a folder plus a profile file.
+* **Which vendors.** Grok was added in v0.8.0, after Microsoft, AWS and Google Cloud had begun to operate it.
+  Mistral and Cohere were considered and left out; Cohere already appears where enterprises use it
+  (Bedrock Rerank). Adding a vendor is a folder plus a profile file.
 * **Java scope.** Only the model gateway (`LlmService`) is provided in Java, because that is
   what e2a-core in Java exposes and where the Spring services would call a model. RAG,
   guardrails and runtimes stay in the Python services, as in the landscape today.

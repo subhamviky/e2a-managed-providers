@@ -1,0 +1,27 @@
+@startuml
+!include ../../common/style.puml
+title A tool turn with Grok: reasoning returns only to its provider
+autonumber "<b>0."
+participant "E2A agent" as A
+participant "GrokAPILLMService" as L
+participant "Grok API" as G
+participant "read tool\n(E2A, tenant scope)" as T
+participant "other provider\n(model_routes)" as B
+A -> L : infer (effort max)
+L -> G : POST /v1/responses\neffort xhigh, store false,\ninclude encrypted reasoning
+G --> L : reasoning item, function_call
+L --> A : tool call (reasoning kept as provider_data)
+A -> T : execute under the tenant
+T --> A : result
+A -> L : conversation with the tool result
+L -> G : the same reasoning item, the call, its output
+alt answer
+  G --> L : 200, output text
+  L --> A : canonical result; E2A validates the schema
+else ModelRefusal
+  G --> L : refusal
+  L --> A : ModelRefusal
+  A -> B : the conversation without Grok's reasoning
+  B --> A : answer, or REFUSED
+end
+@enduml

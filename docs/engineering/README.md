@@ -1,6 +1,6 @@
 # Engineering records: e2a-managed-providers
 
-Frontier-provider managed services behind E2A's contracts (Anthropic, OpenAI, Google, Meta), chosen by profile.
+Frontier-provider managed services behind E2A's contracts (Anthropic, OpenAI, Google, Meta, SpaceXSI), chosen by profile.
 
 | Area | Document |
 |---|---|

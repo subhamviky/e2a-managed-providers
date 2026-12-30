@@ -5,7 +5,7 @@ digraph G {
   subgraph cluster_c { label=<<b>E2A service</b>>; labeljust=l; style="rounded,filled"; fillcolor="#EAF2FA"; color="#2E75B6";
     aws [label="on AWS\nIAM role"]; gcp [label="on Google Cloud\nservice account"]; az [label="on Azure\nmanaged identity"]; }
   subgraph cluster_m { label=<<b>Model host</b>>; style="rounded,filled"; fillcolor="#E6F4F5"; color="#0F7C8C";
-    bed [label="Amazon Bedrock\n(Claude, OpenAI, Llama)"]; vtx [label="Google Agent Platform\n(Gemini, Claude, Llama, gpt-oss)"]; fdy [label="Microsoft Foundry\n(OpenAI, Claude, Llama)"]; api [label="Provider API\n(Anthropic, OpenAI, Google)"]; }
+    bed [label="Amazon Bedrock\n(Claude, OpenAI, Llama, Grok)"]; vtx [label="Google Agent Platform\n(Gemini, Claude, Llama, gpt-oss, Grok)"]; fdy [label="Microsoft Foundry\n(OpenAI, Claude, Llama, Grok)"]; api [label="Provider API\n(Anthropic, OpenAI, Google, SpaceXSI)"]; }
   aws -> bed [label="native: SigV4"];
   gcp -> vtx [label="native: ADC"];
   az -> fdy [label="native: Entra token"];
