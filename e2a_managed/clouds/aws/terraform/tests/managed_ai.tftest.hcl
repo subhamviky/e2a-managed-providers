@@ -21,6 +21,31 @@ run "guardrail_blocks_prompt_attacks" {
   }
 }
 
+run "a_cross_region_id_gives_the_right_to_the_model_itself" {
+  command = plan
+  variables {
+    model_ids = ["global.xai.grok-4.7", "us.xai.grok-4.6"]
+  }
+  assert {
+    condition = toset(local.model_arns) == toset([
+      "arn:aws:bedrock:*::foundation-model/xai.grok-4.7",
+      "arn:aws:bedrock:us-east-1:123456789012:inference-profile/global.xai.grok-4.7",
+      "arn:aws:bedrock:*::foundation-model/xai.grok-4.6",
+      "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.xai.grok-4.6",
+      "arn:aws:bedrock:us-east-1:123456789012:project/default",
+    ])
+    error_message = "the role needs the model, the inference profile and, for Grok, the default project"
+  }
+}
+
+run "other_models_get_no_right_to_the_default_project" {
+  command = plan
+  assert {
+    condition     = !anytrue([for a in local.model_arns : endswith(a, ":project/default")])
+    error_message = "only Grok is called through the project"
+  }
+}
+
 run "state_tables_are_conditional_write_ready" {
   command = plan
   assert {

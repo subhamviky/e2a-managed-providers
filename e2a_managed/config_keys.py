@@ -66,6 +66,7 @@ _AWS = "Managed providers — Anthropic / OGX on AWS"
 _AZURE = "Managed providers — OpenAI on Azure"
 _GCP = "Managed providers — Google on Vertex AI"
 _OGX = "Managed providers — OGX (formerly Llama Stack)"
+_GROK = "Managed providers — SpaceXSI (Grok)"
 
 MANAGED_KEYS = [
     # ---- common: profile selection and who owns which runtime concern
@@ -204,6 +205,16 @@ MANAGED_KEYS = [
               "before the document is reported failed"),
     ConfigKey("ogx_vector_file_poll_interval", "OGX_VECTOR_FILE_POLL_INTERVAL", 1.0, float, _OGX,
               "OGXVectorIndex.upsert — seconds between status checks of an attached file"),
+
+    # ---- SpaceXSI (Grok): the Grok API, and Grok models operated by a cloud
+    ConfigKey("grok_api_key", "XAI_API_KEY", None, str, _GROK,
+              "GrokAPILLMService / GrokAgentRuntime — key of the Grok API (Secret Manager on Cloud Run)", secret=True),
+    ConfigKey("grok_api_base_url", "GROK_API_BASE_URL", "https://api.grok.com/v1", str, _GROK,
+              "GrokAPILLMService / GrokAgentRuntime — the endpoint; https://us.api.grok.com/v1 keeps inference in the United States"),
+    ConfigKey("grok_foundry_model", "GROK_FOUNDRY_MODEL", None, str, _GROK,
+              "FoundryGrokInfraProvisioner — the Grok model behind the Foundry deployment model_id; unset: the deployment is named like the model"),
+    ConfigKey("grok_vertex_location", "GROK_VERTEX_LOCATION", "global", str, _GROK,
+              "VertexGrokLLMService — location of the Grok endpoint on Google Cloud; the other Google services keep gcp_location"),
 ]
 
 for _spec in MANAGED_KEYS:

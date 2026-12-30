@@ -23,7 +23,8 @@ CHAT = {"prompt_tokens": 6400, "completion_tokens": 200, "total_tokens": 6600,
 GEMINI = {"promptTokenCount": 6000, "candidatesTokenCount": 50, "thoughtsTokenCount": 150, "cachedContentTokenCount": 5000,
           "totalTokenCount": 6200}                    # Google reports no cache writes with an answer
 USAGE = {"anthropic_bedrock": CLAUDE, "anthropic_claude_platform_aws": CLAUDE, "openai_azure": RESPONSES,
-         "google_vertex": GEMINI, "gemini_api": GEMINI, "ogx_aws": CHAT}
+         "google_vertex": GEMINI, "gemini_api": GEMINI, "ogx_aws": CHAT,
+         **dict.fromkeys(("grok_api", "grok_azure", "grok_bedrock", "grok_vertex"), RESPONSES)}
 PRICE = {"input_per_mtok": 5.0, "output_per_mtok": 25.0, "cache_read_per_mtok": 0.5, "cache_write_per_mtok": 6.25}
 
 

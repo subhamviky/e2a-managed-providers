@@ -217,7 +217,7 @@ def test_the_check_says_which_calls_the_role_may_not_make(monkeypatch):
                      ("sqs:SendMessage", "arn:aws:sqs:eu-west-1:123456789012:tasks")]
 
 
-@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "ogx_aws"])
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "ogx_aws", "grok_bedrock"])
 def test_the_provisioner_names_the_queue_and_the_secrets_of_the_profile(profile, monkeypatch, tmp_path):
     monkeypatch.setenv("E2A_SECRET_HEADERS", json.dumps([
         {"target": "https://b.example", "secret": "b"}, {"target": "https://a.example", "secret": "a"},
@@ -293,7 +293,7 @@ def test_the_check_uses_the_names_with_the_suffix(in_file, account, monkeypatch)
     assert {name for _, name in calls} == {"claims-b", "checkpoints-b", "rows-b", "tasks-b", "tasks-b-dlq", SECRET}
 
 
-@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "ogx_aws"])
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "ogx_aws", "grok_bedrock"])
 def test_the_role_gets_the_reranker_of_the_service(profile, monkeypatch, tmp_path):
     default = re.search(r'default\s+= "([^"]+)"', variables_of("aws")["rerank_model_id"]).group(1)
     assert provision(profile, tmp_path)[1].get("rerank_model_id", default) == default
@@ -326,7 +326,8 @@ def test_azure_needs_no_names_because_the_vault_holds_only_the_tools_secrets():
 
 
 @pytest.mark.parametrize("tenancy", ["POOL", "SILO"])
-@pytest.mark.parametrize("profile, cloud", [("google_vertex", "gcp"), ("openai_azure", "azure")])
+@pytest.mark.parametrize("profile, cloud", [("google_vertex", "gcp"), ("openai_azure", "azure"), ("grok_azure", "azure"),
+                                            ("grok_api", "gcp"), ("grok_vertex", "gcp")])
 def test_the_manifest_names_the_queue_its_reader_and_the_deliveries_of_the_module(profile, cloud, tenancy, tmp_path):
     from e2a import resolve_config
     maps, written = provision(profile, tmp_path, tenancy)
@@ -348,6 +349,8 @@ def test_the_manifest_names_the_queue_its_reader_and_the_deliveries_of_the_modul
     else:
         assert data["task_queue"] == written["task_queue"] and f'"{data["task_queue"]}"' in declared["task_queue"]
         block = re.search(r'(?s)"azurerm_role_assignment" "tier2" {(.*?)\n}', module).group(1)
+        openai, other = re.search(r'local.openai_only \? ("[^"]+") : ("[^"]+")', block).groups()
+        block = re.sub(r'local.openai_only \? "[^"]+" : "[^"]+"', openai if profile == "openai_azure" else other, block)
         assert {r.split(" (")[0] for r in rights["tier2"]} - {"Cosmos DB Built-in Data Contributor"} \
             == set(re.findall(r'role = "([^"]+)"', block))
         assert rights["tier4"] == ["Search Index Data Contributor"]

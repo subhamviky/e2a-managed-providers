@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [anthropic_bedrock, anthropic_claude_platform_aws, openai_azure, google_vertex, gemini_api, ogx_aws]
+        profile: [anthropic_bedrock, anthropic_claude_platform_aws, openai_azure, google_vertex, gemini_api, ogx_aws, grok_api, grok_azure, grok_bedrock, grok_vertex]
     steps:
       - uses: actions/checkout@v4
         with:

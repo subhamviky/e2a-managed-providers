@@ -52,7 +52,8 @@ def check_models(platform: Optional[str], models: Dict[str, str], today: Optiona
         status = "RETIRED" if days <= 0 else "WARNING" if days <= warn_days else "OK"
         out.append({"key": key, "model": model_id, "platform": platform, "retires": retires.isoformat(),
                     "days_left": days, "status": status, "replacement": info.get("replacement"),
-                    "note": info.get("note"), "source": entry.get("source"), "checked": str(table.get("checked"))})
+                    "note": info.get("note"), "source": info.get("source") or entry.get("source"),
+                    "checked": str(info.get("checked") or table.get("checked"))})
     return out
 
 

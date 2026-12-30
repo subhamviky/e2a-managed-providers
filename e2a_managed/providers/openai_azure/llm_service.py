@@ -78,7 +78,7 @@ def azure_v1_base_url(endpoint: str) -> str:
     return endpoint if endpoint.endswith("/openai/v1") else f"{endpoint}/openai/v1"
 
 
-def azure_openai_credential(config: Dict[str, Any], kwargs: Dict[str, Any], async_: bool = True):
+def azure_openai_credential(config: Dict[str, Any], kwargs: Dict[str, Any], async_: bool = True, scope: str = COGNITIVE_SCOPE):
     """API key when configured, else an Entra ID bearer-token provider."""
     key = resolve_config("azure_openai_api_key", config, kwargs)
     if key:
@@ -87,7 +87,7 @@ def azure_openai_credential(config: Dict[str, Any], kwargs: Dict[str, Any], asyn
         from azure.identity.aio import DefaultAzureCredential, get_bearer_token_provider
     else:
         from azure.identity import DefaultAzureCredential, get_bearer_token_provider
-    return get_bearer_token_provider(DefaultAzureCredential(), COGNITIVE_SCOPE)
+    return get_bearer_token_provider(DefaultAzureCredential(), scope)
 
 
 def mcp_tools(servers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -116,17 +116,20 @@ class OpenAIResponsesLLMService(ManagedLLMService):
     def _classify_error(self, error):
         return classify_openai_error(error)
 
+    def _mcp_tools(self, config, kwargs) -> List[Dict[str, Any]]:
+        return mcp_tools(self._param("mcp_servers", config, kwargs))
+
     def _unsupported(self, model_id):
         return {"stop_sequences": "the Responses API has no stop parameter"}
 
     def _build_request(self, messages, model_id, temperature, max_tokens, tools, stop_sequences,
                        cache_handle, config, kwargs) -> Dict[str, Any]:
-        instructions, items = messages_to_openai_responses(messages)
+        instructions, items = messages_to_openai_responses(messages, self.provider)
         req: Dict[str, Any] = {"model": model_id, "input": items, "max_output_tokens": int(max_tokens),
                                "store": bool(self._param("openai_store_responses", config, kwargs))}
         if instructions:
             req["instructions"] = instructions
-        wire_tools = tools_to_openai_responses(tools) + mcp_tools(self._param("mcp_servers", config, kwargs))
+        wire_tools = tools_to_openai_responses(tools) + self._mcp_tools(config, kwargs)
         if wire_tools:
             req["tools"] = wire_tools
         effort = self._effort(self._param("reasoning_effort", config, kwargs))
@@ -145,7 +148,7 @@ class OpenAIResponsesLLMService(ManagedLLMService):
         return await client.responses.create(**request)
 
     def _parse(self, response) -> Dict[str, Any]:
-        return openai_responses_to_result(response, getattr(response, "_request_id", None))
+        return openai_responses_to_result(response, getattr(response, "_request_id", None), self.provider)
 
     async def _stream(self, client, request) -> AsyncIterator[str]:
         stream = await client.responses.create(**request, stream=True)
@@ -176,6 +179,7 @@ class AzureOpenAIResponsesLLMService(OpenAIResponsesLLMService):
     Both are a policy outcome, so E2A reports them as REFUSED (ModelRefusal, routed by
     `model_routes`), not as a failure."""
     platform = "azure_ai_foundry"
+    token_scope = COGNITIVE_SCOPE
 
     async def _send(self, client, request):
         try:
@@ -204,7 +208,7 @@ class AzureOpenAIResponsesLLMService(OpenAIResponsesLLMService):
     def _build_client(self, config, kwargs):
         from openai import AsyncOpenAI
         return AsyncOpenAI(base_url=azure_v1_base_url(self._param("azure_openai_endpoint", config, kwargs)),
-                           api_key=azure_openai_credential(config, kwargs), **self._sdk_options(config, kwargs))
+                           api_key=azure_openai_credential(config, kwargs, scope=self.token_scope), **self._sdk_options(config, kwargs))
 
 
 class AzureOpenAIEmbeddingModel(ManagedEmbeddingModel):

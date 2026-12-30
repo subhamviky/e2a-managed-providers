@@ -50,6 +50,9 @@ async def test_each_call_uses_its_own_key_and_equal_ones_share_a_client():
     ("openai_azure", {"azure_openai_api_key": "k2"}), ("openai_azure", {"azure_openai_endpoint": "https://two"}),
     ("google_vertex", {"gcp_project": "p2"}), ("google_vertex", {"gcp_location": "global"}),
     ("gemini_api", {"gemini_api_key": "k2"}), ("ogx_aws", {"ogx_api_key": "k2"}), ("ogx_aws", {"ogx_url": "http://two"}),
+    ("grok_api", {"grok_api_key": "k2"}), ("grok_api", {"grok_api_base_url": "https://us.api.grok.com/v1"}),
+    ("grok_azure", {"azure_openai_endpoint": "https://two"}), ("grok_bedrock", {"aws_region": "us-west-2"}),
+    ("grok_vertex", {"gcp_project": "p2"}), ("grok_vertex", {"grok_vertex_location": "us"}),
     ("ogx_aws", {"llm_sdk_timeout": 5}), ("openai_azure", {"llm_sdk_max_retries": 1}),
 ])
 def test_every_connection_value_selects_its_own_client(profile, values, monkeypatch):

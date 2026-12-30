@@ -35,7 +35,8 @@ GEMINI = {"responseId": "r1", "modelVersion": "gemini-3", "candidates": [{"finis
         {"functionCall": {"id": "fc-b", "name": "get_order", "args": {"order_id": "ORD-2"}}}]}}],
     "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 5, "totalTokenCount": 10}}
 FIRST = {"anthropic_bedrock": ANTHROPIC, "anthropic_claude_platform_aws": ANTHROPIC, "openai_azure": OPENAI,
-         "google_vertex": GEMINI, "gemini_api": GEMINI}
+         "google_vertex": GEMINI, "gemini_api": GEMINI,
+         **dict.fromkeys(("grok_api", "grok_azure", "grok_bedrock", "grok_vertex"), OPENAI)}
 
 
 async def two_turns(profile, edit=lambda message: message):

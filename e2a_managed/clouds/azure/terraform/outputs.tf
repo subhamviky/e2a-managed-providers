@@ -1,5 +1,5 @@
 output "AZURE_OPENAI_ENDPOINT" {
-  value = azurerm_cognitive_account.openai.endpoint
+  value = local.openai_only ? azurerm_cognitive_account.openai.endpoint : "https://${azurerm_cognitive_account.openai.custom_subdomain_name}.services.ai.azure.com/"
 }
 
 output "AZURE_SEARCH_ENDPOINT" {

@@ -47,8 +47,10 @@ CHAT = {
     "image_url": {"type": "image_url", "image_url": {"url": IMAGE_URL["url"]}},
     "document": {"type": "file", "file": {"filename": "document.pdf", "file_data": f"data:application/pdf;base64,{PDF}"}},
 }
+GROK = {k: v for k, v in RESPONSES.items() if not k.startswith("document")}
 WIRE = {"anthropic_bedrock": CLAUDE, "anthropic_claude_platform_aws": CLAUDE, "openai_azure": RESPONSES,
-        "google_vertex": GEMINI, "gemini_api": GEMINI, "ogx_aws": CHAT}
+        "google_vertex": GEMINI, "gemini_api": GEMINI, "ogx_aws": CHAT,
+        **dict.fromkeys(("grok_api", "grok_azure", "grok_bedrock", "grok_vertex"), GROK)}
 PARTS = {"image": IMAGE, "image_url": IMAGE_URL, "document": DOCUMENT, "document_url": DOCUMENT_URL}
 
 
@@ -71,7 +73,7 @@ async def test_an_image_or_document_is_sent_in_the_providers_own_form(profile, k
     svc, rt = offline_llm_service(profile, lambda m: "42 EUR")
     message = {"role": "user", "content": [TEXT, PARTS[kind]]}
     out = await svc.process_inference([SYSTEM, message], tenant_id="acme")
-    if kind not in WIRE[profile]:                     # Chat Completions has no document by url
+    if kind not in WIRE[profile]:                     # Chat Completions has no document by url, Grok none
         assert out["error_type"] == "UnsupportedContentError" and rt.requests == []
         return
     assert out["status"] == "SUCCESS", out

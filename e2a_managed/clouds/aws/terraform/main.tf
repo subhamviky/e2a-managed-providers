@@ -1,5 +1,5 @@
 # Managed-AI substrate for E2A services on AWS, shared by the anthropic_* and meta_llama_aws
-# profiles. Values come from AWSInfraProvisioner (<tenant>.auto.tfvars.json). Applied by CI
+# profiles and grok_bedrock. Values come from AWSInfraProvisioner (<tenant>.auto.tfvars.json). Applied by CI
 # with GitHub OIDC; tested offline with `terraform test` against a mock provider.
 terraform {
   required_version = ">= 1.7"
@@ -29,10 +29,15 @@ locals {
     "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.this.account_id}:prompt/*",
   ]
   # Bedrock model ARNs the Tier-2 role may invoke: foundation models and cross-region profiles.
-  model_arns = flatten([for m in var.model_ids : [
-    "arn:aws:bedrock:*::foundation-model/${trimprefix(m, "us.")}",
+  # The prefix of a cross-region profile (us. eu. apac. global.) is not part of the model's own id. A global
+  # profile also calls the ARN without a region, which the * covers.
+  model_arns = concat(flatten([for m in var.model_ids : [
+    "arn:aws:bedrock:*::foundation-model/${replace(m, "/^(us|eu|apac|global)\\./", "")}",
     "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.this.account_id}:inference-profile/${m}",
-  ]])
+    ]]), anytrue([for m in var.model_ids : can(regex("^((us|global)\\.)?xai\\.", m))]) ? [
+    # Grok through the OpenAI-compatible endpoint also needs the account's default project.
+    "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.this.account_id}:project/default",
+  ] : [])
 }
 
 # name_suffix keeps the tenants of one account apart. With the default "" every name stays as it was: a table
