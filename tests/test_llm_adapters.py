@@ -8,6 +8,7 @@ from e2a_managed.offline import offline_llm_service
 
 from .conftest import PROFILES, SYSTEM, USER
 
+GROK = ["grok_api", "grok_azure", "grok_bedrock", "grok_vertex"]
 TOOLS = [{"name": "get_order", "description": "One order", "parameters": {
     "type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]}}]
 
@@ -87,7 +88,7 @@ async def test_mcp_connector_only_where_the_platform_has_it():
     assert "mcp_servers" not in rt2.requests[-1]["body"]
 
 
-@pytest.mark.parametrize("profile", ["anthropic_claude_platform_aws", "openai_azure"])
+@pytest.mark.parametrize("profile", ["anthropic_claude_platform_aws", "openai_azure", "grok_api"])
 @pytest.mark.parametrize("allowed", ["missing", None, [], "get_order", [""], [1], {"read_only": True}])
 async def test_an_mcp_server_without_a_list_of_tools_is_refused_by_name(profile, allowed):
     """EMP-051: the provider calls these tools itself, without an approval, so the list is the only limit."""
@@ -110,7 +111,7 @@ async def test_openai_is_sent_the_list_of_tools_of_an_mcp_server():
 
 
 @pytest.mark.parametrize("profile", ["anthropic_bedrock", "anthropic_claude_platform_aws", "openai_azure",
-                                     "google_vertex"])
+                                     "google_vertex", *GROK])
 async def test_refusal_is_typed_and_routed_by_e2a_to_the_fallback_model(profile):
     def refuse(messages):
         return {"text": "I can't help with that.", "stop_reason": "refusal"}
@@ -267,7 +268,7 @@ async def test_a_claude_spend_limit_fails_at_once_and_a_rate_limit_is_retried(pr
     assert out["error_kind"] == ("deterministic" if attempts == 1 else "throttled")
 
 
-@pytest.mark.parametrize("profile", ["anthropic_bedrock", "openai_azure"])
+@pytest.mark.parametrize("profile", ["anthropic_bedrock", "openai_azure", *GROK])
 async def test_an_unknown_429_code_is_retried_and_logged_once(profile, caplog, monkeypatch):
     monkeypatch.setattr("e2a_managed.managed_llm._unknown_limits", set())
     svc, rt = offline_llm_service(profile, lambda m: {"error_status": 429, "error_code": "new_limit"}, llm_max_retries=1)
@@ -348,24 +349,23 @@ def sse(event):
 
 
 @pytest.mark.parametrize("code,retried,kind", FAULTS)
-@pytest.mark.parametrize("profile", ["openai_azure", "ogx_aws"])
+@pytest.mark.parametrize("profile", ["openai_azure", "ogx_aws", *GROK])
 async def test_a_passing_openai_fault_inside_an_answer_is_retried(profile, code, retried, kind):
     error = {"code": code, "message": "try again"}
     svc, rt = first_answer_fails(profile, lambda whole: {**whole, "error": error, **(
-        {"status": "failed", "output": []} if profile == "openai_azure" else {"choices": []})}, streamed=False)
+        {"status": "failed", "output": []} if profile != "ogx_aws" else {"choices": []})}, streamed=False)
     out = await svc.process_inference([SYSTEM, USER], tenant_id="acme")
     assert len(rt.requests) == (2 if retried else 1)
     assert out["text"] == "the answer" if retried else (out["status"], out["error_kind"]) == ("FAILED", kind)
 
 
 @pytest.mark.parametrize("code,retried,kind", FAULTS)
-@pytest.mark.parametrize("profile,event", [
-    ("openai_azure", lambda e: {"type": "error", "sequence_number": 0, "param": None, **e}),
-    ("openai_azure", lambda e: {"type": "error", "error": e}),                       # the SDK raises this one itself
-    ("openai_azure", lambda e: {"type": "response.failed", "sequence_number": 0,
-                                "response": {"id": "r", "object": "response", "status": "failed", "error": e, "output": []}}),
-    ("ogx_aws", lambda e: {"error": e}),                                             # and this one
-])
+@pytest.mark.parametrize("profile,event", [(p, event) for p in ("openai_azure", *GROK) for event in (
+    lambda e: {"type": "error", "sequence_number": 0, "param": None, **e},
+    lambda e: {"type": "error", "error": e},                                         # the SDK raises this one itself
+    lambda e: {"type": "response.failed", "sequence_number": 0,
+               "response": {"id": "r", "object": "response", "status": "failed", "error": e, "output": []}},
+)] + [("ogx_aws", lambda e: {"error": e})])                                          # and this one
 async def test_a_passing_openai_fault_inside_a_stream_is_retried(profile, event, code, retried, kind):
     svc, rt = first_answer_fails(profile, lambda whole: sse(event({"code": code, "message": "try again"})), streamed=True)
 
