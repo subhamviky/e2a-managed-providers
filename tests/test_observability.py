@@ -100,7 +100,7 @@ class FailingLookup(ReadOrder):
 class Clerk(BaseAgent):
     agent_name = "Clerk"
 
-    def _prepare(self, state, ctx, io_read, messages):
+    def _prepare(self, state, ctx, io_read, agent_log):
         state["found"] = io_read.call("lookup", {"order_id": "x"})
 
     def _build_messages(self, state, ctx):

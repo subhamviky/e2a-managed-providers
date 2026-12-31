@@ -23,7 +23,7 @@
 
 The provider package implements optional native model and capability bindings behind E2A ports. Application hosts supply trusted identity, permission and provider configuration. Domain approval, stable operation keys and authoritative outcome confirmation belong to the owning workflow. The provider package release and the application pin can differ. Consult the [compatible consumer combinations](../README.md) and the provider-specific design and verification records before selecting a binding. Evidence for an individual binding describes the exercised mode and release only. A platform's documented capability is a design input for a proposed integration.
 
-Managed providers v0.8.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.8.1 pins E2A core and adapter source v1.29.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Introduction
 

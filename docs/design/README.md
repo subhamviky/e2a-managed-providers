@@ -56,9 +56,9 @@ python tools/build_docs.py <path to this repository>            # --check compar
 
 ## Release compatibility and evidence
 
-Managed providers v0.8.0 pins E2A v1.28.0 core and adapter sources. The
+Managed providers v0.8.1 pins E2A v1.29.0 core and adapter sources. The
 adapter package at that source tag is v1.17.0. Its offline Gemini
-compatibility job uses orchestration v0.6.1, which pins the same core. For an
+compatibility job uses orchestration v0.6.2, which pins the same core. For an
 earlier E2A release, see the pairs in
 [Supported E2A versions](../../README.md#supported-e2a-versions).
 
@@ -68,7 +68,7 @@ replacement by the customer's actual requirements and provider evidence.
 Domain authorization, approval binding, the write effect and confirmation
 remain with the authoritative application. See the
 [provider validation limits](../CHALLENGES.md) and
-[released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.8.0/pyproject.toml).
+[released manifest](https://github.com/subhamviky/e2a-managed-providers/blob/v0.8.1/pyproject.toml).
 
 The provider-specific designs, model/cloud matrix and agentic platform map
 include **Current implementation and release context** sections. The
