@@ -21,7 +21,7 @@ from e2a_managed.swap import managed_replay
 
 def o2c(profile: str) -> list:
     from o2c_agent_service.release.fakes import FakeReconciliationService, FakeSettlementService
-    from o2c_agent_service.services.assistant import O2CAssistant
+    from o2c_agent_service.services.assistant import AssistantQuery, O2CAssistant
     from o2c_agent_service.services.llm import build_o2c_llm
     import o2c_agent_service
     root = Path(list(o2c_agent_service.__path__)[0]).resolve().parents[1]
@@ -34,7 +34,7 @@ def o2c(profile: str) -> list:
                        ("Which payments need attention?", "finance"),
                        ("Order 5 units of SKU-200 for customer CUST-ACME", "sales"),
                        ("Order 14 units of SKU-300 for customer CUST-ACME", "sales")]:
-        answer = assistant.handle(text, "acme", f"u-{role}", role, None)
+        answer = assistant.handle(AssistantQuery(text, "acme", f"u-{role}", role))
         rows.append(("o2c", text, answer.status, f"{answer.intent}: {answer.answer}"[:70]))
     return rows + [("o2c", "wire", "requests", dict(Counter(r["url"].split("?")[0].rsplit("/", 1)[-1]
                                                           for r in llm._e2a_transport.requests)))]

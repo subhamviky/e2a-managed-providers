@@ -5,6 +5,7 @@ Newest first. [Keep a Changelog](https://keepachangelog.com). This file was star
 ## v0.8.1
 
 - **Pin E2A v1.29.0** (core and adapters; adapters stay 1.17.0) and orchestration v0.6.2 in the compatibility job. No code change in this package. In your own agents, rename the hook parameter `messages` (the run's output log) to `agent_log`; the old name works until E2A's next minor release and warns. The prompt keeps its name. Read the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.29.0/CHANGELOG.md).
+- **The landscape scenario follows order-to-cash.** `O2CAssistant.handle` now takes one `AssistantQuery`; `examples/run_landscape.py` passed five values and failed against the project's current `main`.
 
 ## v0.8.0
 
