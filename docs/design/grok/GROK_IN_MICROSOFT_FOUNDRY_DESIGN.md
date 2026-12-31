@@ -23,7 +23,7 @@
 
 The `grok_azure` profile binds a Grok deployment and the Azure services that `openai_azure` uses. No call to a live Grok model was made. What this document calls Implemented is shown by offline replay through the official SDK and by contract tests.
 
-Managed providers v0.8.0 pins E2A core and adapter source v1.28.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
+Managed providers v0.8.1 pins E2A core and adapter source v1.29.0. Use the [release and evidence index](../README.md) to select a verified consumer combination.
 
 ## 1. Variant identity
 

@@ -2,6 +2,10 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## v0.8.1
+
+- **Pin E2A v1.29.0** (core and adapters; adapters stay 1.17.0) and orchestration v0.6.2 in the compatibility job. No code change in this package. In your own agents, rename the hook parameter `messages` (the run's output log) to `agent_log`; the old name works until E2A's next minor release and warns. The prompt keeps its name. Read the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.29.0/CHANGELOG.md).
+
 ## v0.8.0
 
 Grok models of SpaceXSI (xAI), on four routes. Nothing changes for the existing profiles, except the corrections listed below. **No live Grok model was called and no landing zone was applied**; the evidence is offline replay through the official SDK, contract tests and Terraform tests.
