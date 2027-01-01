@@ -2,6 +2,11 @@
 
 Newest first. [Keep a Changelog](https://keepachangelog.com). This file was started with the engineering records (28 November 2026) and records what is known from the repository's tags and pull requests; earlier history is in the git log.
 
+## Unreleased
+
+- Added the four Grok design document links (`GROK_API_DESIGN.md`, `GROK_IN_MICROSOFT_FOUNDRY_DESIGN.md`, `GROK_ON_AMAZON_BEDROCK_DESIGN.md`, `GROK_ON_GOOGLE_CLOUD_DESIGN.md` and their PDFs) to the `README.md` Design documents table.
+- Replaced `§` section symbols with `Section` / `Sections` in `docs/design/CONCRETE_AGENTS_DESIGN.md`.
+
 ## v0.8.2
 
 - **Pin E2A v1.30.0** (core and adapters; adapters stay 1.17.0) and **orchestration v0.6.3** in the compatibility job. No code change in this package ([E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.30.0/CHANGELOG.md)).
